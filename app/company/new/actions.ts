@@ -37,7 +37,7 @@ export async function createCompany(input: CreateCompanyInput): Promise<CreateCo
     }
 
     return { ok: true, companyId: companyId as string }
-  } catch (err) {
+  } catch {
     return { ok: false, error: "Error al crear la empresa." }
   }
 }

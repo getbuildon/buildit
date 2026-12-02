@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { todasLasFilas } from "@/lib/projects/todasLasFilas"
 import { buildRubroProgressContext } from "@/lib/projects/buildRubroProgressContext"
 import {
   calculateProjectProgressPercent,
@@ -80,48 +81,39 @@ export async function loadProjectsHomeProgress(
   const result = new Map<string, ProjectHomeProgress>()
   if (projectIds.length === 0) return result
 
-  const [floorsRes, unitsRes, rubrosRes, tasksRes, assignmentsRes, entriesRes] =
-    await Promise.all([
-      supabase
-        .from("project_floors")
-        .select("id, project_id")
-        .in("project_id", projectIds),
-      supabase
-        .from("project_units")
-        .select("id, project_id, floor_id")
-        .in("project_id", projectIds),
-      supabase
-        .from("rubros")
-        .select("id, project_id, weight_percent")
-        .in("project_id", projectIds),
-      supabase.from("rubro_tasks").select("id, project_id, rubro_id").in("project_id", projectIds),
-      supabase
-        .from("unit_task_assignments")
-        .select("project_id, unit_id, rubro_task_id")
-        .in("project_id", projectIds),
-      supabase
-        .from("progress_entries")
-        .select("project_id, unit_id, task_id, progress_state, status, submitted_at, created_at")
-        .in("project_id", projectIds),
-    ])
-
-  const loadError =
-    floorsRes.error ||
-    unitsRes.error ||
-    rubrosRes.error ||
-    tasksRes.error ||
-    assignmentsRes.error ||
-    entriesRes.error
-  if (loadError) {
-    throw new Error(loadError.message || "No se pudo calcular el progreso de las obras.")
-  }
-
-  const floors = (floorsRes.data ?? []) as FloorRow[]
-  const units = (unitsRes.data ?? []) as UnitRow[]
-  const rubros = (rubrosRes.data ?? []) as RubroRow[]
-  const tasks = (tasksRes.data ?? []) as TaskRow[]
-  const assignments = (assignmentsRes.data ?? []) as AssignmentRow[]
-  const entries = (entriesRes.data ?? []) as (ProgressEntryRow & { project_id: string })[]
+  const mensaje = "No se pudo calcular el progreso de las obras."
+  const [floors, units, rubros, tasks, assignments, entries] = await Promise.all([
+    todasLasFilas<FloorRow>(
+      (desde, hasta) =>
+        supabase.from("project_floors").select("id, project_id").in("project_id", projectIds).order("id").range(desde, hasta),
+      mensaje,
+    ),
+    todasLasFilas<UnitRow>(
+      (desde, hasta) =>
+        supabase.from("project_units").select("id, project_id, floor_id").in("project_id", projectIds).order("id").range(desde, hasta),
+      mensaje,
+    ),
+    todasLasFilas<RubroRow>(
+      (desde, hasta) =>
+        supabase.from("rubros").select("id, project_id, weight_percent").in("project_id", projectIds).order("id").range(desde, hasta),
+      mensaje,
+    ),
+    todasLasFilas<TaskRow>(
+      (desde, hasta) =>
+        supabase.from("rubro_tasks").select("id, project_id, rubro_id").in("project_id", projectIds).order("id").range(desde, hasta),
+      mensaje,
+    ),
+    todasLasFilas<AssignmentRow>(
+      (desde, hasta) =>
+        supabase.from("unit_task_assignments").select("project_id, unit_id, rubro_task_id").in("project_id", projectIds).order("unit_id").order("rubro_task_id").range(desde, hasta),
+      mensaje,
+    ),
+    todasLasFilas<ProgressEntryRow & { project_id: string }>(
+      (desde, hasta) =>
+        supabase.from("progress_entries").select("project_id, unit_id, task_id, progress_state, status, submitted_at, created_at").in("project_id", projectIds).order("id").range(desde, hasta),
+      mensaje,
+    ),
+  ])
 
   const floorsByProject = new Map<string, FloorRow[]>()
   for (const floor of floors) {

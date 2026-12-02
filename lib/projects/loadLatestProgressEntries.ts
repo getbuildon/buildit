@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 
+import { todasLasFilas } from "@/lib/projects/todasLasFilas"
+
 export type LatestProgressEntry = {
   id: string
   project_id: string
@@ -38,11 +40,14 @@ export async function loadLatestProgressEntries(
     params.p_statuses = options.statuses
   }
 
-  const { data, error } = await supabase.rpc("latest_progress_entries", params)
-
-  if (error) {
-    throw new Error(error.message || "No se pudieron cargar los avances.")
-  }
-
-  return (data ?? []) as LatestProgressEntry[]
+  return todasLasFilas<LatestProgressEntry>(
+    (desde, hasta) =>
+      supabase
+        .rpc("latest_progress_entries", params)
+        .order("unit_id")
+        .order("task_id")
+        .order("id")
+        .range(desde, hasta),
+    "No se pudieron cargar los avances.",
+  )
 }

@@ -253,14 +253,18 @@ async function replaceInvitationUnits(
 
 async function syncClientUnits(
   admin: ReturnType<typeof createAdminClient>,
+  projectId: string,
   userId: string,
   unitIds: string[],
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  // Solo las unidades de ESTA obra: un cliente puede tener unidades en otras obras y no
+  // se tocan (antes se desactivaban todas las que no estaban en la lista).
   const { data: currentRows, error: currentError } = await admin
     .from("unit_clients")
-    .select("unit_id, status")
+    .select("unit_id, status, unit:project_units!inner ( project_id )")
     .eq("user_id", userId)
     .eq("status", "active")
+    .eq("unit.project_id", projectId)
 
   if (currentError) return { ok: false, error: currentError.message }
 
@@ -738,7 +742,7 @@ export async function updateProjectClient(
 
   if (fichaError) return { ok: false, error: fichaError.message }
 
-  const unitsResult = await syncClientUnits(admin, userId, data.unitIds)
+  const unitsResult = await syncClientUnits(admin, projectId, userId, data.unitIds)
   if (!unitsResult.ok) return unitsResult
 
   const refreshed = await getProjectClientsData(projectId)

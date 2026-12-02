@@ -1,23 +1,40 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
-import { AlertCircle, Building2, CheckCircle, Save } from "lucide-react"
-import { BackButton } from "@/components/ui/BackButton"
-import { CompanyLogoMark } from "@/components/company/CompanyLogoMark"
+import { Building2, Camera, Save } from "lucide-react"
+
+import { Button } from "@/library/atoms/button/Button"
+import { Icon } from "@/library/atoms/icon/Icon"
+import { Input } from "@/library/atoms/input/Input"
+import { Spinner } from "@/library/atoms/spinner/Spinner"
+import { cn } from "@/library/lib/cn"
+import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
+import { Field } from "@/library/molecules/field/Field"
+import { Notice } from "@/library/molecules/notice/Notice"
+
+import { PantallaDeEmpresaCargando } from "@/components/company-shell/CompanyWorkspaceSkeleton"
+import { LogoDeLaEmpresa } from "@/components/empresa/LogoDeLaEmpresa"
+import { AVISO_SIN_SENAL_PARA_CAMBIOS, useEnLinea } from "@/lib/api/useEnLinea"
 import {
   compressCompanyLogo,
   revokeCompanyLogoPreview,
   uploadCompanyLogo,
   type CompanyLogoDraft,
 } from "@/lib/company/companyLogo.client"
-import { cn } from "@/lib/utils"
-import { getCompanyInfo, updateCompanyInfo, type CompanyInfo } from "../settings/actions"
+import type { CompanyInfo } from "../settings/actions"
+import { guardarInformacionDeLaEmpresa as updateCompanyInfo, informacionDeLaEmpresa as getCompanyInfo } from "@/lib/api/empresa"
+
+/**
+ * Información de la empresa armada con la librería BuildOn: logo (se comprime antes de
+ * subirlo), nombre, razón social y país. Guardar necesita señal.
+ */
 
 type Feedback = { type: "success" | "error"; message: string } | null
 
-const INPUT_CLASS =
-  "h-[42px] w-full rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] px-3 text-[14px] font-normal leading-5 text-[#0a0a0a] outline-none focus-visible:border-[#ff7433] disabled:opacity-70"
+const NOMBRE_OBLIGATORIO = "El nombre de la empresa es obligatorio."
+const ENVOLTORIO = "mx-auto flex w-full max-w-reading flex-col gap-group py-compact sm:gap-block sm:py-block"
 
 type InformacionViewProps = {
   companyId: string
@@ -25,7 +42,9 @@ type InformacionViewProps = {
 
 export function InformacionView({ companyId }: InformacionViewProps) {
   const router = useRouter()
-  const logoInputRef = useRef<HTMLInputElement>(null)
+  const queryClient = useQueryClient()
+  const enLinea = useEnLinea()
+  const sinSenal = !enLinea
   const [company, setCompany] = useState<CompanyInfo | null>(null)
   const [name, setName] = useState("")
   const [legalName, setLegalName] = useState("")
@@ -37,6 +56,7 @@ export function InformacionView({ companyId }: InformacionViewProps) {
   const [logoProcessing, setLogoProcessing] = useState(false)
   const [feedback, setFeedback] = useState<Feedback>(null)
   const previewLogoUrl = logoDraft?.previewUrl ?? logoUrl
+  const logoBloqueado = saving || logoProcessing || sinSenal
 
   useEffect(() => {
     void getCompanyInfo(companyId).then((data) => {
@@ -51,7 +71,7 @@ export function InformacionView({ companyId }: InformacionViewProps) {
     })
   }, [companyId])
 
-  const handleLogoSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoSelect = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null
     event.target.value = ""
     if (!file) return
@@ -72,20 +92,24 @@ export function InformacionView({ companyId }: InformacionViewProps) {
         previewUrl: URL.createObjectURL(compressed),
       })
     } catch (caught) {
-      const message =
-        caught instanceof Error ? caught.message : "No se pudo procesar el logo."
+      const message = caught instanceof Error ? caught.message : "No se pudo procesar el logo."
       setFeedback({ type: "error", message })
     } finally {
       setLogoProcessing(false)
     }
   }
 
-  const handleSave = async (event: React.FormEvent) => {
+  const handleSave = async (event: FormEvent) => {
     event.preventDefault()
     setFeedback(null)
 
+    if (sinSenal) {
+      setFeedback({ type: "error", message: AVISO_SIN_SENAL_PARA_CAMBIOS })
+      return
+    }
+
     if (!name.trim()) {
-      setFeedback({ type: "error", message: "El nombre de la empresa es obligatorio." })
+      setFeedback({ type: "error", message: NOMBRE_OBLIGATORIO })
       return
     }
 
@@ -116,7 +140,13 @@ export function InformacionView({ companyId }: InformacionViewProps) {
         setLogoDraft(null)
         setLogoUrl(nextLogoUrl)
       }
+      // Refresca el marco: el nombre y el logo del menú se actualizan (con el servidor de
+      // datos, el marco se arma en el navegador con la lectura de la empresa y el inicio).
       router.refresh()
+      void queryClient.invalidateQueries({
+        predicate: ({ queryKey }) =>
+          queryKey[0] === "api" && ((queryKey[2] === "empresas" && queryKey[3] === companyId) || queryKey[2] === "arranque"),
+      })
     }
 
     setSaving(false)
@@ -128,156 +158,121 @@ export function InformacionView({ companyId }: InformacionViewProps) {
   }
 
   if (loading) {
-    return <p className="text-[14px] text-[#777b84]">Cargando...</p>
+    return <PantallaDeEmpresaCargando etiqueta="Cargando la información de la empresa…" />
   }
 
   if (!company) {
-    return <p className="text-[14px] text-[#b91c1c]">Empresa no encontrada.</p>
+    return (
+      <div className={ENVOLTORIO}>
+        <EmptyState icon={Building2} title="Empresa no encontrada." className="min-h-[40vh] justify-center" />
+      </div>
+    )
   }
 
+  // El error de «nombre obligatorio» va debajo del campo; los demás, en el aviso del final.
+  const errorDelNombre = feedback?.type === "error" && feedback.message === NOMBRE_OBLIGATORIO ? NOMBRE_OBLIGATORIO : undefined
+  const aviso = feedback && !errorDelNombre ? feedback : null
+
   return (
-    <div className="mx-auto w-full max-w-[720px]">
-      <header className="mb-6 flex flex-col gap-4">
-        <BackButton href="/home" />
-        <div className="flex flex-col gap-0.5">
-          <h1 className="font-recoleta text-[24px] font-normal leading-[1.05] text-[#272a2d]">
-            Información
-          </h1>
-          <p className="text-[14px] leading-[1.4] text-[#272a2d]">
-            Administrá los datos de tu empresa
-          </p>
-        </div>
-      </header>
+    <div className={ENVOLTORIO}>
+      <div className="flex flex-col gap-compact">
+        <h1 className="text-headline">Información</h1>
+        <p className="text-body text-ink-muted">Administrá los datos de tu empresa</p>
+      </div>
+
+      {sinSenal ? <Notice tone="caution">{AVISO_SIN_SENAL_PARA_CAMBIOS}</Notice> : null}
 
       <form
-        onSubmit={handleSave}
-        className="flex flex-col gap-4 rounded-[16px] border border-[#edeef0] bg-white p-[21px] shadow-[0_0_5px_rgba(243,103,31,0.08)]"
+        noValidate
+        aria-busy={saving || undefined}
+        onSubmit={(event) => void handleSave(event)}
+        className="flex flex-col gap-group rounded-surface border border-line bg-canvas-raised p-group shadow-hint sm:p-block"
       >
-        <div className="flex flex-col gap-2">
-          <p className="text-[12px] leading-[1.4] text-[#43484e]">Logo de la empresa</p>
-          <button
-            type="button"
-            onClick={() => logoInputRef.current?.click()}
-            disabled={saving || logoProcessing}
-            className="group flex w-full items-center gap-4 rounded-[12px] border border-transparent p-2 text-left transition-colors hover:border-[#edeef0] hover:bg-[#fafafa] disabled:cursor-wait disabled:opacity-70"
+        <div className="flex flex-col gap-compact">
+          <p className="text-label text-ink">Logo de la empresa</p>
+          {/* Se cambia tocando el logo o el texto; el input real queda oculto pero accesible. */}
+          <label
+            className={cn(
+              "group flex items-center gap-group rounded-control p-compact has-[input:focus-visible]:[box-shadow:var(--focus-ring)]",
+              logoBloqueado ? "cursor-not-allowed opacity-(--state-disabled-opacity)" : "state-veil cursor-pointer",
+            )}
           >
-            <span
-              className={cn(
-                "relative size-16 shrink-0 overflow-hidden rounded-[10px] border border-[#e2e8f0] transition-colors group-hover:border-[#cad5e2]",
-                previewLogoUrl ? "bg-transparent" : "bg-[#ff7433]",
-              )}
-            >
-              <CompanyLogoMark
-                logoUrl={previewLogoUrl}
-                alt="Logo de la empresa"
-                className="size-16"
-                fallback={<Building2 className="size-7 text-white" aria-hidden />}
-              />
+            <span className="relative shrink-0">
+              <LogoDeLaEmpresa logoUrl={previewLogoUrl} tamano="lg" />
               {logoProcessing ? (
-                <span className="absolute inset-0 flex items-center justify-center bg-[#ff7433]/80 text-[11px] font-medium text-white">
-                  …
+                <span className="absolute inset-0 grid place-items-center rounded-control bg-canvas-inverse/60 text-ink-inverse">
+                  <Spinner label="Procesando el logo" />
                 </span>
               ) : null}
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[14px] font-medium leading-[1.4] text-[#1d293d] transition-colors group-hover:text-[#ff7433]">
-                {previewLogoUrl ? "Cambiar logo" : "Subir logo"}
-              </span>
-              <span className="block text-[12px] leading-[1.4] text-[#696e77]">
-                Se muestra en el menú y en las obras. JPG, PNG o WebP, hasta 10 MB.
+              <span
+                aria-hidden
+                className="absolute -right-1 -bottom-1 grid size-7 place-items-center rounded-pill border-2 border-canvas-raised bg-canvas-inverse text-ink-inverse"
+              >
+                <Icon icon={Camera} size="xs" />
               </span>
             </span>
-          </button>
-          <input
-            ref={logoInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="hidden"
-            onChange={(event) => void handleLogoSelect(event)}
-          />
+            <span className="flex min-w-0 flex-col gap-related">
+              <span className="text-label font-semibold text-ink">{previewLogoUrl ? "Cambiar logo" : "Subir logo"}</span>
+              <span className="text-meta text-ink-muted">Se muestra en el menú y en las obras. JPG, PNG o WebP, hasta 10 MB.</span>
+            </span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="sr-only"
+              aria-label={previewLogoUrl ? "Cambiar logo de la empresa" : "Subir logo de la empresa"}
+              disabled={logoBloqueado}
+              onChange={(event) => void handleLogoSelect(event)}
+            />
+          </label>
         </div>
 
-        <div className="flex flex-col gap-1">
-          <label htmlFor="company-name" className="text-[12px] leading-[1.4] text-[#43484e]">
-            Nombre de la Empresa *
-          </label>
-          <input
-            id="company-name"
-            type="text"
+        <Field label="Nombre de la Empresa" required error={errorDelNombre}>
+          <Input
             value={name}
+            autoComplete="organization"
             onChange={(event) => {
               setName(event.target.value)
               setFeedback(null)
             }}
             disabled={saving}
-            className={INPUT_CLASS}
           />
-        </div>
+        </Field>
 
-        <div className="flex flex-col gap-1">
-          <label htmlFor="legal-name" className="text-[12px] leading-[1.4] text-[#43484e]">
-            Razón Social
-          </label>
-          <input
-            id="legal-name"
-            type="text"
+        <Field label="Razón Social">
+          <Input
             value={legalName}
             onChange={(event) => {
               setLegalName(event.target.value)
               setFeedback(null)
             }}
             disabled={saving}
-            className={INPUT_CLASS}
           />
-        </div>
+        </Field>
 
-        <div className="flex flex-col gap-1">
-          <label htmlFor="country" className="text-[12px] leading-[1.4] text-[#43484e]">
-            País
-          </label>
-          <input
-            id="country"
-            type="text"
+        <Field label="País">
+          <Input
             value={country}
+            autoComplete="country-name"
             onChange={(event) => {
               setCountry(event.target.value)
               setFeedback(null)
             }}
             disabled={saving}
-            className={INPUT_CLASS}
           />
-        </div>
+        </Field>
 
-        {feedback ? (
-          <div
-            className="flex items-start gap-2 rounded-[10px] border px-3 py-2.5"
-            style={{
-              backgroundColor: feedback.type === "success" ? "#f0fdf4" : "#fff1f0",
-              borderColor: feedback.type === "success" ? "#bbf7d0" : "#fecaca",
-            }}
-          >
-            {feedback.type === "success" ? (
-              <CheckCircle className="mt-0.5 size-4 shrink-0 text-[#16a34a]" aria-hidden />
-            ) : (
-              <AlertCircle className="mt-0.5 size-4 shrink-0 text-[#dc2626]" aria-hidden />
-            )}
-            <p
-              className="text-[13px] leading-[18px]"
-              style={{ color: feedback.type === "success" ? "#15803d" : "#b91c1c" }}
-            >
-              {feedback.message}
-            </p>
-          </div>
-        ) : null}
+        {aviso ? <Notice tone={aviso.type === "success" ? "ok" : "danger"}>{aviso.message}</Notice> : null}
 
-        <button
+        <Button
           type="submit"
-          disabled={saving || logoProcessing}
-          className="inline-flex h-[44px] w-fit items-center gap-2 rounded-[10px] bg-[#ff7433] px-4 py-3 text-[14px] font-normal text-white shadow-[0_0_5px_rgba(243,103,31,0.08)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-70"
+          size="large"
+          className="w-full sm:w-fit"
+          loading={saving}
+          loadingLabel="Guardando…"
+          disabled={logoProcessing || sinSenal}
         >
-          <Save className="size-4" aria-hidden />
-          {saving ? "Guardando..." : "Guardar Cambios"}
-        </button>
+          <Icon icon={Save} /> {saving ? "Guardando..." : "Guardar Cambios"}
+        </Button>
       </form>
     </div>
   )

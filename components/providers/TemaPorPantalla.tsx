@@ -16,6 +16,10 @@ const MIGRADAS: RegExp[] = [
   /^\/acceso-(equipo|clientes)\/?$/,
   /^\/recovery-password\/?$/,
   /^\/perfil\/?$/,
+  // Crear obra.
+  /^\/projects\/new\/?$/,
+  // Empresa: nueva y sus secciones.
+  /^\/company\/.+/,
   // La obra: el resumen y las secciones ya migradas.
   /^\/project\/[^/]+\/?$/,
   /^\/project\/[^/]+\/(trabajo-diario|certificaciones|unidades|equipo|clientes|configuracion|mi-unidad|perfil|portal-clientes)(\/|$)/,

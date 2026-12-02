@@ -72,16 +72,13 @@ import {
   uploadUnitAssetsFromDraft,
 } from "@/lib/projects/unitPlanPhoto.client"
 import {
-  updateProjectBasics,
-  getConfigPageData,
-  saveProjectStructure,
-  saveProjectRubros,
-  setUnitTaskAssignments,
-  type FloorData,
-  type ProjectBasics,
-  type RubroGroupData,
-  type UnitData,
-} from "./actions"
+  guardarAsignaciones,
+  guardarDatosBasicos,
+  guardarEstructura,
+  guardarRubros,
+  leerConfiguracion,
+} from "@/lib/api/configuracion"
+import type { FloorData, ProjectBasics, RubroGroupData, UnitData } from "./actions"
 import {
   countAssignmentRows,
   createConfigSavePerfTrace,
@@ -577,7 +574,7 @@ export function ConfiguracionView({
     options?: { updateSnapshot?: boolean },
   ) => {
     const basics = basicsOverride ?? basicsState
-    const page = await getConfigPageData(project.id)
+    const page = await leerConfiguracion(project.id)
     if (!page) return null
 
     const nextDraft = buildConfigDraftFromProjectData({
@@ -662,7 +659,11 @@ export function ConfiguracionView({
     setFeedback(null)
     setDiscardDialogOpen(false)
     applySavedBasics(savedSnapshot.basics)
-    await loadProjectData(savedSnapshot.basics, { updateSnapshot: false })
+    try {
+      await loadProjectData(savedSnapshot.basics, { updateSnapshot: false })
+    } catch {
+      setFeedback({ type: "error", message: "No pudimos descartar los cambios. Probá de nuevo cuando tengas señal." })
+    }
   }
 
   const handleConfirmDiscard = () => {
@@ -802,7 +803,7 @@ export function ConfiguracionView({
     setSaving(true)
 
     if (basicsDirty) {
-      const basicResult = await updateProjectBasics({
+      const basicResult = await guardarDatosBasicos({
         projectId: project.id,
         name,
         location,
@@ -827,7 +828,7 @@ export function ConfiguracionView({
     let unitIdByDraftId: Record<string, string> = {}
 
     if (structureDirty) {
-      const structureResult = await saveProjectStructure(project.id, floorsData)
+      const structureResult = await guardarEstructura(project.id, floorsData)
       perf.step("structure", {
         mappedUnits: Object.keys(structureResult.ok ? structureResult.unitIdByDraftId : {}).length,
       })
@@ -916,7 +917,7 @@ export function ConfiguracionView({
     let rubrosIdMaps = emptyRubrosIdMaps()
 
     if (rubrosDirty) {
-      const rubrosResult = await saveProjectRubros(project.id, groupsData)
+      const rubrosResult = await guardarRubros(project.id, groupsData)
       perf.step("rubros")
 
       if (!rubrosResult.ok) {
@@ -989,7 +990,7 @@ export function ConfiguracionView({
             )
           : {}
 
-      const assignmentsResult = await setUnitTaskAssignments(
+      const assignmentsResult = await guardarAsignaciones(
         project.id,
         assignmentsPayload,
         previousAssignments,

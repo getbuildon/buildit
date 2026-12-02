@@ -4,7 +4,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useState,
   useTransition,
   type ReactNode,
@@ -54,13 +53,11 @@ export function CompanyNavigationProvider({ children }: { children: ReactNode })
     [pathname, router],
   )
 
-  useEffect(() => {
-    if (!pendingHref) return
-
-    if (hasReachedCompanyNavHref(pathname, pendingHref) && !isPending) {
-      setPendingHref(null)
-    }
-  }, [pathname, pendingHref, isPending])
+  // Al llegar a la sección pedida se limpia la espera. Se ajusta durante el render (en vez
+  // de en un efecto) para no pintar un cuadro de más con la sección vieja marcada.
+  if (pendingHref && hasReachedCompanyNavHref(pathname, pendingHref) && !isPending) {
+    setPendingHref(null)
+  }
 
   const isNavigating = pendingHref !== null
 

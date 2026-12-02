@@ -1,9 +1,10 @@
 "use client"
 
-import { Check } from "lucide-react"
+import { ArrowRight, Check } from "lucide-react"
+import { Button } from "@/library/atoms/button/Button"
+import { Icon } from "@/library/atoms/icon/Icon"
+import { cn } from "@/library/lib/cn"
 import type { ProjectWorkStage } from "@/lib/projects/createProjectDraft"
-import { CREATE_PROJECT_STAGE } from "@/lib/projects/createProjectTokens"
-import { cn } from "@/lib/utils"
 
 const STAGE_OPTIONS: Array<{
   value: ProjectWorkStage
@@ -14,13 +15,13 @@ const STAGE_OPTIONS: Array<{
     value: "not_started",
     title: "La obra aún no comenzó",
     description:
-      'Vas a configurar la obra desde cero y el seguimiento iniciará con todos los rubros y tareas como "pendientes".',
+      "Vas a configurar la obra desde cero y el seguimiento va a arrancar con todos los rubros y tareas como «pendientes».",
   },
   {
     value: "in_execution",
     title: "La obra ya está en ejecución",
     description:
-      'Podrás indicar qué rubros ya están "Completados" o "En Proceso" para comenzar el seguimiento de avance desde el estado actual.',
+      "Vas a poder indicar qué rubros ya están «Completados» o «En proceso» para empezar el seguimiento desde el estado actual.",
   },
 ]
 
@@ -30,79 +31,73 @@ type CreateProjectStageStepProps = {
   onContinue: () => void
 }
 
-function StageRadio({ selected }: { selected: boolean }) {
-  if (selected) {
-    return (
-      <span className={CREATE_PROJECT_STAGE.radioSelected} aria-hidden>
-        <Check className="size-3 text-white" strokeWidth={2.5} />
-      </span>
-    )
-  }
-
-  return <span className={CREATE_PROJECT_STAGE.radioUnselected} aria-hidden />
-}
-
+/**
+ * Antes del asistente: en qué etapa está la obra. Son radios de verdad (las flechas
+ * cambian la opción y el grupo es un solo paso de Tab) con forma de tarjeta.
+ */
 export function CreateProjectStageStep({
   value,
   onChange,
   onContinue,
 }: CreateProjectStageStepProps) {
   return (
-    <div className={CREATE_PROJECT_STAGE.page}>
-      <div className={CREATE_PROJECT_STAGE.content}>
-        <div className={CREATE_PROJECT_STAGE.copy}>
-          <h1 className={CREATE_PROJECT_STAGE.title}>
-            Antes de empezar, contanos en qué etapa está tu obra.
-          </h1>
-          <p className={CREATE_PROJECT_STAGE.subtitle}>
-            Esto nos ayudará a configurar el proyecto de la forma más adecuada.
-          </p>
-        </div>
+    <main
+      id="contenido"
+      className="flex min-h-dvh flex-col items-center justify-center gap-14 bg-canvas px-block py-chapter text-ink"
+    >
+      <div className="flex max-w-224 flex-col gap-group text-center">
+        <h1 className="text-headline sm:text-display">
+          Antes de empezar, contanos en qué etapa está tu obra.
+        </h1>
+        <p className="text-reading text-ink-muted">
+          Esto nos ayuda a configurar la obra de la forma más adecuada.
+        </p>
+      </div>
 
-        <div className={CREATE_PROJECT_STAGE.cards} role="radiogroup" aria-label="Etapa de la obra">
-          {STAGE_OPTIONS.map((option) => {
-            const selected = value === option.value
+      <div
+        role="radiogroup"
+        aria-label="Etapa de la obra"
+        className="flex w-full flex-col items-center gap-group lg:flex-row lg:justify-center"
+      >
+        {STAGE_OPTIONS.map((option) => {
+          const checked = value === option.value
 
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => onChange(option.value)}
+          return (
+            <label
+              key={option.value}
+              className={cn(
+                "relative flex min-h-50 w-full max-w-95 cursor-pointer flex-col justify-end gap-compact rounded-control border bg-canvas-raised p-block text-left",
+                checked ? "border-action shadow-action" : "border-line hover:border-line-strong",
+                "has-[input:focus-visible]:[box-shadow:var(--focus-ring)]",
+              )}
+            >
+              <input
+                type="radio"
+                name="etapa-de-obra"
+                value={option.value}
+                checked={checked}
+                onChange={() => onChange(option.value)}
+                className="sr-only"
+              />
+              <span
+                aria-hidden
                 className={cn(
-                  CREATE_PROJECT_STAGE.cardBase,
-                  selected ? CREATE_PROJECT_STAGE.cardSelected : CREATE_PROJECT_STAGE.cardUnselected,
+                  "absolute top-block right-block grid size-5 place-items-center rounded-pill border",
+                  checked ? "border-action bg-action text-action-ink" : "border-line-strong",
                 )}
               >
-                <StageRadio selected={selected} />
-                <p className={CREATE_PROJECT_STAGE.cardTitle}>{option.title}</p>
-                <p className={CREATE_PROJECT_STAGE.cardDescription}>{option.description}</p>
-              </button>
-            )
-          })}
-        </div>
-
-        <button type="button" onClick={onContinue} className={CREATE_PROJECT_STAGE.continueBtn}>
-          Comenzar configuración
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
-            <path
-              d="M8.00008 3.33398L12.6667 8.00065L8.00008 12.6673"
-              stroke="currentColor"
-              strokeWidth="1.33333"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M3.33325 8H12.6666"
-              stroke="currentColor"
-              strokeWidth="1.33333"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
+                {checked ? <Icon icon={Check} size="xs" /> : null}
+              </span>
+              <span className="text-section">{option.title}</span>
+              <span className="text-body text-ink-muted">{option.description}</span>
+            </label>
+          )
+        })}
       </div>
-    </div>
+
+      <Button size="large" onClick={onContinue}>
+        Comenzar configuración <Icon icon={ArrowRight} />
+      </Button>
+    </main>
   )
 }

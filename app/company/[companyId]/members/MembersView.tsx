@@ -1,11 +1,21 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Clock } from "lucide-react"
-import { BackButton } from "@/components/ui/BackButton"
+import { Clock, Users } from "lucide-react"
+
+import { Badge } from "@/library/atoms/badge/Badge"
+import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
+import { Notice } from "@/library/molecules/notice/Notice"
+
+import { PantallaDeEmpresaCargando } from "@/components/company-shell/CompanyWorkspaceSkeleton"
 import { formatArgentinaCalendarDate } from "@/lib/datetime/argentinaDateTime"
-import { cn } from "@/lib/utils"
-import { getCompanyMembers, type CompanyMember } from "./actions"
+import type { CompanyMember } from "./actions"
+import { miembrosDeLaEmpresa as getCompanyMembers } from "@/lib/api/empresa"
+
+/**
+ * Miembros de la empresa armados con la librería BuildOn: la lista de personas (y las
+ * invitaciones pendientes) con su rol, y qué puede hacer cada rol. Solo lectura.
+ */
 
 type CompanyMemberRole = CompanyMember["role"]
 
@@ -23,8 +33,7 @@ const ROLE_DESCRIPTIONS: Array<{ label: string; description: string }> = [
   },
   {
     label: "Administrador",
-    description:
-      "Accede a todas las obras. No va al equipo ni ocupa cupo. Gestiona usuarios y configuración.",
+    description: "Accede a todas las obras. No va al equipo ni ocupa cupo. Gestiona usuarios y configuración.",
   },
   {
     label: "Facturación",
@@ -36,8 +45,14 @@ const ROLE_DESCRIPTIONS: Array<{ label: string; description: string }> = [
   },
 ]
 
+const ENVOLTORIO = "mx-auto flex w-full max-w-reading flex-col gap-group py-compact sm:gap-block sm:py-block"
+
 type MembersViewProps = {
   companyId: string
+}
+
+function fecha(valor: string | null) {
+  return valor ? formatArgentinaCalendarDate(valor) : "N/A"
 }
 
 export function MembersView({ companyId }: MembersViewProps) {
@@ -59,85 +74,75 @@ export function MembersView({ companyId }: MembersViewProps) {
   }, [companyId])
 
   if (loading) {
-    return <p className="text-[14px] text-[#777b84]">Cargando...</p>
+    return <PantallaDeEmpresaCargando etiqueta="Cargando los miembros…" />
   }
 
   if (error) {
-    return <p className="text-[14px] text-[#b91c1c]">{error}</p>
+    return (
+      <div className={ENVOLTORIO}>
+        <Notice tone="danger">{error}</Notice>
+      </div>
+    )
   }
 
   return (
-    <div className="mx-auto w-full max-w-[720px]">
-      <header className="mb-6 flex flex-col gap-4">
-        <BackButton href="/home" />
-        <div className="flex flex-col gap-0.5">
-          <h1 className="font-recoleta text-[24px] font-normal leading-[1.05] text-[#272a2d]">
-            Miembros
-          </h1>
-          <p className="text-[14px] leading-[1.4] text-[#272a2d]">
-            Usuarios de la empresa y sus roles
-          </p>
-        </div>
-      </header>
-
-      <div className="overflow-hidden rounded-[16px] border border-[#edeef0] bg-white shadow-[0_0_5px_rgba(243,103,31,0.08)]">
-        {members.length === 0 ? (
-          <div className="px-6 py-10 text-center text-[14px] text-[#777b84]">
-            No hay miembros en esta empresa aún.
-          </div>
-        ) : (
-          members.map((member, index) => {
-            const isInvitation = member.user_id === null
-
-            return (
-              <div
-                key={member.id}
-                className={cn(
-                  "flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between",
-                  index < members.length - 1 && "border-b border-[#edeef0]",
-                )}
-              >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="truncate text-[14px] font-medium leading-5 text-[#1d293d]">
-                      {member.email}
-                    </p>
-                    {isInvitation ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#fef9c3] px-2 py-0.5 text-[10px] font-medium leading-none tracking-[-0.5px] text-[#854d0e]">
-                        <Clock className="size-2.5" aria-hidden />
-                        Pendiente
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="mt-1 text-[12px] leading-[1.4] text-[#777b84]">
-                    {isInvitation
-                      ? `Invitado el ${member.joined_at ? formatArgentinaCalendarDate(member.joined_at) : "N/A"}`
-                      : `Se unió el ${member.joined_at ? formatArgentinaCalendarDate(member.joined_at) : "N/A"}`}
-                  </p>
-                </div>
-
-                <span className="inline-flex w-fit shrink-0 items-center rounded-[12px] bg-[#ffeae0] px-2 py-0.5 text-[10px] font-medium leading-none tracking-[-0.5px] text-[#321a10]">
-                  {ROLE_LABELS[member.role]}
-                </span>
-              </div>
-            )
-          })
-        )}
+    <div className={ENVOLTORIO}>
+      <div className="flex flex-col gap-compact">
+        <h1 className="text-headline">Miembros</h1>
+        <p className="text-body text-ink-muted">Usuarios de la empresa y sus roles</p>
       </div>
 
-      <div className="mt-6 rounded-[16px] border border-[#edeef0] bg-[#fefcfb] px-5 py-4">
-        <p className="mb-3 text-[12px] font-medium tracking-[-0.24px] text-[#777b84]">
+      <section aria-labelledby="miembros-de-la-empresa" className="rounded-surface border border-line bg-canvas-raised shadow-hint">
+        <h2 id="miembros-de-la-empresa" className="sr-only">
+          Miembros
+        </h2>
+        {members.length === 0 ? (
+          <EmptyState icon={Users} title="Sin miembros" description="No hay miembros en esta empresa aún." size="compact" />
+        ) : (
+          <ul>
+            {members.map((member) => {
+              const isInvitation = member.user_id === null
+              return (
+                <li
+                  key={member.id}
+                  className="flex flex-col gap-snug border-b border-line p-group last:border-b-0 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex min-w-0 flex-col gap-related">
+                    <div className="flex flex-wrap items-center gap-compact">
+                      <p className="truncate text-label font-semibold text-ink">{member.email}</p>
+                      {isInvitation ? (
+                        <Badge tone="caution" size="compact" icon={Clock}>
+                          Pendiente
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <p className="text-meta text-ink-muted">
+                      {isInvitation ? `Invitado el ${fecha(member.joined_at)}` : `Se unió el ${fecha(member.joined_at)}`}
+                    </p>
+                  </div>
+                  <Badge tone="action" className="self-start sm:self-auto">
+                    {ROLE_LABELS[member.role]}
+                  </Badge>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="roles-disponibles" className="flex flex-col gap-snug rounded-surface border border-line bg-canvas-sunken p-group">
+        <h2 id="roles-disponibles" className="text-meta font-medium text-ink-muted">
           Roles disponibles
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2">
+        </h2>
+        <dl className="grid gap-snug sm:grid-cols-2">
           {ROLE_DESCRIPTIONS.map((role) => (
-            <div key={role.label}>
-              <p className="text-[13px] font-medium leading-[1.4] text-[#272a2d]">{role.label}</p>
-              <p className="mt-0.5 text-[12px] leading-[1.4] text-[#777b84]">{role.description}</p>
+            <div key={role.label} className="flex flex-col gap-related">
+              <dt className="text-label font-semibold text-ink">{role.label}</dt>
+              <dd className="text-meta text-ink-muted">{role.description}</dd>
             </div>
           ))}
-        </div>
-      </div>
+        </dl>
+      </section>
     </div>
   )
 }

@@ -33,14 +33,15 @@ import { getCertificacionesData } from "./certificaciones/actions"
 import { Clientes, ClientesCargando, ClientesError } from "@/components/obra/Clientes"
 import { useLecturaConCopia } from "@/lib/api/useLecturaConCopia"
 import { esLaMismaObra } from "@/lib/project/navegacionEnObra"
-import { getProjectClientsData } from "./clientes/actions"
-import { getConfigPageData, getDashboardData } from "./configuracion/actions"
+import { leerClientes } from "@/lib/api/clientes"
+import { leerConfiguracion } from "@/lib/api/configuracion"
+import { leerPortal } from "@/lib/api/portal"
+import { getDashboardData } from "./configuracion/actions"
 import { ConfiguracionView } from "./configuracion/ConfiguracionView"
 import { Equipo, EquipoCargando, EquipoError } from "@/components/obra/Equipo"
-import { getProjectTeamData } from "./equipo/actions"
+import { leerEquipo } from "@/lib/api/equipo"
 import { getMiUnidadPageData } from "./mi-unidad/actions"
 import { MiUnidad, MiUnidadCargando, MiUnidadError } from "@/components/obra/MiUnidad"
-import { getPortalClientesPageData } from "./portal-clientes/actions"
 import { PortalClientes, PortalClientesCargando, PortalClientesError } from "@/components/obra/PortalClientes"
 import { getTrabajoDiarioData, type TrabajoDiarioData } from "./trabajo-diario/actions"
 import { TrabajoDiario, TrabajoDiarioCargando, TrabajoDiarioError } from "@/components/obra/TrabajoDiario"
@@ -378,7 +379,7 @@ function EquipoSection({ projectId }: { projectId: string }) {
   const { user } = useAuth()
   const query = useLecturaConCopia({
     clave: claves.equipoDeObra(user?.id ?? "", projectId),
-    leer: () => getProjectTeamData(projectId),
+    leer: () => leerEquipo(projectId),
     userId: user?.id ?? "",
     frescoMs: FRESCO_MS.equipoDeObra,
   })
@@ -397,7 +398,7 @@ function ClientesSection({ projectId }: { projectId: string }) {
   const { user } = useAuth()
   const query = useLecturaConCopia({
     clave: claves.clientesDeObra(user?.id ?? "", projectId),
-    leer: () => getProjectClientsData(projectId),
+    leer: () => leerClientes(projectId),
     userId: user?.id ?? "",
     frescoMs: FRESCO_MS.clientesDeObra,
   })
@@ -421,7 +422,7 @@ function ConfiguracionSection({ projectId }: { projectId: string }) {
   const query = useLecturaConCopia({
     clave: claves.configuracionDeObra(user?.id ?? "", projectId),
     leer: async () => {
-      const data = await getConfigPageData(projectId)
+      const data = await leerConfiguracion(projectId)
       if (!data) throw new Error("No pudimos cargar la configuración.")
       return data
     },
@@ -456,7 +457,7 @@ function PortalClientesSection({ projectId }: { projectId: string }) {
   const { user } = useAuth()
   const query = useLecturaConCopia({
     clave: claves.portalDeObra(user?.id ?? "", projectId),
-    leer: () => getPortalClientesPageData(projectId),
+    leer: () => leerPortal(projectId),
     userId: user?.id ?? "",
     frescoMs: FRESCO_MS.portalDeObra,
   })

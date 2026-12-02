@@ -1,249 +1,238 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { type ReactNode, useState } from "react"
-import { ArrowLeftRight, ChevronDown } from "lucide-react"
-import { BuiltItIsoIcon } from "@/components/brand/BuiltItIsoIcon"
-import { CompanyLogoMark } from "@/components/company/CompanyLogoMark"
+import { usePathname, useRouter } from "next/navigation"
+import { ArrowRightLeft, LogOut, Menu as IconoMenu, UserCircle, X } from "lucide-react"
+import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from "react"
+
+import { Avatar } from "@/library/atoms/avatar/Avatar"
+import { IconButton } from "@/library/atoms/button/IconButton"
+import { Icon } from "@/library/atoms/icon/Icon"
+import { Spinner } from "@/library/atoms/spinner/Spinner"
+import { Tooltip } from "@/library/atoms/tooltip/Tooltip"
+import { installFocusModality } from "@/library/foundations/focus/modality"
+import { WorkspaceLayout } from "@/library/layouts/workspace/WorkspaceLayout"
+import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@/library/organisms/sheet/Sheet"
+import { Sidebar, SidebarItem, SidebarSection } from "@/library/organisms/sidebar/Sidebar"
+
 import {
+  CompanyNavigationProvider,
   matchesCompanyNavHref,
   useCompanyNavigation,
-  CompanyNavigationProvider,
 } from "@/components/company-shell/CompanyNavigationContext"
+import { LogoDeLaEmpresa } from "@/components/empresa/LogoDeLaEmpresa"
 import { useAppRouteNavigation } from "@/components/navigation/AppRouteLoadingProvider"
-import { Spinner } from "@/components/ui/spinner"
-import { UserAvatar } from "@/components/user/UserAvatar"
 import type { CompanyData } from "@/lib/company/getCompanies"
-import {
-  COMPANY_NAV_ITEMS,
-  companyHref,
-  isCompanyNavActive,
-} from "@/lib/company/navigation"
-import { SHELL_COLORS, SHELL_LAYOUT } from "@/lib/project/designTokens"
+import { COMPANY_NAV_ITEMS, companyHref, isCompanyNavActive } from "@/lib/company/navigation"
 import type { SidebarUserProfile } from "@/lib/profile/sidebarUserProfile"
-import { cn } from "@/lib/utils"
-import { CompanyUserMenuDropdown } from "./CompanyUserMenuDropdown"
 
-type CompanySidebarProps = {
+import { CompanyUserMenuDropdown, PERFIL_DESDE_LA_EMPRESA, useSalirDeLaEmpresa } from "./CompanyUserMenuDropdown"
+
+/**
+ * El marco de las pantallas de la empresa, armado con la librería BuildOn igual que el
+ * de la obra (MarcoDeObra): menú lateral flotante desde 1024 px y, abajo de eso, la barra
+ * con la empresa y el menú que baja desde arriba.
+ */
+
+type DatosDelMarco = {
   company: CompanyData
   userProfile: SidebarUserProfile
 }
 
-function CompanySidebar({ company, userProfile }: CompanySidebarProps) {
-  const pathname = usePathname()
-  const { navigate: navigateAppRoute } = useAppRouteNavigation()
-  const { navigate, pendingHref } = useCompanyNavigation()
-  const [menuOpen, setMenuOpen] = useState(false)
+/* ------------------------------------------------------------------ Piezas */
 
+function IdentidadDeLaEmpresa({ company }: { company: CompanyData }) {
   return (
-    <aside
-      className="sticky top-3 my-3 ml-3 flex shrink-0 flex-col overflow-hidden"
-      style={{
-        width: "254px",
-        height: "calc(100vh - 24px)",
-        backgroundColor: "#fefcfb",
-        borderRadius: "24px",
-        boxShadow: "0 0 39px 4px rgba(0,0,0,0.08)",
-      }}
-    >
-      <div
-        className="flex shrink-0 items-center border-b"
-        style={{ padding: "16px", gap: "12px", borderColor: "#dadada" }}
-      >
-        <CompanyLogoMark
-          logoUrl={company.logoUrl}
-          alt={`Logo de ${company.name}`}
-          className="flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-[#e2e8f0] bg-[#ff7433]"
-          fallback={<BuiltItIsoIcon className="size-5 text-white" />}
-        />
-
-        <div className="min-w-0 flex-1">
-          <p
-            className="truncate"
-            style={{ fontSize: "14px", fontWeight: 600, lineHeight: "19.6px", color: "#000000" }}
-          >
-            {company.name}
-          </p>
-        </div>
-
-        <Link
-          href="/home"
-          aria-label="Volver al inicio"
-          onClick={(event) => {
-            event.preventDefault()
-            navigateAppRoute("/home")
-          }}
-          className={cn(
-            "flex shrink-0 items-center justify-center rounded-[8px] bg-[#edeef0] p-1 text-[#afb3ba]",
-            "transition-all duration-150 hover:bg-[#d8d9db] hover:text-[#696e77] active:scale-95",
-          )}
-          style={{ width: "24px", height: "24px" }}
-        >
-          <ArrowLeftRight className="size-4" strokeWidth={1} aria-hidden />
-        </Link>
+    <div className="flex min-w-0 flex-1 items-center gap-snug">
+      <LogoDeLaEmpresa logoUrl={company.logoUrl} />
+      <div className="flex min-w-0 flex-col">
+        <p className="truncate text-label font-semibold">{company.name}</p>
+        <p className="truncate text-meta">Empresa</p>
       </div>
-
-      <nav className="flex flex-1 flex-col overflow-y-auto" style={{ padding: "16px 12px 12px", gap: "4px" }}>
-        {COMPANY_NAV_ITEMS.map((item) => {
-          const href = companyHref(company.id, item.segment)
-          const active = pendingHref
-            ? matchesCompanyNavHref(pendingHref, href)
-            : isCompanyNavActive(pathname, company.id, item.segment)
-          const Icon = item.icon
-
-          return (
-            <Link
-              key={item.segment}
-              href={href}
-              onClick={(event) => {
-                if (active) {
-                  event.preventDefault()
-                  return
-                }
-
-                event.preventDefault()
-                navigate(href)
-              }}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex items-center rounded-[10px] transition-all duration-150",
-                active
-                  ? "bg-[#18191b] text-white"
-                  : "text-[#111113] hover:bg-[#f0f0f2] hover:text-[#000000] active:scale-[0.99]",
-              )}
-              style={{
-                height: "40px",
-                paddingLeft: "12px",
-                paddingRight: "12px",
-                gap: "12px",
-                fontSize: "14px",
-                fontWeight: 400,
-                lineHeight: "19.6px",
-                textDecoration: "none",
-              }}
-            >
-              <Icon className="size-4 shrink-0" strokeWidth={1.32} aria-hidden />
-              {item.label}
-            </Link>
-          )
-        })}
-      </nav>
-
-      <div className="relative shrink-0 border-t" style={{ padding: "17px 12px 16px", borderColor: "#dadada" }}>
-        {menuOpen ? (
-          <CompanyUserMenuDropdown
-            onClose={() => setMenuOpen(false)}
-            userProfile={userProfile}
-          />
-        ) : null}
-
-        <div
-          className="flex items-center"
-          style={{
-            backgroundColor: "#f9f9fb",
-            borderRadius: "10px",
-            padding: "12px",
-            gap: "12px",
-          }}
-        >
-          <UserAvatar
-            firstName={userProfile.firstName}
-            lastName={userProfile.lastName}
-            email={userProfile.email}
-            avatarUrl={userProfile.avatarUrl}
-            size="sidebar"
-          />
-
-          <div className="min-w-0 flex-1">
-            <p
-              className="truncate"
-              style={{ fontSize: "14px", fontWeight: 600, lineHeight: "19.6px", color: "#000000" }}
-            >
-              {userProfile.fullName}
-            </p>
-            <p
-              className="truncate"
-              style={{ fontSize: "12px", fontWeight: 400, lineHeight: "16.8px", color: "#000000" }}
-            >
-              {userProfile.roleLabel}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setMenuOpen((open) => !open)}
-            aria-label="Menú de usuario"
-            aria-expanded={menuOpen}
-            aria-haspopup="menu"
-            className={cn(
-              "flex shrink-0 items-center justify-center rounded-[8px] transition-all duration-150 active:scale-95",
-              menuOpen
-                ? "bg-[#18191b] text-white"
-                : "bg-[#edeef0] text-[#272a2d] hover:bg-[#d8d9db]",
-            )}
-            style={{ width: "24px", height: "24px" }}
-          >
-            <ChevronDown
-              className="size-3.5 transition-transform duration-200"
-              style={{ transform: menuOpen ? "rotate(180deg)" : "rotate(0deg)" }}
-              aria-hidden
-            />
-          </button>
-        </div>
-      </div>
-    </aside>
+    </div>
   )
 }
 
-type CompanyWorkspaceProps = {
-  company: CompanyData
-  userProfile: SidebarUserProfile
-  children: ReactNode
+/** Volver al inicio (para elegir una obra u otra empresa). */
+function VolverAlInicio() {
+  const { navigate } = useAppRouteNavigation()
+  return (
+    <Tooltip content="Volver al inicio">
+      <Link
+        href="/home"
+        aria-label="Volver al inicio"
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return
+          event.preventDefault()
+          navigate("/home")
+        }}
+        className="focus-ring motion-color grid size-6 shrink-0 place-items-center rounded-compact bg-canvas-track text-ink-subtle hover:text-ink-muted"
+      >
+        <Icon icon={ArrowRightLeft} size="xs" />
+      </Link>
+    </Tooltip>
+  )
 }
+
+/** Las secciones de la empresa. Marca la actual (o a la que se está yendo). */
+function Secciones({ companyId, alNavegar }: { companyId: string; alNavegar?: () => void }) {
+  const pathname = usePathname()
+  const { navigate, pendingHref } = useCompanyNavigation()
+
+  return (
+    <SidebarSection>
+      {COMPANY_NAV_ITEMS.map((item) => {
+        const href = companyHref(companyId, item.segment)
+        const activa = pendingHref ? matchesCompanyNavHref(pendingHref, href) : isCompanyNavActive(pathname, companyId, item.segment)
+        const ir = (event: MouseEvent<HTMLAnchorElement>) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return
+          event.preventDefault()
+          alNavegar?.()
+          if (!activa) navigate(href)
+        }
+        return (
+          <SidebarItem key={item.segment} asChild icon={item.icon} active={activa}>
+            <Link href={href} onClick={ir}>
+              {item.label}
+            </Link>
+          </SidebarItem>
+        )
+      })}
+    </SidebarSection>
+  )
+}
+
+function MenuLateral({ company, userProfile }: DatosDelMarco) {
+  return (
+    <Sidebar
+      variant="floating"
+      label="Secciones de la empresa"
+      header={
+        <>
+          <IdentidadDeLaEmpresa company={company} />
+          <VolverAlInicio />
+        </>
+      }
+      footer={<CompanyUserMenuDropdown userProfile={userProfile} />}
+    >
+      <Secciones companyId={company.id} />
+    </Sidebar>
+  )
+}
+
+/** Celular y tablet: barra de 80 con la empresa; el menú baja desde arriba. */
+function BarraDelCelular({ company, userProfile }: DatosDelMarco) {
+  const { navigate } = useAppRouteNavigation()
+  const salir = useSalirDeLaEmpresa()
+  const pathname = usePathname()
+  // El menú queda abierto solo en la sección donde se abrió: al cambiar de sección se cierra.
+  const [abiertoEn, setAbiertoEn] = useState<string | null>(null)
+  const abierto = abiertoEn === pathname
+  const setAbierto = useCallback((valor: boolean) => setAbiertoEn(valor ? pathname : null), [pathname])
+
+  // Al pasar a pantalla grande, el menú se cierra.
+  useEffect(() => {
+    const grande = window.matchMedia("(min-width: 1024px)")
+    const cerrar = () => grande.matches && setAbierto(false)
+    grande.addEventListener("change", cerrar)
+    return () => grande.removeEventListener("change", cerrar)
+  }, [setAbierto])
+
+  const fila = (boton: ReactNode) => (
+    <div className="flex h-20 items-center justify-between gap-snug px-block">
+      <IdentidadDeLaEmpresa company={company} />
+      <div className="flex shrink-0 items-center gap-compact">
+        <VolverAlInicio />
+        {boton}
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="relative bg-canvas-raised">
+      <Sheet open={abierto} onOpenChange={setAbierto}>
+        {fila(
+          <SheetTrigger asChild>
+            <IconButton icon={IconoMenu} label="Abrir menú" tooltip={false} size="large" />
+          </SheetTrigger>,
+        )}
+        <SheetContent side="top" title="Menú de la empresa" hideHeader className="bg-canvas-raised shadow-near">
+          {fila(
+            <SheetClose asChild>
+              <IconButton icon={X} label="Cerrar menú" tooltip={false} size="large" />
+            </SheetClose>,
+          )}
+          <nav aria-label="Secciones de la empresa" className="flex flex-col px-block pt-group pb-block">
+            <Secciones companyId={company.id} alNavegar={() => setAbierto(false)} />
+            <div className="mt-group flex flex-col gap-related border-t border-line pt-group">
+              <div className="mb-compact flex items-center gap-snug rounded-control bg-canvas-sunken p-snug">
+                <Avatar name={userProfile.fullName} src={userProfile.avatarUrl} size="sm" tone="naranja" />
+                <div className="flex min-w-0 flex-col">
+                  <p className="truncate text-label font-semibold">{userProfile.fullName}</p>
+                  <p className="truncate text-meta">{userProfile.roleLabel}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAbierto(false)
+                  navigate(PERFIL_DESDE_LA_EMPRESA)
+                }}
+                className="focus-ring state-veil flex min-h-10 cursor-pointer items-center gap-snug rounded-control px-snug text-label text-ink"
+              >
+                <Icon icon={UserCircle} className="text-ink-muted" /> Mi Perfil
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAbierto(false)
+                  void salir()
+                }}
+                className="focus-ring flex min-h-10 cursor-pointer items-center gap-snug rounded-control px-snug text-label text-fn-danger hover:bg-fn-danger-canvas"
+              >
+                <Icon icon={LogOut} /> Cerrar sesión
+              </button>
+            </div>
+          </nav>
+        </SheetContent>
+      </Sheet>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ Marco */
+
+type CompanyWorkspaceProps = DatosDelMarco & { children: ReactNode }
 
 export function CompanyWorkspace({ company, userProfile, children }: CompanyWorkspaceProps) {
   return (
     <CompanyNavigationProvider>
-      <CompanyWorkspaceContent company={company} userProfile={userProfile}>
+      <MarcoDeLaEmpresa company={company} userProfile={userProfile}>
         {children}
-      </CompanyWorkspaceContent>
+      </MarcoDeLaEmpresa>
     </CompanyNavigationProvider>
   )
 }
 
-function CompanyWorkspaceContent({
-  company,
-  userProfile,
-  children,
-}: CompanyWorkspaceProps) {
+function MarcoDeLaEmpresa({ company, userProfile, children }: CompanyWorkspaceProps) {
+  useEffect(() => installFocusModality(), [])
+  // Precarga el inicio: «Volver al inicio» no espera al servidor.
+  const router = useRouter()
+  useEffect(() => router.prefetch("/home"), [router])
   const { isNavigating } = useCompanyNavigation()
+  const datos = { company, userProfile }
 
   return (
-    <div className="flex min-h-screen" style={{ backgroundColor: SHELL_COLORS.mainBg }}>
-      <CompanySidebar company={company} userProfile={userProfile} />
-      <div className="relative flex min-w-0 flex-1 flex-col">
+    <WorkspaceLayout className="w-full" sidebar={<MenuLateral {...datos} />} topbar={<BarraDelCelular {...datos} />}>
+      <div className="relative" aria-busy={isNavigating || undefined}>
+        {/* Mientras se cambia de sección: la pantalla actual queda velada y gira el indicador. */}
         {isNavigating ? (
-          <div
-            className="absolute inset-0 z-20 flex items-center justify-center bg-[#fefcfb]/70"
-            aria-live="polite"
-            aria-busy="true"
-          >
-            <Spinner className="size-8 text-[#ff7433]" />
+          <div className="absolute inset-0 z-(--z-sticky) flex items-start justify-center bg-canvas/70 pt-chapter">
+            <Spinner size="lg" label="Cargando la sección" className="text-action" />
           </div>
         ) : null}
-        <main className="flex-1">
-          <div
-            className="mx-auto w-full"
-            style={{
-              maxWidth: SHELL_LAYOUT.contentMaxWidth,
-              padding: SHELL_LAYOUT.contentPadding,
-            }}
-          >
-            {children}
-          </div>
-        </main>
+        {children}
       </div>
-    </div>
+    </WorkspaceLayout>
   )
 }

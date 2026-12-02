@@ -1,14 +1,18 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import NextLink from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
+import { useQueryClient } from "@tanstack/react-query"
+import { ArrowLeft } from "lucide-react"
 
-import { BackButton } from "@/components/ui/BackButton"
-import {
-  createProjectFromDraft,
-  loadProjectDraft,
-  saveProjectDraft,
-} from "@/app/projects/new/actions"
+import { Icon } from "@/library/atoms/icon/Icon"
+import { cn } from "@/library/lib/cn"
+import { ConfirmDialog } from "@/library/molecules/confirm-dialog/ConfirmDialog"
+import { Notice } from "@/library/molecules/notice/Notice"
+import { useAppRouteNavigation } from "@/components/navigation/AppRouteLoadingProvider"
+import { getAppRouteLoadingType } from "@/lib/navigation/appRouteLoading"
+import { crearObra, guardarBorrador, leerBorrador, superficieDelPlan } from "@/lib/api/obraNueva"
 import { CreateProjectStageStep } from "@/components/projects/new/CreateProjectStageStep"
 import { CreateProjectSuccessPanel } from "@/components/projects/new/CreateProjectSuccessPanel"
 import { CreateProjectStepper } from "@/components/projects/new/CreateProjectStepper"
@@ -38,11 +42,6 @@ import {
 } from "@/lib/projects/projectCoverPhoto.client"
 import { uploadUnitAssetsFromDraft } from "@/lib/projects/unitPlanPhoto.client"
 import {
-  CREATE_PROJECT_COLORS,
-  CREATE_PROJECT_LAYOUT,
-  CREATE_PROJECT_TYPE,
-} from "@/lib/projects/createProjectTokens"
-import {
   getBasicInfoFieldErrors,
   type BasicInfoFieldErrors,
 } from "@/lib/projects/createProjectBasicValidation"
@@ -52,7 +51,6 @@ import {
   hasStructureStepFieldErrors,
   type StructureStepFieldErrors,
 } from "@/lib/projects/createProjectStructureValidation"
-import { getProjectPlanSurfaceLimit } from "@/lib/projects/getProjectPlanSurfaceLimit"
 import {
   getProjectPlanSurfaceLimitErrorFromDraft,
   isTotalSurfaceOverPlanLimit,
@@ -60,20 +58,46 @@ import {
 } from "@/lib/projects/structureSurfaceLimits"
 import { CreateProjectDraftSavedModal } from "@/components/projects/new/CreateProjectDraftSavedModal"
 import { CreateProjectLoadingScreen } from "@/components/projects/new/CreateProjectLoadingScreen"
-import { ConfirmActionDialog } from "@/components/ui/confirm-action-dialog"
-import { cn } from "@/lib/utils"
 
 type CreatedProject = {
   id: string
   name: string
 }
 
+const HOME_HREF = "/home"
+
+/** «Volver» al inicio, con la misma pantalla de carga que el resto de la navegación. */
+function BackToHomeLink() {
+  const { navigate } = useAppRouteNavigation()
+  const usesRouteLoading = getAppRouteLoadingType(HOME_HREF) !== null
+
+  return (
+    <NextLink
+      href={HOME_HREF}
+      onClick={
+        usesRouteLoading
+          ? (event) => {
+              event.preventDefault()
+              navigate(HOME_HREF)
+            }
+          : undefined
+      }
+      className="focus-ring flex items-center gap-related self-start rounded-box text-reading text-ink-muted hover:text-ink"
+    >
+      <Icon icon={ArrowLeft} /> Volver
+    </NextLink>
+  )
+}
+
 export function CreateNewProjectView() {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const searchParams = useSearchParams()
   const initialProjectId = searchParams.get("projectId")
 
   const [draftProjectId, setDraftProjectId] = useState<string | null>(initialProjectId)
+  // El id que va a tener la obra si todavía no está guardada: repetir el pedido no la duplica.
+  const [nuevoId] = useState(() => crypto.randomUUID())
   const [phase, setPhase] = useState<"stage" | "wizard">("stage")
   const [activeStepId, setActiveStepId] = useState<CreateProjectStepId>("basic")
   const [draft, setDraft] = useState<CreateProjectDraft>(createEmptyProjectDraft)
@@ -88,7 +112,16 @@ export function CreateNewProjectView() {
   const [structureFieldErrors, setStructureFieldErrors] = useState<StructureStepFieldErrors>({})
   const [saveDraftDialogOpen, setSaveDraftDialogOpen] = useState(false)
   const [showDraftSavedModal, setShowDraftSavedModal] = useState(false)
-  const [planSurfaceMaxM2, setPlanSurfaceMaxM2] = useState<number | null>(null)
+  // El límite de superficie del plan queda atado a la obra para la que se pidió: sin
+  // borrador guardado (o mientras llega el de otra obra) no hay límite.
+  const [planSurfaceLimit, setPlanSurfaceLimit] = useState<{
+    projectId: string
+    maxM2: number | null
+  } | null>(null)
+  const planSurfaceMaxM2 =
+    draftProjectId && planSurfaceLimit?.projectId === draftProjectId
+      ? planSurfaceLimit.maxM2
+      : null
 
   const isSuccess = createdProject !== null
 
@@ -110,6 +143,22 @@ export function CreateNewProjectView() {
   }, [draft.totalSurface, planSurfaceMaxM2])
   const pendingSurfaceBannerScroll = useRef(false)
   const wasOverSurfaceLimit = useRef(false)
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null)
+  const hasShownStep = useRef(false)
+
+  // Al cambiar de paso, el foco va al título del paso nuevo: el lector de pantalla lo
+  // anuncia y el teclado sigue desde ahí (no se queda en el botón Siguiente).
+  useEffect(() => {
+    if (phase !== "wizard") {
+      hasShownStep.current = false
+      return
+    }
+    if (!hasShownStep.current) {
+      hasShownStep.current = true
+      return
+    }
+    stepHeadingRef.current?.focus()
+  }, [activeStepId, phase])
 
   const focusPlanSurfaceLimit = useCallback(() => {
     pendingSurfaceBannerScroll.current = true
@@ -136,21 +185,19 @@ export function CreateNewProjectView() {
     if (wasOverSurfaceLimit.current) return
     wasOverSurfaceLimit.current = true
     if (activeStepId !== planSurfaceLimitTargetStep) {
-      focusPlanSurfaceLimit()
+      // Al cuadro siguiente: cambiar de paso no se hace en el cuerpo del efecto.
+      requestAnimationFrame(() => focusPlanSurfaceLimit())
     }
   }, [planSurfaceLimitError, activeStepId, planSurfaceLimitTargetStep, focusPlanSurfaceLimit])
 
   useEffect(() => {
-    if (!draftProjectId) {
-      setPlanSurfaceMaxM2(null)
-      return
-    }
+    if (!draftProjectId) return
 
     let cancelled = false
 
-    void getProjectPlanSurfaceLimit(draftProjectId).then((limit) => {
+    void superficieDelPlan(draftProjectId).then((limit) => {
       if (!cancelled) {
-        setPlanSurfaceMaxM2(limit)
+        setPlanSurfaceLimit({ projectId: draftProjectId, maxM2: limit })
       }
     })
 
@@ -185,7 +232,7 @@ export function CreateNewProjectView() {
 
     let cancelled = false
 
-    void loadProjectDraft(initialProjectId).then((result) => {
+    void leerBorrador(initialProjectId).then((result) => {
       if (cancelled) return
 
       if (!result.ok) {
@@ -215,6 +262,10 @@ export function CreateNewProjectView() {
     [router],
   )
 
+  // La obra nueva (o el borrador) tiene que aparecer en el inicio: se vuelve a leer el arranque.
+  const refrescarInicio = () =>
+    void queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === "api" && queryKey[2] === "arranque" })
+
   const handleSaveDraft = async (): Promise<boolean> => {
     if (planSurfaceLimitError) {
       setSubmitError(planSurfaceLimitError)
@@ -226,7 +277,8 @@ export function CreateNewProjectView() {
     setSubmitError(null)
 
     try {
-      const result = await saveProjectDraft({
+      const result = await guardarBorrador({
+        nuevoId,
         draft,
         phase,
         activeStepId,
@@ -237,6 +289,7 @@ export function CreateNewProjectView() {
         setSubmitError(result.error)
         return false
       }
+      refrescarInicio()
 
       if (draftProjectId !== result.projectId) {
         syncDraftProjectUrl(result.projectId)
@@ -264,9 +317,8 @@ export function CreateNewProjectView() {
 
   const handleConfirmSaveDraft = async () => {
     const saved = await handleSaveDraft()
-    if (saved) {
-      setSaveDraftDialogOpen(false)
-    }
+    // Si no se guardó, el diálogo queda abierto (ConfirmDialog no se cierra si falla).
+    if (!saved) throw new Error("No se guardó el borrador")
   }
 
   const handleSubmit = async () => {
@@ -289,12 +341,13 @@ export function CreateNewProjectView() {
     setSubmitError(null)
 
     try {
-      const result = await createProjectFromDraft(draft, draftProjectId)
+      const result = await crearObra(draft, draftProjectId, nuevoId)
 
       if (!result.ok) {
         setSubmitError(result.error)
         return
       }
+      refrescarInicio()
 
       if (coverImage) {
         const uploadResult = await uploadProjectCoverPhoto(result.projectId, coverImage.file)
@@ -445,73 +498,44 @@ export function CreateNewProjectView() {
   }
 
   return (
-    <div
-      className="min-h-screen w-full px-6 pt-8 pb-16"
-      style={{ backgroundColor: CREATE_PROJECT_COLORS.pageBg }}
+    <main
+      id="contenido"
+      className="min-h-dvh bg-canvas px-group pt-chapter pb-16 text-ink sm:px-block"
     >
-      <div
-        className="mx-auto flex w-full flex-col gap-6"
-        style={{ maxWidth: CREATE_PROJECT_LAYOUT.contentMaxWidth }}
-      >
-        <div className="flex flex-col gap-8">
-          <header className="flex flex-col gap-8">
-            <BackButton href="/home" />
-            <div className="flex flex-col gap-2">
-              <h1
-                className={cn(CREATE_PROJECT_TYPE.pageTitle, "font-recoleta")}
-                style={{ color: CREATE_PROJECT_COLORS.title }}
-              >
-                Crear nueva obra
-              </h1>
-              <p
-                className={CREATE_PROJECT_TYPE.pageSubtitle}
-                style={{ color: CREATE_PROJECT_COLORS.subtitle }}
-              >
-                Configurá los detalles de tu nuevo proyecto de construcción.
-              </p>
-            </div>
-          </header>
+      <div className="mx-auto flex max-w-224 flex-col gap-block">
+        <header className="flex flex-col gap-compact">
+          <BackToHomeLink />
+          <h1 className="text-heading">Crear nueva obra</h1>
+          <p className="text-body text-ink-muted">Configurá los detalles de tu nueva obra.</p>
+        </header>
 
-          <CreateProjectStepper
-            steps={stepperState.steps}
-            activeStepperIndex={stepperState.activeStepperIndex}
-            partialConnectorAfterIndex={stepperState.partialConnectorAfterIndex}
-          />
+        <CreateProjectStepper
+          steps={stepperState.steps}
+          activeStepperIndex={stepperState.activeStepperIndex}
+          partialConnectorAfterIndex={stepperState.partialConnectorAfterIndex}
+        />
 
-          <section
-            className={cn(
-              "rounded-[16px] border bg-white px-[33px] py-[33px] transition-opacity duration-300",
-              isSuccess && "pointer-events-none opacity-40",
-              showDraftSavedModal && "pointer-events-none opacity-40",
-            )}
-            style={{
-              borderColor: CREATE_PROJECT_COLORS.cardBorder,
-              backgroundColor: CREATE_PROJECT_COLORS.cardBg,
-              boxShadow: "0 0 5px rgba(243, 103, 31, 0.08)",
-            }}
-            aria-labelledby="create-project-form-title"
-            aria-hidden={isSuccess}
+        <section
+          aria-labelledby="create-project-form-title"
+          aria-hidden={isSuccess || undefined}
+          className={cn(
+            "motion-color rounded-surface border border-line bg-canvas-raised p-group shadow-hint sm:p-8.25",
+            (isSuccess || showDraftSavedModal) && "pointer-events-none opacity-40",
+          )}
+        >
+          <h2
+            id="create-project-form-title"
+            ref={stepHeadingRef}
+            tabIndex={-1}
+            className="mb-block text-section font-regular outline-none"
           >
-            <h2
-              id="create-project-form-title"
-              className={cn(CREATE_PROJECT_TYPE.sectionTitle, "mb-2")}
-              style={{ color: CREATE_PROJECT_COLORS.sectionTitle }}
-            >
-              {activeStep.sectionTitle}
-            </h2>
+            {activeStep.sectionTitle}
+          </h2>
 
-            {renderStepContent()}
-          </section>
-        </div>
+          {renderStepContent()}
+        </section>
 
-        {submitError ? (
-          <p
-            className="rounded-[10px] border border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-[14px] leading-5 text-[#b91c1c]"
-            role="alert"
-          >
-            {submitError}
-          </p>
-        ) : null}
+        {submitError ? <Notice tone="danger">{submitError}</Notice> : null}
 
         {!isSuccess ? (
           <CreateProjectWizardFooter
@@ -525,31 +549,26 @@ export function CreateNewProjectView() {
             onNext={handleNext}
           />
         ) : null}
-
-        {createdProject ? (
-          <CreateProjectSuccessPanel
-            projectId={createdProject.id}
-            projectName={createdProject.name}
-          />
-        ) : null}
-
-        <ConfirmActionDialog
-          open={saveDraftDialogOpen}
-          onOpenChange={(open) => {
-            if (isSavingDraft) return
-            setSaveDraftDialogOpen(open)
-          }}
-          title="Guardar borrador"
-          description={draftSaveConfirmMessage}
-          confirmLabel="Confirmar"
-          cancelLabel="Seguir editando"
-          loading={isSavingDraft}
-          loadingLabel="Guardando borrador..."
-          onConfirm={() => void handleConfirmSaveDraft()}
-        />
-
-        <CreateProjectDraftSavedModal open={showDraftSavedModal} />
       </div>
-    </div>
+
+      {createdProject ? (
+        <CreateProjectSuccessPanel
+          projectId={createdProject.id}
+          projectName={createdProject.name}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={saveDraftDialogOpen}
+        onOpenChange={setSaveDraftDialogOpen}
+        title="¿Guardar el borrador?"
+        description={draftSaveConfirmMessage}
+        confirmLabel="Guardar borrador"
+        cancelLabel="Seguir editando"
+        onConfirm={handleConfirmSaveDraft}
+      />
+
+      <CreateProjectDraftSavedModal open={showDraftSavedModal} />
+    </main>
   )
 }

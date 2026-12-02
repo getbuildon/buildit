@@ -19,24 +19,26 @@ import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { Field } from "@/library/molecules/field/Field"
 import { Notice } from "@/library/molecules/notice/Notice"
 
-import {
-  addProjectClientInvitation,
-  copyClientInvitationLink,
-  getProjectClientSeatSummary,
-  removeProjectClient,
-  resendClientInvitation,
-  revokeClientInvitation,
-  updateProjectClient,
-  updateProjectClientInvitation,
-  type ProjectClient,
-  type ProjectClientInvitation,
-  type ProjectClientsData,
-  type ProjectClientUnit,
-  type ProjectUnitOption,
+import type {
+  ProjectClient,
+  ProjectClientInvitation,
+  ProjectClientsData,
+  ProjectClientUnit,
+  ProjectUnitOption,
 } from "@/app/project/[projectId]/clientes/actions"
 import { ElegirUnidades } from "@/components/obra/clientes/ElegirUnidades"
 import { useProjectPermission } from "@/components/project-shell/ProjectAccessProvider"
 import { useToast } from "@/components/ui/toast"
+import {
+  cuposDeClientes,
+  editarCliente,
+  editarInvitacionDeCliente,
+  enlaceDeInvitacionDeCliente,
+  invitarCliente,
+  quitarCliente,
+  reenviarInvitacionDeCliente,
+  revocarInvitacionDeCliente,
+} from "@/lib/api/clientes"
 import { AVISO_SIN_SENAL_PARA_CAMBIOS, useEnLinea } from "@/lib/api/useEnLinea"
 import type { ClientSeatSummary } from "@/lib/company/subscriptionTypes"
 import { invalidateProjectQueries } from "@/lib/project/invalidateProjectQueries"
@@ -405,7 +407,7 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
   /** Después de guardar: vuelve a pedir los datos de la obra y el contador de lugares. */
   const refrescar = () => {
     void invalidateProjectQueries(queryClient, projectId)
-    void getProjectClientSeatSummary(projectId)
+    void cuposDeClientes(projectId)
       .then((resumen) => actualizar(() => ({ seatSummary: resumen })))
       .catch(() => undefined)
   }
@@ -445,7 +447,7 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
     if ("error" in resultado) return setErrorForm(resultado.error)
     setAgregando(true)
     setErrorForm(null)
-    const respuesta = await intentar(() => addProjectClientInvitation(projectId, resultado.datos))
+    const respuesta = await intentar(() => invitarCliente(projectId, resultado.datos))
     setAgregando(false)
     if (!respuesta.ok) return setErrorForm({ mensaje: "error" in respuesta ? respuesta.error : SIN_CONEXION })
     const nueva = respuesta.invitation
@@ -458,7 +460,7 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
   }
 
   const guardarCliente: GuardarCliente = async (userId, datos) => {
-    const respuesta = await intentar(() => updateProjectClient(projectId, userId, datos))
+    const respuesta = await intentar(() => editarCliente(projectId, userId, datos))
     if (!respuesta.ok) return "error" in respuesta ? respuesta.error : SIN_CONEXION
     const cliente = respuesta.client
     actualizar((actual) => ({ clients: actual.clients.map((c) => (c.userId === userId ? cliente : c)) }))
@@ -468,7 +470,7 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
   }
 
   const guardarInvitacion: GuardarInvitacion = async (invitationId, datos) => {
-    const respuesta = await intentar(() => updateProjectClientInvitation(projectId, invitationId, datos))
+    const respuesta = await intentar(() => editarInvitacionDeCliente(projectId, invitationId, datos))
     if (!respuesta.ok) return "error" in respuesta ? respuesta.error : SIN_CONEXION
     const invitacion = respuesta.invitation
     actualizar((actual) => ({
@@ -481,7 +483,7 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
 
   const copiarLink = async (invitationId: string) => {
     setOcupada({ id: invitationId, accion: "copiar" })
-    const respuesta = await intentar(() => copyClientInvitationLink(invitationId, projectId))
+    const respuesta = await intentar(() => enlaceDeInvitacionDeCliente(invitationId, projectId))
     setOcupada(null)
     if (!respuesta.ok) return toast.error("error" in respuesta ? respuesta.error : SIN_CONEXION)
     try {
@@ -494,7 +496,7 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
 
   const reenviar = async (invitationId: string) => {
     setOcupada({ id: invitationId, accion: "reenviar" })
-    const respuesta = await intentar(() => resendClientInvitation(invitationId, projectId))
+    const respuesta = await intentar(() => reenviarInvitacionDeCliente(invitationId, projectId))
     setOcupada(null)
     if (!respuesta.ok) return toast.error("error" in respuesta ? respuesta.error : SIN_CONEXION)
     toast.success("Confirmación reenviada. El enlace anterior deja de funcionar.")
@@ -505,7 +507,7 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
     if (!quitando) return
     if (quitando.tipo === "cliente") {
       const { userId } = quitando.cliente
-      const respuesta = await intentar(() => removeProjectClient(projectId, userId))
+      const respuesta = await intentar(() => quitarCliente(projectId, userId))
       if (!respuesta.ok) {
         toast.error("error" in respuesta ? respuesta.error : SIN_CONEXION)
         throw new Error("No se pudo quitar")
@@ -514,7 +516,7 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
       toast.success(`${nombreDe(quitando.cliente)} fue eliminado del proyecto.`)
     } else {
       const { invitationId } = quitando.invitacion
-      const respuesta = await intentar(() => revokeClientInvitation(invitationId, projectId))
+      const respuesta = await intentar(() => revocarInvitacionDeCliente(invitationId, projectId))
       if (!respuesta.ok) {
         toast.error("error" in respuesta ? respuesta.error : SIN_CONEXION)
         throw new Error("No se pudo revocar")

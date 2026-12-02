@@ -50,6 +50,18 @@ export async function getCompanyProjectMembers(
   companyId: string,
 ): Promise<AvailableTeamMember[]> {
   const user = await requireAuthenticatedUser()
+  const supabase = await createClient()
+
+  // Se lee con permisos de servicio: antes, que la persona sea parte de esa empresa.
+  const { data: membership } = await supabase
+    .from("company_members")
+    .select("company_id")
+    .eq("company_id", companyId)
+    .eq("user_id", user.id)
+    .eq("status", "active")
+    .maybeSingle()
+  if (!membership) return []
+
   const admin = createAdminClient()
 
   const { data: projects, error: projectsError } = await admin

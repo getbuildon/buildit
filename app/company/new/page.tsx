@@ -1,27 +1,70 @@
 "use client"
 
-import { useState } from "react"
-import { BackButton } from "@/components/ui/BackButton"
+import Link from "next/link"
+import { useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
-import { Building2, Save, CheckCircle, AlertCircle } from "lucide-react"
-import { createCompany } from "./actions"
+import { ArrowLeft, Building2, Save } from "lucide-react"
+
+import { Button } from "@/library/atoms/button/Button"
+import { Icon } from "@/library/atoms/icon/Icon"
+import { Input } from "@/library/atoms/input/Input"
+import { Field } from "@/library/molecules/field/Field"
+import { Notice } from "@/library/molecules/notice/Notice"
+
+import { useAppRouteNavigation } from "@/components/navigation/AppRouteLoadingProvider"
+import { AVISO_SIN_SENAL_PARA_CAMBIOS, useEnLinea } from "@/lib/api/useEnLinea"
+import { crearEmpresa as createCompany } from "@/lib/api/empresa"
+
+/**
+ * Nueva empresa armada con la librería BuildOn: nombre (obligatorio), razón social y país.
+ * Al crearla avisa y vuelve al inicio. Crear necesita señal.
+ */
 
 type Feedback = { type: "success" | "error"; message: string } | null
 
+const NOMBRE_OBLIGATORIO = "El nombre de la empresa es obligatorio."
+const VOLVER_A = "/home"
+
+/** «Volver» al inicio, con la misma carga de ruta que el resto de la app. */
+function Volver() {
+  const { navigate } = useAppRouteNavigation()
+  return (
+    <Button asChild variant="ghost" size="compact" className="self-start">
+      <Link
+        href={VOLVER_A}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return
+          event.preventDefault()
+          navigate(VOLVER_A)
+        }}
+      >
+        <Icon icon={ArrowLeft} size="xs" /> Volver
+      </Link>
+    </Button>
+  )
+}
+
 export default function NewCompanyPage() {
   const router = useRouter()
+  const enLinea = useEnLinea()
+  const sinSenal = !enLinea
   const [name, setName] = useState("")
   const [legalName, setLegalName] = useState("")
   const [country, setCountry] = useState("")
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState<Feedback>(null)
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     setFeedback(null)
 
+    if (sinSenal) {
+      setFeedback({ type: "error", message: AVISO_SIN_SENAL_PARA_CAMBIOS })
+      return
+    }
+
     if (!name.trim()) {
-      setFeedback({ type: "error", message: "El nombre de la empresa es obligatorio." })
+      setFeedback({ type: "error", message: NOMBRE_OBLIGATORIO })
       return
     }
 
@@ -44,206 +87,84 @@ export default function NewCompanyPage() {
     }
   }
 
+  // El error de «nombre obligatorio» va debajo del campo; los demás, en el aviso del final.
+  const errorDelNombre = feedback?.type === "error" && feedback.message === NOMBRE_OBLIGATORIO ? NOMBRE_OBLIGATORIO : undefined
+  const aviso = feedback && !errorDelNombre ? feedback : null
+  const creada = feedback?.type === "success"
+
   return (
-    <div
-      className="relative flex min-h-screen flex-col items-center justify-center px-6 py-8"
-      style={{ backgroundColor: "#f8f9fa" }}
-    >
-      <div
-        style={{
-          maxWidth: "747px",
-          width: "100%",
-          margin: "0 auto",
-        }}
-      >
-        <header style={{ display: "flex", flexDirection: "column", gap: "16px", marginBottom: "24px" }}>
-          <BackButton href="/home" />
-          <div>
-            <div className="flex items-center gap-3">
-              <Building2 className="w-6 h-6 text-orange-500" />
-              <h1 className="font-recoleta text-2xl font-normal text-gray-900">Nueva Empresa</h1>
-            </div>
-            <p className="text-sm text-gray-600 mt-1">Crea una empresa para comenzar a gestionar tus proyectos</p>
-          </div>
-        </header>
+    <div className="min-h-dvh bg-canvas px-(--layout-margin) py-block text-ink">
+      <main className="mx-auto flex w-full max-w-reading flex-col gap-group sm:gap-block">
+        <Volver />
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-          <div
-            style={{
-              backgroundColor: "#ffffff",
-              borderRadius: "16px",
-              border: "1px solid #edeef0",
-              padding: "21px",
-              display: "flex",
-              flexDirection: "column",
-              gap: "16px",
-            }}
-          >
-            <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-              <label htmlFor="name" style={{ fontSize: "12px", fontWeight: 400, color: "#43484e" }}>
-                Nombre de la Empresa *
-              </label>
-              <input
-                id="name"
-                type="text"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value)
-                  setFeedback(null)
-                }}
-                disabled={saving}
-                placeholder="Ej: Mi Empresa"
-                style={{
-                  width: "100%",
-                  height: "42px",
-                  padding: "10px 12px",
-                  borderRadius: "10px",
-                  border: "1px solid #e2e8f0",
-                  backgroundColor: saving ? "#f1f5f9" : "#f8fafc",
-                  fontSize: "14px",
-                  fontWeight: 400,
-                  color: "#0a0a0a",
-                  lineHeight: "20px",
-                  outline: "none",
-                  boxSizing: "border-box",
-                  opacity: saving ? 0.7 : 1,
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = "#ff7433"
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = "#e2e8f0"
-                }}
-              />
-            </div>
+        <div className="flex flex-col gap-compact">
+          <h1 className="flex items-center gap-snug text-headline">
+            <Icon icon={Building2} size="lg" className="text-action" />
+            Nueva Empresa
+          </h1>
+          <p className="text-body text-ink-muted">Creá una empresa para comenzar a gestionar tus proyectos</p>
+        </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-              <label htmlFor="legalName" style={{ fontSize: "12px", fontWeight: 400, color: "#43484e" }}>
-                Razón Social
-              </label>
-              <input
-                id="legalName"
-                type="text"
-                value={legalName}
-                onChange={(e) => {
-                  setLegalName(e.target.value)
-                  setFeedback(null)
-                }}
-                disabled={saving}
-                placeholder="Ej: Mi Empresa S.L."
-                style={{
-                  width: "100%",
-                  height: "42px",
-                  padding: "10px 12px",
-                  borderRadius: "10px",
-                  border: "1px solid #e2e8f0",
-                  backgroundColor: saving ? "#f1f5f9" : "#f8fafc",
-                  fontSize: "14px",
-                  fontWeight: 400,
-                  color: "#0a0a0a",
-                  lineHeight: "20px",
-                  outline: "none",
-                  boxSizing: "border-box",
-                  opacity: saving ? 0.7 : 1,
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = "#ff7433"
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = "#e2e8f0"
-                }}
-              />
-            </div>
+        {sinSenal ? <Notice tone="caution">{AVISO_SIN_SENAL_PARA_CAMBIOS}</Notice> : null}
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-              <label htmlFor="country" style={{ fontSize: "12px", fontWeight: 400, color: "#43484e" }}>
-                País
-              </label>
-              <input
-                id="country"
-                type="text"
-                value={country}
-                onChange={(e) => {
-                  setCountry(e.target.value)
-                  setFeedback(null)
-                }}
-                disabled={saving}
-                placeholder="Ej: Argentina"
-                style={{
-                  width: "100%",
-                  height: "42px",
-                  padding: "10px 12px",
-                  borderRadius: "10px",
-                  border: "1px solid #e2e8f0",
-                  backgroundColor: saving ? "#f1f5f9" : "#f8fafc",
-                  fontSize: "14px",
-                  fontWeight: 400,
-                  color: "#0a0a0a",
-                  lineHeight: "20px",
-                  outline: "none",
-                  boxSizing: "border-box",
-                  opacity: saving ? 0.7 : 1,
-                }}
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = "#ff7433"
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = "#e2e8f0"
-                }}
-              />
-            </div>
-
-            {feedback && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: "8px",
-                  padding: "10px 12px",
-                  borderRadius: "10px",
-                  backgroundColor: feedback.type === "success" ? "#f0fdf4" : "#fff1f0",
-                  border: `1px solid ${feedback.type === "success" ? "#bbf7d0" : "#fecaca"}`,
-                }}
-              >
-                {feedback.type === "success" ? (
-                  <CheckCircle style={{ width: "16px", height: "16px", color: "#16a34a", flexShrink: 0, marginTop: "2px" }} />
-                ) : (
-                  <AlertCircle style={{ width: "16px", height: "16px", color: "#dc2626", flexShrink: 0, marginTop: "2px" }} />
-                )}
-                <p style={{ fontSize: "13px", fontWeight: 400, color: feedback.type === "success" ? "#15803d" : "#b91c1c", lineHeight: "18px", margin: 0 }}>
-                  {feedback.message}
-                </p>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={saving}
-              style={{
-                alignSelf: "flex-start",
-                height: "44px",
-                padding: "12px 16px",
-                borderRadius: "10px",
-                border: "none",
-                backgroundColor: "#ff7433",
-                color: "#ffffff",
-                fontSize: "14px",
-                fontWeight: 400,
-                lineHeight: "20px",
-                gap: "8px",
-                cursor: saving ? "not-allowed" : "pointer",
-                opacity: saving ? 0.7 : 1,
-                display: "flex",
-                alignItems: "center",
-                transition: "opacity 0.2s",
+        <form
+          noValidate
+          aria-busy={saving || undefined}
+          onSubmit={(event) => void handleSubmit(event)}
+          className="flex flex-col gap-group rounded-surface border border-line bg-canvas-raised p-group shadow-hint sm:p-block"
+        >
+          <Field label="Nombre de la Empresa" required error={errorDelNombre}>
+            <Input
+              value={name}
+              autoComplete="organization"
+              onChange={(e) => {
+                setName(e.target.value)
+                setFeedback(null)
               }}
-            >
-              <Save style={{ width: "16px", height: "16px" }} />
-              {saving ? "Creando..." : "Crear Empresa"}
-            </button>
-          </div>
+              disabled={saving}
+              placeholder="Ej: Mi Empresa"
+            />
+          </Field>
+
+          <Field label="Razón Social">
+            <Input
+              value={legalName}
+              onChange={(e) => {
+                setLegalName(e.target.value)
+                setFeedback(null)
+              }}
+              disabled={saving}
+              placeholder="Ej: Mi Empresa S.L."
+            />
+          </Field>
+
+          <Field label="País">
+            <Input
+              value={country}
+              autoComplete="country-name"
+              onChange={(e) => {
+                setCountry(e.target.value)
+                setFeedback(null)
+              }}
+              disabled={saving}
+              placeholder="Ej: Argentina"
+            />
+          </Field>
+
+          {aviso ? <Notice tone={aviso.type === "success" ? "ok" : "danger"}>{aviso.message}</Notice> : null}
+
+          <Button
+            type="submit"
+            size="large"
+            className="w-full sm:w-fit"
+            loading={saving}
+            loadingLabel="Creando…"
+            disabled={sinSenal || creada}
+          >
+            <Icon icon={Save} /> {saving ? "Creando..." : "Crear Empresa"}
+          </Button>
         </form>
-      </div>
+      </main>
     </div>
   )
 }

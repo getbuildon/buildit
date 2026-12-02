@@ -36,21 +36,19 @@ import { InputGroup } from "@/library/molecules/input-group/InputGroup"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { Select, SelectGroup, SelectItem } from "@/library/molecules/select/Select"
 
-import {
-  addTeamMember,
-  copyTeamInvitationLink,
-  removeTeamMember,
-  resendTeamInvitation,
-  revokeTeamInvitation,
-  updateTeamMember,
-  type ProjectTeamData,
-  type ProjectTeamInvitation,
-  type ProjectTeamMember,
-} from "@/app/project/[projectId]/equipo/actions"
+import type { ProjectTeamData, ProjectTeamInvitation, ProjectTeamMember } from "@/app/project/[projectId]/equipo/actions"
 import { PedirMejoraDePlan } from "@/components/obra/equipo/PedirMejoraDePlan"
 import { TablaDePermisos } from "@/components/obra/equipo/TablaDePermisos"
 import { useProjectPermission } from "@/components/project-shell/ProjectAccessProvider"
 import { useToast } from "@/components/ui/toast"
+import {
+  editarMiembroDelEquipo,
+  enlaceDeInvitacionDelEquipo,
+  quitarDelEquipo,
+  reenviarInvitacionDelEquipo,
+  revocarInvitacionDelEquipo,
+  sumarAlEquipo,
+} from "@/lib/api/equipo"
 import { AVISO_SIN_SENAL_PARA_CAMBIOS, useEnLinea } from "@/lib/api/useEnLinea"
 import {
   formatTeamSeatSummarySubtitle,
@@ -376,7 +374,7 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
     setAgregando(true)
     setErrorDelAlta(null)
     try {
-      const resultado = await addTeamMember(projectId, {
+      const resultado = await sumarAlEquipo(projectId, {
         firstName: nombreLimpio,
         lastName: apellidoLimpio,
         email: mailLimpio,
@@ -425,7 +423,7 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
   ): Promise<{ ok: true } | { ok: false; error: string }> => {
     if (sinSenal) return { ok: false, error: AVISO_SIN_SENAL_PARA_CAMBIOS }
     try {
-      const resultado = await updateTeamMember(memberId, projectId, { userType: tipo, role: rolNuevo })
+      const resultado = await editarMiembroDelEquipo(memberId, projectId, { userType: tipo, role: rolNuevo })
       if (!resultado.ok) return { ok: false, error: resultado.error }
       cambiar((actual) => ({
         ...actual,
@@ -448,9 +446,9 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
       avisarSinSenal()
       throw new Error("sin señal")
     }
-    let resultado: Awaited<ReturnType<typeof removeTeamMember>>
+    let resultado: Awaited<ReturnType<typeof quitarDelEquipo>>
     try {
-      resultado = await removeTeamMember(memberId, projectId)
+      resultado = await quitarDelEquipo(memberId, projectId)
     } catch {
       resultado = { ok: false, error: ERROR_DE_RED }
     }
@@ -478,7 +476,7 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
     setEnCurso({ id: invitationId, accion })
     try {
       if (accion === "copiar") {
-        const resultado = await copyTeamInvitationLink(invitationId, projectId)
+        const resultado = await enlaceDeInvitacionDelEquipo(invitationId, projectId)
         if (!resultado.ok) return toast.error(resultado.error)
         try {
           await navigator.clipboard.writeText(resultado.url)
@@ -487,11 +485,11 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
           toast.error("No se pudo copiar el link.")
         }
       } else if (accion === "reenviar") {
-        const resultado = await resendTeamInvitation(invitationId, projectId)
+        const resultado = await reenviarInvitacionDelEquipo(invitationId, projectId)
         if (!resultado.ok) return toast.error(resultado.error)
         toast.success("Invitación reenviada. El enlace anterior deja de funcionar.")
       } else {
-        const resultado = await revokeTeamInvitation(invitationId, projectId)
+        const resultado = await revocarInvitacionDelEquipo(invitationId, projectId)
         if (!resultado.ok) return toast.error(resultado.error)
         cambiar((actual) => ({
           ...actual,

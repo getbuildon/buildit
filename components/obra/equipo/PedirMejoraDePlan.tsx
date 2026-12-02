@@ -10,8 +10,8 @@ import { Dialog, DialogContent } from "@/library/molecules/dialog/Dialog"
 import { Field } from "@/library/molecules/field/Field"
 import { Notice } from "@/library/molecules/notice/Notice"
 
-import { submitPlanUpgradeRequest } from "@/app/project/[projectId]/equipo/actions"
 import { useToast } from "@/components/ui/toast"
+import { pedirMejoraDePlan } from "@/lib/api/equipo"
 import type { ProjectUserType } from "@/lib/projects/createProjectDraft"
 
 /**
@@ -43,7 +43,7 @@ export function PedirMejoraDePlan({
     setEnviando(true)
     setError("")
     try {
-      const resultado = await submitPlanUpgradeRequest(projectId, {
+      const resultado = await pedirMejoraDePlan(projectId, {
         kind: "userType",
         userType: tipo,
         comments: comentarios.trim() || undefined,

@@ -100,16 +100,24 @@ export async function getCertificacionesData(
 
   // Certificaciones vigentes de lo ya certificado y nombres de autores y certificadores.
   const approvedIds = entries.filter((e) => e.status === "approved").map((e) => e.id)
-  const { data: validations } = approvedIds.length
-    ? await supabase
-        .from("progress_validations")
-        .select("progress_entry_id, validated_at, validated_by, comment")
-        .in("progress_entry_id", approvedIds)
-        .eq("decision", "approved")
-        .order("validated_at", { ascending: false })
-    : { data: [] }
+  // De a 150: con miles de ids la dirección del pedido sería demasiado larga.
+  const tandas = Array.from({ length: Math.ceil(approvedIds.length / 150) }, (_, i) => approvedIds.slice(i * 150, (i + 1) * 150))
+  const validations = (
+    await Promise.all(
+      tandas.map(async (ids) => {
+        const { data, error } = await supabase
+          .from("progress_validations")
+          .select("progress_entry_id, validated_at, validated_by, comment")
+          .in("progress_entry_id", ids)
+          .eq("decision", "approved")
+          .order("validated_at", { ascending: false })
+        if (error) throw new Error(error.message)
+        return data ?? []
+      }),
+    )
+  ).flat()
   const personIds = [
-    ...new Set([...entries.map((e) => e.created_by), ...(validations ?? []).map((v) => v.validated_by)]),
+    ...new Set([...entries.map((e) => e.created_by), ...validations.map((v) => v.validated_by)]),
   ]
   const nameById = await loadProjectMemberDisplayNames(admin, id, personIds)
 
@@ -120,7 +128,7 @@ export async function getCertificacionesData(
       rubroGroups: groupsResult.data ?? [],
       assignmentsByUnit,
       entries,
-      validations: validations ?? [],
+      validations,
       nombres: Object.fromEntries(nameById),
     },
     canCertify,

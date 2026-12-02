@@ -44,6 +44,8 @@ export function useLecturaConCopia<T>(opciones: {
       try {
         datos = await leer()
       } catch (error) {
+        // El servidor de datos ya dice si fue falta de señal o un error.
+        if (error instanceof ErrorDeApi) throw error
         // Una server action sin red falla con un error de fetch: es «sin señal».
         const sinRed = error instanceof TypeError || (typeof navigator !== "undefined" && navigator.onLine === false)
         throw new ErrorDeApi(sinRed ? 0 : 500, sinRed ? "red" : "error", error instanceof Error ? error.message : "Algo salió mal.")

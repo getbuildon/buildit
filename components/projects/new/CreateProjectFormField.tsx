@@ -1,12 +1,15 @@
 import type { CSSProperties, ReactElement, ReactNode } from "react"
-import { Children, cloneElement, isValidElement } from "react"
-import { cn } from "@/lib/utils"
-import { FieldErrorTooltip } from "@/components/ui/field-error-tooltip"
-import {
-  CREATE_PROJECT_COLORS,
-  CREATE_PROJECT_LAYOUT,
-  CREATE_PROJECT_TYPE,
-} from "@/lib/projects/createProjectTokens"
+import { Children, cloneElement, isValidElement, useId } from "react"
+import { CircleAlert } from "lucide-react"
+import { Icon } from "@/library/atoms/icon/Icon"
+import { fieldStyles } from "@/library/atoms/input/Input"
+import { cn } from "@/library/lib/cn"
+
+/*
+ * Campo suelto con label y error escrito debajo, para controles nativos que todavía no
+ * pasaron a la librería (el selector de ambientes de UnitVariantField). El asistente de
+ * crear obra usa el Field de la librería.
+ */
 
 type CreateProjectFormFieldProps = {
   label: ReactNode
@@ -16,35 +19,25 @@ type CreateProjectFormFieldProps = {
   labelClassName?: string
   labelStyle?: CSSProperties
   error?: string | null
+  /** Se mantiene por compatibilidad: el error siempre se muestra escrito debajo. */
   errorDisplay?: "inline" | "tooltip"
 }
 
-export const CREATE_PROJECT_FIELD_ERROR_BORDER_COLOR = "#eb8e90"
-
-export const createProjectFieldErrorInputClassName =
-  "border-2 border-[#eb8e90] focus-visible:border-[#eb8e90] focus-visible:ring-0"
-
-export const createProjectFieldErrorInputStyle = {
-  borderColor: CREATE_PROJECT_FIELD_ERROR_BORDER_COLOR,
-  borderWidth: 2,
-} as const
-
-function applyFieldErrorToChild(child: ReactNode, error?: string | null): ReactNode {
+function applyFieldErrorToChild(
+  child: ReactNode,
+  error: string | null | undefined,
+  errorId: string,
+): ReactNode {
   if (!error || !isValidElement(child)) return child
 
   const element = child as ReactElement<{
-    className?: string
-    style?: CSSProperties
     "aria-invalid"?: boolean
+    "aria-describedby"?: string
   }>
 
   return cloneElement(element, {
-    className: cn(element.props.className, createProjectFieldErrorInputClassName),
     "aria-invalid": true,
-    style: {
-      ...element.props.style,
-      ...createProjectFieldErrorInputStyle,
-    },
+    "aria-describedby": cn(element.props["aria-describedby"], errorId) || undefined,
   })
 }
 
@@ -56,73 +49,36 @@ export function CreateProjectFormField({
   labelClassName,
   labelStyle,
   error,
-  errorDisplay = "inline",
 }: CreateProjectFormFieldProps) {
-  const showInlineError = Boolean(error) && errorDisplay === "inline"
-  const showTooltipError = Boolean(error) && errorDisplay === "tooltip"
+  const errorId = `${useId()}-error`
   const child = Children.only(children)
 
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
-      <div className="flex min-w-0 items-center justify-between gap-1">
-        <label
-          htmlFor={htmlFor}
-          title={typeof label === "string" ? label : undefined}
-          className={cn("min-w-0 truncate", labelClassName ?? CREATE_PROJECT_TYPE.fieldLabel)}
-          style={labelStyle ?? { color: CREATE_PROJECT_COLORS.label }}
-        >
-          {label}
-        </label>
-        {showTooltipError && error ? <FieldErrorTooltip message={error} /> : null}
-      </div>
-      {applyFieldErrorToChild(child, error)}
-      {errorDisplay === "inline" ? (
-        <p
-          className={cn(
-            "min-h-4 text-[12px] leading-4",
-            showInlineError ? "text-[#b91c1c]" : "invisible",
-          )}
-          role={showInlineError ? "alert" : undefined}
-          aria-hidden={!showInlineError}
-        >
-          {error ?? "\u00A0"}
+    <div className={cn("flex flex-col gap-compact", className)}>
+      <label
+        htmlFor={htmlFor}
+        title={typeof label === "string" ? label : undefined}
+        className={cn("min-w-0 truncate text-label text-ink", labelClassName)}
+        style={labelStyle}
+      >
+        {label}
+      </label>
+      {applyFieldErrorToChild(child, error, errorId)}
+      {error ? (
+        <p id={errorId} className="flex items-start gap-related text-meta text-fn-danger">
+          <Icon icon={CircleAlert} size="xs" className="mt-0.5" />
+          {error}
         </p>
       ) : null}
     </div>
   )
 }
 
-export const createProjectInputClassName = cn(
-  CREATE_PROJECT_TYPE.fieldInput,
-  "h-[46px] w-full rounded-[10px] border px-4 shadow-none",
-  "bg-transparent text-[#18191b]",
-  "placeholder:text-[#777b84]",
-  "focus-visible:border-[#ff7433] focus-visible:ring-0",
-)
-
-export const createProjectInputStyle = {
-  borderColor: CREATE_PROJECT_COLORS.inputBorder,
-  height: CREATE_PROJECT_LAYOUT.inputHeight,
-} as const
-
-export const createProjectDatePickerClassName = cn(
-  createProjectInputClassName,
-  "h-[46px] px-3",
-)
-
-export const createProjectCompactInputClassName = cn(
-  CREATE_PROJECT_TYPE.fieldInput,
-  "h-10 w-full min-w-0 rounded-[10px] border px-3 text-[14px] shadow-none",
-  "bg-transparent text-[#18191b]",
-  "placeholder:text-[#777b84]",
-  "outline-none focus-visible:border-[#ff7433] focus-visible:ring-0 focus-visible:outline-none",
-)
-
-export const createProjectCompactInputStyle = {
-  borderColor: CREATE_PROJECT_COLORS.inputBorder,
-} as const
-
+/** Selector nativo con el aspecto de los campos de la librería (compacto). */
 export const createProjectSelectClassName = cn(
-  createProjectCompactInputClassName,
-  "appearance-none pr-8",
+  fieldStyles({ size: "compact" }),
+  "cursor-pointer appearance-none pr-8",
 )
+
+/** Se mantiene por compatibilidad: los colores salen de las clases de la librería. */
+export const createProjectCompactInputStyle: CSSProperties = {}

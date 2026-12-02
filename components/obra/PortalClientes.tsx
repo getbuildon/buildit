@@ -17,12 +17,10 @@ import { Notice } from "@/library/molecules/notice/Notice"
 import { Segmented } from "@/library/molecules/segmented/Segmented"
 
 import { MiUnidad } from "@/components/obra/MiUnidad"
-import {
-  savePortalClientesContent,
-  type PortalClientesPreviewContext,
-} from "@/app/project/[projectId]/portal-clientes/actions"
+import type { PortalClientesPreviewContext } from "@/app/project/[projectId]/portal-clientes/actions"
 import { ImagenDeNovedad } from "@/components/obra/portal-clientes/ImagenDeNovedad"
 import { useToast } from "@/components/ui/toast"
+import { guardarPortal } from "@/lib/api/portal"
 import { AVISO_SIN_SENAL_PARA_GUARDAR, useEnLinea } from "@/lib/api/useEnLinea"
 import { invalidateProjectQueries } from "@/lib/project/invalidateProjectQueries"
 import { formatDraftDateString, parseDraftDateString } from "@/lib/projects/createProjectDraft"
@@ -400,7 +398,7 @@ function EditorDelPortal({ projectId, initialData, previewContext, aviso }: Port
       novedadesAGuardar[i] = { ...novedadesAGuardar[i], imageUrl: subida.publicUrl }
     }
 
-    const resultado = await savePortalClientesContent({
+    const resultado = await guardarPortal({
       projectId,
       weatherCity,
       news: novedadesAGuardar,

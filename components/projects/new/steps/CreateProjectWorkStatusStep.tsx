@@ -1,7 +1,10 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { ChevronDown, ChevronRight, Wrench } from "lucide-react"
+import { ChevronDown, ChevronRight, ListChecks } from "lucide-react"
+import { Icon } from "@/library/atoms/icon/Icon"
+import { cn } from "@/library/lib/cn"
+import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import {
   InitialWorkStatusLegend,
   InitialWorkStatusPicker,
@@ -24,11 +27,16 @@ type CreateProjectWorkStatusStepProps = {
   onChange: (patch: Partial<CreateProjectDraft>) => void
 }
 
-function ExpandToggleIcon({ expanded }: { expanded: boolean }) {
-  return expanded ? (
-    <ChevronDown className="size-5 shrink-0 text-[#43484e]" aria-hidden />
-  ) : (
-    <ChevronRight className="size-5 shrink-0 text-[#43484e]" aria-hidden />
+const plural = (count: number, one: string, many: string) =>
+  `${count} ${count === 1 ? one : many}`
+
+function ExpandIcon({ expanded }: { expanded: boolean }) {
+  return (
+    <Icon
+      icon={expanded ? ChevronDown : ChevronRight}
+      size="sm"
+      className="shrink-0 text-ink-muted"
+    />
   )
 }
 
@@ -44,16 +52,10 @@ function WorkStatusTaskRow({
   onChangeStatus: (status: InitialWorkTaskStatus) => void
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-[4px] border border-transparent bg-[#f8fafc] px-[9px] py-[9px]">
-      <Wrench className="size-3.5 shrink-0 text-[#572d1c]" aria-hidden />
-      <span
-        className="shrink-0 font-mono text-[12px] leading-4 tabular-nums"
-        style={{ color: "#572d1c" }}
-      >
-        {taskNumber}
-      </span>
-      <span className="min-w-0 flex-1 truncate text-[14px] leading-[1.4] text-[#314158]">
-        {taskName}
+    <li className="flex flex-wrap items-center justify-between gap-compact text-body">
+      <span className="flex min-w-0 flex-1 items-baseline gap-compact">
+        <span className="shrink-0 text-meta text-ink-muted tabular-nums">{taskNumber}</span>
+        <span className="min-w-0 truncate text-ink-muted">{taskName}</span>
       </span>
       <InitialWorkStatusPicker
         size="sm"
@@ -61,7 +63,7 @@ function WorkStatusTaskRow({
         onChange={onChangeStatus}
         ariaLabel={`Estado de ${taskName}`}
       />
-    </div>
+    </li>
   )
 }
 
@@ -79,60 +81,40 @@ function WorkStatusRubroSection({
   const [expanded, setExpanded] = useState(false)
   const namedTasks = rubro.tasks.filter((task) => task.name.trim())
   const rubroStatus = deriveRubroInitialStatus(rubro, statuses)
+  const rubroName = rubro.name.trim()
 
   if (namedTasks.length === 0) return null
 
   return (
-    <div className="overflow-hidden rounded-[10px] border border-[#ffeae0]">
-      <div
-        className="flex items-center justify-between gap-2 px-3 py-3"
-        style={{ backgroundColor: "#fefcfb" }}
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setExpanded((current) => !current)}
-            className="inline-flex shrink-0 items-center justify-center"
-            aria-expanded={expanded}
-            aria-label={expanded ? "Colapsar rubro" : "Expandir rubro"}
-          >
-            <ExpandToggleIcon expanded={expanded} />
-          </button>
-
-          <span
-            className="flex shrink-0 items-center justify-center rounded px-2 py-0.5 text-[14px] leading-[1.4]"
-            style={{ backgroundColor: "#ffd7c2", color: "#d04c00" }}
-          >
-            {rubroNumber}
+    <li className="flex flex-col gap-compact px-group py-snug">
+      <div className="flex flex-wrap items-center justify-between gap-compact">
+        <button
+          type="button"
+          onClick={() => setExpanded((current) => !current)}
+          aria-expanded={expanded}
+          className="focus-ring flex min-w-0 flex-1 cursor-pointer items-center gap-compact rounded-box text-left"
+        >
+          <ExpandIcon expanded={expanded} />
+          <span className="min-w-0">
+            <span className="text-label">
+              {rubroNumber} {rubroName}
+            </span>{" "}
+            <span className="text-meta text-ink-muted">
+              ({plural(namedTasks.length, "tarea", "tareas")})
+            </span>
           </span>
-
-          <Wrench className="size-4 shrink-0 text-[#363a3f]" aria-hidden />
-
-          <button
-            type="button"
-            onClick={() => setExpanded((current) => !current)}
-            className="min-w-0 flex-1 text-left"
-          >
-            <span className="text-[16px] leading-[1.4] text-[#363a3f]">
-              {rubro.name.trim()}
-            </span>
-            <span className="ml-2 text-[12px] leading-[1.4] tracking-[-0.36px] text-[#5a6169]">
-              ({namedTasks.length} {namedTasks.length === 1 ? "tarea" : "tareas"})
-            </span>
-          </button>
-        </div>
-
+        </button>
         <InitialWorkStatusPicker
           value={rubroStatus}
           onChange={(status) =>
             onChangeStatuses(applyRubroInitialStatus(rubro, status, statuses))
           }
-          ariaLabel={`Estado de ${rubro.name.trim()}`}
+          ariaLabel={`Estado de ${rubroName}`}
         />
       </div>
 
       {expanded ? (
-        <div className="flex flex-col gap-1 bg-white px-3 py-3">
+        <ul className="flex flex-col gap-related pl-block">
           {namedTasks.map((task, taskIndex) => (
             <WorkStatusTaskRow
               key={task.id}
@@ -144,9 +126,9 @@ function WorkStatusRubroSection({
               }
             />
           ))}
-        </div>
+        </ul>
       ) : null}
-    </div>
+    </li>
   )
 }
 
@@ -170,38 +152,29 @@ function WorkStatusGroupSection({
   if (visibleRubros.length === 0) return null
 
   return (
-    <div className="overflow-hidden rounded-[10px] border border-[#e2e8f0]">
-      <div
-        className="flex items-center justify-between gap-3 px-3 py-3"
-        style={{ backgroundColor: "#fff6f1" }}
+    <li className="overflow-hidden rounded-control border border-line">
+      <button
+        type="button"
+        onClick={() => setExpanded((current) => !current)}
+        aria-expanded={expanded}
+        className={cn(
+          "focus-ring flex w-full cursor-pointer items-center gap-snug bg-action-soft px-group py-compact text-left",
+          expanded && "border-b border-line",
+        )}
       >
-        <button
-          type="button"
-          onClick={() => setExpanded((current) => !current)}
-          className="flex min-w-0 flex-1 items-center gap-3 text-left"
-          aria-expanded={expanded}
-        >
-          <span
-            className="flex size-7 shrink-0 items-center justify-center rounded-[10px] text-[14px] leading-[1.4] text-white"
-            style={{ backgroundColor: "#ff7433" }}
-          >
-            {groupNumber}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-label">
+            {groupNumber}. {group.name.trim() || "Grupo sin nombre"}
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[14px] font-medium leading-[1.4] text-[#18191b]">
-              {group.name.trim() || "Grupo sin nombre"}
-            </span>
-            <span className="mt-0.5 block text-[12px] leading-[1.4] tracking-[-0.36px] text-[#43484e]">
-              {stats.rubros} {stats.rubros === 1 ? "rubro" : "rubros"} • {stats.tareas}{" "}
-              {stats.tareas === 1 ? "tarea" : "tareas"}
-            </span>
+          <span className="block text-meta text-ink-muted">
+            {plural(stats.rubros, "rubro", "rubros")} · {plural(stats.tareas, "tarea", "tareas")}
           </span>
-        </button>
-        <ExpandToggleIcon expanded={expanded} />
-      </div>
+        </span>
+        <ExpandIcon expanded={expanded} />
+      </button>
 
       {expanded ? (
-        <div className="flex flex-col gap-2 bg-white px-3 py-3">
+        <ul className="divide-y divide-line bg-canvas-raised">
           {visibleRubros.map((rubro, rubroIndex) => (
             <WorkStatusRubroSection
               key={rubro.id}
@@ -211,9 +184,9 @@ function WorkStatusGroupSection({
               onChangeStatuses={onChangeStatuses}
             />
           ))}
-        </div>
+        </ul>
       ) : null}
-    </div>
+    </li>
   )
 }
 
@@ -236,21 +209,26 @@ export function CreateProjectWorkStatusStep({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-[14px] leading-[1.4] text-[#18191b]">
-        Indicá el estado actual de los rubros para comenzar el seguimiento desde la situación
-        real de la obra. Todos los rubros se crean como Pendientes por defecto; solo actualizá
-        aquellos que ya estén Completados o En progreso.
+    <div className="flex flex-col gap-group">
+      <p className="text-body text-ink-muted">
+        Indicá el estado actual de los rubros para empezar el seguimiento desde la situación
+        real de la obra. Todo arranca como «Sin iniciar»: marcá solo lo que ya está
+        completado o en proceso.
       </p>
 
       <InitialWorkStatusLegend />
 
       {visibleGroups.length === 0 ? (
-        <div className="rounded-[10px] border border-[#edeef0] px-4 py-6 text-center text-[14px] leading-[1.4] text-[#777b84]">
-          Todavía no hay rubros con tareas configuradas. Volvé al paso anterior para agregarlos.
+        <div className="rounded-control border border-dashed border-line">
+          <EmptyState
+            icon={ListChecks}
+            size="compact"
+            title="Todavía no hay rubros con tareas"
+            description="Volvé al paso anterior para agregarlos."
+          />
         </div>
       ) : (
-        <div className="flex max-h-[384px] flex-col gap-2 overflow-y-auto pr-1">
+        <ol className="flex flex-col gap-snug">
           {visibleGroups.map((group, groupIndex) => (
             <WorkStatusGroupSection
               key={group.id}
@@ -260,7 +238,7 @@ export function CreateProjectWorkStatusStep({
               onChangeStatuses={setStatuses}
             />
           ))}
-        </div>
+        </ol>
       )}
     </div>
   )

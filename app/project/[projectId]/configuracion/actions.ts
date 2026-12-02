@@ -6,6 +6,7 @@ import { formatTotalSurfaceFromNumber } from "@/lib/projects/totalSurfaceInput"
 import { parseTotalSurfaceM2 } from "@/lib/projects/structureSurfaceLimits"
 import { getAuthenticatedUserOrNull, requireAuthenticatedUser } from "@/lib/authHelpers"
 import { checkProjectPermission, checkProjectSectionAccess } from "@/lib/project/projectAccess"
+import { todasLasFilas } from "@/lib/projects/todasLasFilas"
 import { loadUnitTaskAssignmentsByUnit } from "@/lib/projects/loadUnitTaskAssignments"
 import { loadLatestProgressEntries } from "@/lib/projects/loadLatestProgressEntries"
 import { revalidateProjectPath } from "@/lib/project/revalidateProjectPath"
@@ -179,25 +180,28 @@ export async function getDashboardData(
         .order("sort_order", { ascending: true }),
       loadUnitTaskAssignmentsByUnit(supabase, id),
       supabase.from("rubros").select("id, weight_percent").eq("project_id", id),
-      supabase.from("rubro_tasks").select("id, rubro_id").eq("project_id", id),
+      todasLasFilas<{ id: string; rubro_id: string }>(
+        (desde, hasta) =>
+          supabase.from("rubro_tasks").select("id, rubro_id").eq("project_id", id).order("id").range(desde, hasta),
+        "No se pudieron cargar las tareas.",
+      ),
       loadLatestProgressEntries(supabase, id),
     ])
 
   if (
     floorsResult.error ||
     unitsResult.error ||
-    rubrosResult.error ||
-    tasksResult.error
+    rubrosResult.error
   ) {
     return null
   }
 
   const floors = floorsResult.data ?? []
   const units = unitsResult.data ?? []
-  const allTaskIds = (tasksResult.data ?? []).map((task) => task.id)
+  const allTaskIds = tasksResult.map((task) => task.id)
   const rubroProgress = buildRubroProgressContext(
     rubrosResult.data ?? [],
-    tasksResult.data ?? [],
+    tasksResult,
   )
 
   const allowedUnitIdSet =

@@ -2,18 +2,13 @@
 
 import { useEffect, useMemo, useRef } from "react"
 import { MapPin } from "lucide-react"
-import { DatePicker } from "@/components/ui/date-picker"
-import { Input } from "@/components/ui/input"
+import { Icon } from "@/library/atoms/icon/Icon"
+import { Input } from "@/library/atoms/input/Input"
+import { DatePicker } from "@/library/molecules/date-picker/DatePicker"
+import { Field } from "@/library/molecules/field/Field"
+import { InputGroup } from "@/library/molecules/input-group/InputGroup"
 import { CreateProjectImageUpload } from "@/components/projects/new/CreateProjectImageUpload"
 import { PlanSurfaceLimitNotice } from "@/components/projects/new/PlanSurfaceLimitNotice"
-import {
-  CreateProjectFormField,
-  createProjectDatePickerClassName,
-  createProjectFieldErrorInputClassName,
-  createProjectFieldErrorInputStyle,
-  createProjectInputClassName,
-  createProjectInputStyle,
-} from "@/components/projects/new/CreateProjectFormField"
 import type { BasicInfoFieldErrors } from "@/lib/projects/createProjectBasicValidation"
 import { addDaysToDraftDate } from "@/lib/projects/createProjectBasicValidation"
 import {
@@ -31,8 +26,7 @@ import {
   finalizeTotalSurfaceInput,
   normalizeTotalSurfaceInput,
 } from "@/lib/projects/totalSurfaceInput"
-import { getUserCompanies } from "@/lib/company/getCompanies"
-import { cn } from "@/lib/utils"
+import { misEmpresas } from "@/lib/api/obraNueva"
 
 type Props = {
   draft: CreateProjectDraft
@@ -60,7 +54,7 @@ export function CreateProjectBasicInfoStep({
   useEffect(() => {
     let cancelled = false
 
-    void getUserCompanies().then((data) => {
+    void misEmpresas().then((data) => {
       if (cancelled || data.length === 0 || draft.companyId) return
       onChange({ companyId: data[0].id, companyName: data[0].name })
     })
@@ -70,10 +64,17 @@ export function CreateProjectBasicInfoStep({
     }
   }, [draft.companyId, onChange])
 
-  const startDate = parseDraftDateString(draft.startDate)
-  const endDate = parseDraftDateString(draft.endDate)
-  const minEndDate = startDate ? addDaysToDraftDate(startDate, 1) : undefined
-  const maxStartDate = endDate ? addDaysToDraftDate(endDate, -1) : undefined
+  // Memorizadas por texto: el selector de fecha compara por referencia.
+  const startDate = useMemo(() => parseDraftDateString(draft.startDate), [draft.startDate])
+  const endDate = useMemo(() => parseDraftDateString(draft.endDate), [draft.endDate])
+  const minEndDate = useMemo(
+    () => (startDate ? addDaysToDraftDate(startDate, 1) : undefined),
+    [startDate],
+  )
+  const maxStartDate = useMemo(
+    () => (endDate ? addDaysToDraftDate(endDate, -1) : undefined),
+    [endDate],
+  )
   const totalSurfaceOverPlan = useMemo(
     () => isTotalSurfaceOverPlanLimit(draft.totalSurface, planSurfaceMaxM2),
     [draft.totalSurface, planSurfaceMaxM2],
@@ -88,7 +89,7 @@ export function CreateProjectBasicInfoStep({
   }, [totalSurfaceOverPlan])
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-group">
       {totalSurfaceOverPlan && planSurfaceMaxM2 != null ? (
         <PlanSurfaceLimitNotice
           planSurfaceMaxM2={planSurfaceMaxM2}
@@ -97,100 +98,78 @@ export function CreateProjectBasicInfoStep({
         />
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <CreateProjectFormField
-          label="Nombre del proyecto *"
-          htmlFor="project-name"
+      <div className="grid gap-group sm:grid-cols-2">
+        <Field
+          id="project-name"
+          label="Nombre del proyecto"
+          required
           error={fieldErrors.projectName}
         >
           <Input
-            id="project-name"
             name="project-name"
-            placeholder="Ej: Edificio Las Palmas"
+            placeholder="Ej. Edificio Las Palmas"
             value={draft.projectName}
             onChange={(e) => onChange({ projectName: e.target.value })}
-            className={createProjectInputClassName}
-            style={createProjectInputStyle}
-            aria-invalid={Boolean(fieldErrors.projectName)}
           />
-        </CreateProjectFormField>
+        </Field>
 
-        <CreateProjectFormField
-          label="Superficie total (m²) *"
-          htmlFor="project-total-surface"
+        <Field
+          id="project-total-surface"
+          label="Superficie total"
+          required
           error={fieldErrors.totalSurface}
         >
-          <Input
-            id="project-total-surface"
+          <InputGroup
             name="project-total-surface"
             inputMode="decimal"
-            placeholder="Ej: 2.000,50"
+            placeholder="Ej. 2.000,50"
+            end="m²"
             value={draft.totalSurface}
+            invalid={totalSurfaceOverPlan}
             onChange={(e) => onChange({ totalSurface: normalizeTotalSurfaceInput(e.target.value) })}
             onBlur={() =>
               onChange({ totalSurface: finalizeTotalSurfaceInput(draft.totalSurface) })
             }
-            className={cn(
-              createProjectInputClassName,
-              totalSurfaceOverPlan && createProjectFieldErrorInputClassName,
-            )}
-            style={{
-              ...createProjectInputStyle,
-              ...(totalSurfaceOverPlan ? createProjectFieldErrorInputStyle : {}),
-            }}
-            aria-invalid={Boolean(fieldErrors.totalSurface || totalSurfaceOverPlan)}
           />
-        </CreateProjectFormField>
+        </Field>
       </div>
 
-      <CreateProjectFormField label="Ubicación" htmlFor="project-location">
-        <div className="relative">
-          <MapPin
-            className="pointer-events-none absolute top-[13px] left-3 size-4 text-[#777b84]"
-            aria-hidden
-          />
-          <Input
-            id="project-location"
-            name="project-location"
-            placeholder="Dirección completa"
-            value={draft.location}
-            onChange={(e) => onChange({ location: e.target.value })}
-            className={cn(createProjectInputClassName, "pl-10")}
-            style={createProjectInputStyle}
-          />
-        </div>
-      </CreateProjectFormField>
+      <Field id="project-location" label="Ubicación" optional>
+        <InputGroup
+          name="project-location"
+          start={<Icon icon={MapPin} size="xs" />}
+          placeholder="Dirección completa"
+          value={draft.location}
+          onChange={(e) => onChange({ location: e.target.value })}
+        />
+      </Field>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <CreateProjectFormField
-          label="Fecha de Inicio *"
-          htmlFor="project-start"
+      <div className="grid gap-group sm:grid-cols-2">
+        <Field
+          id="project-start"
+          label="Fecha de inicio"
+          required
           error={fieldErrors.startDate}
         >
           <DatePicker
-            id="project-start"
             value={startDate}
+            max={maxStartDate}
             onChange={(date) => onChange({ startDate: formatDraftDateString(date) })}
-            toDate={maxStartDate}
-            placeholder="Seleccionar fecha"
-            className={createProjectDatePickerClassName}
           />
-        </CreateProjectFormField>
+        </Field>
 
-        <CreateProjectFormField
-          label="Fecha de finalización estimada *"
-          htmlFor="project-end"
+        <Field
+          id="project-end"
+          label="Fecha de finalización estimada"
+          required
           error={fieldErrors.endDate}
         >
           <DatePicker
-            id="project-end"
             value={endDate}
+            min={minEndDate}
             onChange={(date) => onChange({ endDate: formatDraftDateString(date) })}
-            fromDate={minEndDate}
-            placeholder="Seleccionar fecha"
-            className={createProjectDatePickerClassName}
           />
-        </CreateProjectFormField>
+        </Field>
       </div>
 
       <CreateProjectImageUpload

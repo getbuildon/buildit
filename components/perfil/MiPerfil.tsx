@@ -1,5 +1,6 @@
 "use client"
 
+import { useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, Camera, Check, Lock, Mail, User, X, type LucideIcon } from "lucide-react"
@@ -18,7 +19,7 @@ import { InputGroup } from "@/library/molecules/input-group/InputGroup"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { PasswordInput } from "@/library/molecules/password-input/PasswordInput"
 
-import { getProfileData, updateProfileData } from "@/app/project/[projectId]/perfil/actions"
+import { guardarPerfil as updateProfileData, leerPerfil as getProfileData } from "@/lib/api/perfil"
 import { useAppRouteNavigation } from "@/components/navigation/AppRouteLoadingProvider"
 import { useAuth } from "@/context/AuthContextSupabase"
 import { AVISO_SIN_SENAL_PARA_CAMBIOS, useEnLinea } from "@/lib/api/useEnLinea"
@@ -139,6 +140,10 @@ function MiPerfilCargando({ showBackButton }: { showBackButton: boolean }) {
 }
 
 export function MiPerfil({ projectId, showBackButton = false }: { projectId?: string; showBackButton?: boolean }) {
+  const queryClient = useQueryClient()
+  // El marco de la obra y el inicio toman tu nombre y tu foto del arranque: se vuelve a leer.
+  const refrescarArranque = () =>
+    void queryClient.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === "api" && queryKey[2] === "arranque" })
   const router = useRouter()
   const { user, loading: cargandoSesion, refreshSession } = useAuth()
   const enLinea = useEnLinea()
@@ -224,6 +229,7 @@ export function MiPerfil({ projectId, showBackButton = false }: { projectId?: st
       setFotoUrl(resultado.publicUrl)
       setAvisoFoto({ tipo: "ok", mensaje: "Avatar actualizado correctamente." })
       router.refresh()
+      refrescarArranque()
     } catch (error) {
       setAvisoFoto({
         tipo: "error",
@@ -251,6 +257,7 @@ export function MiPerfil({ projectId, showBackButton = false }: { projectId?: st
     if (resultado.ok) {
       setAvisoPerfil({ tipo: "ok", mensaje: "Perfil actualizado correctamente." })
       router.refresh()
+      refrescarArranque()
     } else {
       setAvisoPerfil({ tipo: "error", mensaje: resultado.error })
     }

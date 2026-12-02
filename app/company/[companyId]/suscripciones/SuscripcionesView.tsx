@@ -1,57 +1,65 @@
 "use client"
 
-import { BackButton } from "@/components/ui/BackButton"
+import { CreditCard } from "lucide-react"
+import type { ReactNode } from "react"
+
+import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
+
 import type { ProjectSubscriptionSummary } from "@/lib/company/subscriptionTypes"
+
+/**
+ * Suscripciones de la empresa armadas con la librería BuildOn: una tarjeta por obra con
+ * el plan, los cupos de miembros y clientes, el precio y el método de pago. Solo lectura.
+ */
 
 type SuscripcionesViewProps = {
   subscriptions: ProjectSubscriptionSummary[]
 }
 
-function SubscriptionCard({ subscription }: { subscription: ProjectSubscriptionSummary }) {
+function Dato({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
-    <article className="rounded-[16px] border border-[#edeef0] bg-white p-5 shadow-[0_0_5px_rgba(243,103,31,0.08)]">
-      <div className="mb-5 flex flex-col gap-4 border-b border-[#edeef0] pb-5 sm:flex-row sm:items-baseline sm:gap-6">
-        <div>
-          <h2 className="font-recoleta text-[20px] font-normal leading-[1.05] text-[#272a2d]">
-            {subscription.planName}
-          </h2>
-          <p className="mt-1 text-[14px] leading-[1.4] text-[#43484e]">
-            {subscription.surfaceLabel}
-          </p>
+    <div className="flex flex-col gap-snug">
+      <h3 className="text-label font-semibold text-ink">{titulo}</h3>
+      <div className="flex flex-col gap-related text-body text-ink">{children}</div>
+    </div>
+  )
+}
+
+function TarjetaDeSuscripcion({ subscription }: { subscription: ProjectSubscriptionSummary }) {
+  return (
+    <article
+      aria-label={`${subscription.planName} · ${subscription.projectName}`}
+      className="flex flex-col gap-group rounded-surface border border-line bg-canvas-raised p-group shadow-hint sm:p-block"
+    >
+      <div className="flex flex-col gap-snug border-b border-line pb-group sm:flex-row sm:items-baseline sm:gap-block">
+        <div className="flex flex-col gap-related">
+          <h2 className="text-section font-regular text-ink">{subscription.planName}</h2>
+          <p className="text-body text-ink-muted">{subscription.surfaceLabel}</p>
         </div>
-        <p className="text-[18px] font-medium leading-[1.4] text-[#1d293d] sm:text-[20px]">
-          {subscription.projectName}
-        </p>
+        <p className="text-reading font-medium text-ink">{subscription.projectName}</p>
       </div>
 
-      <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
-        <div>
-          <h3 className="text-[14px] font-medium leading-[1.4] text-[#272a2d]">Miembros</h3>
-          <div className="mt-3 space-y-1 text-[14px] leading-[1.4] text-[#272a2d]">
-            <p>Admins: {subscription.members.admins}</p>
-            <p>Supervisores: {subscription.members.supervisors}</p>
-            <p>Operadores: {subscription.members.operators}</p>
-          </div>
-        </div>
-
-        <div>
-          <h3 className="text-[14px] font-medium leading-[1.4] text-[#272a2d]">Clientes</h3>
-          <p className="mt-3 text-[14px] leading-[1.4] text-[#272a2d]">{subscription.clients}</p>
-        </div>
-
-        <div>
-          <h3 className="text-[14px] font-medium leading-[1.4] text-[#272a2d]">Precio</h3>
-          <p className="mt-3 text-[14px] leading-[1.4] text-[#272a2d]">{subscription.price}</p>
-          <p className="mt-1 text-[12px] leading-[1.4] text-[#777b84]">{subscription.billingNote}</p>
-        </div>
-
-        <div>
-          <h3 className="text-[14px] font-medium leading-[1.4] text-[#272a2d]">Método de Pago</h3>
-          <p className="mt-3 text-[14px] leading-[1.4] text-[#272a2d]">{subscription.paymentMethod}</p>
-          <p className="mt-1 text-[14px] leading-[1.4] text-[#272a2d]">
-            **** **** **** {subscription.cardLast4}
+      <div className="grid gap-block sm:grid-cols-2 xl:grid-cols-4">
+        <Dato titulo="Miembros">
+          <p>Admins: {subscription.members.admins}</p>
+          <p>Supervisores: {subscription.members.supervisors}</p>
+          <p>Operadores: {subscription.members.operators}</p>
+        </Dato>
+        <Dato titulo="Clientes">
+          <p>{subscription.clients}</p>
+        </Dato>
+        <Dato titulo="Precio">
+          <p>{subscription.price}</p>
+          <p className="text-meta text-ink-muted">{subscription.billingNote}</p>
+        </Dato>
+        <Dato titulo="Método de Pago">
+          <p>{subscription.paymentMethod}</p>
+          <p>
+            <span aria-hidden>**** **** **** </span>
+            <span className="sr-only">Tarjeta terminada en </span>
+            {subscription.cardLast4}
           </p>
-        </div>
+        </Dato>
       </div>
     </article>
   )
@@ -59,24 +67,20 @@ function SubscriptionCard({ subscription }: { subscription: ProjectSubscriptionS
 
 export function SuscripcionesView({ subscriptions }: SuscripcionesViewProps) {
   return (
-    <div className="mx-auto w-full max-w-[960px]">
-      <header className="mb-8 flex flex-col gap-4">
-        <BackButton href="/home" />
-        <h1 className="font-recoleta text-[32px] font-normal leading-[1.05] text-[#272a2d]">
-          Suscripciones
-        </h1>
-      </header>
+    <div className="mx-auto flex w-full max-w-240 flex-col gap-group py-compact sm:gap-block sm:py-block">
+      <h1 className="text-headline">Suscripciones</h1>
 
       {subscriptions.length === 0 ? (
-        <div className="rounded-[16px] border border-dashed border-[#edeef0] bg-white px-6 py-12 text-center shadow-[0_0_5px_rgba(243,103,31,0.08)]">
-          <p className="text-[16px] leading-[1.4] text-[#777b84]">
-            No hay proyectos activos con suscripción en esta empresa.
-          </p>
-        </div>
+        <EmptyState
+          icon={CreditCard}
+          title="Sin suscripciones"
+          description="No hay proyectos activos con suscripción en esta empresa."
+          className="rounded-surface border border-dashed border-line bg-canvas-raised shadow-hint"
+        />
       ) : (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-block">
           {subscriptions.map((subscription) => (
-            <SubscriptionCard key={subscription.projectId} subscription={subscription} />
+            <TarjetaDeSuscripcion key={subscription.projectId} subscription={subscription} />
           ))}
         </div>
       )}
