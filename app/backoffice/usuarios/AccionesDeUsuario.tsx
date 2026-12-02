@@ -1,0 +1,70 @@
+"use client"
+
+import { useRouter } from "next/navigation"
+import { MoreHorizontal, Trash2, UserCheck } from "lucide-react"
+import { useState } from "react"
+
+import { confirmBackofficeUser, deleteBackofficeUser, type BackofficeUserRow } from "@/app/backoffice/usuarios/actions"
+import { nombreDeUsuario } from "@/app/backoffice/usuarios/nombreDeUsuario"
+import { useToast } from "@/components/ui/toast"
+import { IconButton } from "@/library/atoms/button/IconButton"
+import { ConfirmDialog } from "@/library/molecules/confirm-dialog/ConfirmDialog"
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/library/molecules/menu/Menu"
+import { useInvalidateBackoffice } from "@/lib/backoffice/invalidateBackofficeQueries"
+import { backofficeHref } from "@/lib/backoffice/navigation"
+
+/** Confirmar o eliminar una cuenta: en la lista y en la ficha. */
+export function AccionesDeUsuario({ usuario, volverAlBorrar = false }: { usuario: BackofficeUserRow; volverAlBorrar?: boolean }) {
+  const router = useRouter()
+  const toast = useToast()
+  const invalidar = useInvalidateBackoffice()
+  const [accion, setAccion] = useState<"confirmar" | "eliminar" | null>(null)
+  const nombre = nombreDeUsuario(usuario)
+
+  const ejecutar = async () => {
+    const eliminar = accion === "eliminar"
+    const resultado = await (eliminar ? deleteBackofficeUser(usuario.id) : confirmBackofficeUser(usuario.id)).catch(() => ({
+      ok: false as const,
+      error: "No pudimos hacer el cambio. Probá de nuevo.",
+    }))
+    if (!resultado.ok) {
+      toast.error(resultado.error)
+      return
+    }
+    toast.success(eliminar ? "Cuenta eliminada." : "Cuenta confirmada.")
+    if (eliminar && volverAlBorrar) router.replace(backofficeHref("usuarios"))
+    void invalidar()
+  }
+
+  return (
+    <>
+      <Menu>
+        <MenuTrigger asChild>
+          <IconButton icon={MoreHorizontal} label={`Acciones de ${nombre}`} size="compact" tooltip={false} />
+        </MenuTrigger>
+        <MenuContent>
+          {usuario.isActive ? null : (
+            <>
+              <MenuItem icon={UserCheck} onSelect={() => setAccion("confirmar")}>
+                Confirmar cuenta
+              </MenuItem>
+              <MenuSeparator />
+            </>
+          )}
+          <MenuItem icon={Trash2} tone="danger" onSelect={() => setAccion("eliminar")}>
+            Eliminar cuenta
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+      <ConfirmDialog
+        open={accion !== null}
+        onOpenChange={(abierto) => (abierto ? null : setAccion(null))}
+        title={accion === "confirmar" ? `¿Confirmar la cuenta de ${nombre}?` : `¿Eliminar la cuenta de ${nombre}?`}
+        description={accion === "confirmar" ? "Queda confirmada sin que la persona abra el correo." : "Esta acción no se puede deshacer."}
+        confirmLabel={accion === "confirmar" ? "Confirmar cuenta" : "Eliminar cuenta"}
+        tone={accion === "confirmar" ? "action" : "danger"}
+        onConfirm={ejecutar}
+      />
+    </>
+  )
+}

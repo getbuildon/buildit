@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache"
 import { isBackofficeEmail, requireBackofficeUser } from "@/lib/auth/backofficeAccess"
 import { buildRegisterConfirmCallbackUrl } from "@/lib/auth/registerConfirmPath"
 import { BACKOFFICE_USERS_PAGE_SIZE } from "@/lib/backoffice/usuariosQuery"
-import { getCollaborationProjectCountsByUserIds } from "@/lib/backoffice/collaborationProjectCounts"
+import { ORDENES_DE_USUARIOS, ordenParaLaBase, type OrdenDeLista } from "@/lib/backoffice/ordenDeLista"
 import { formatCompanyRole } from "@/lib/company/formatCompanyRole"
 import { getSiteOrigin } from "@/lib/invitations/siteOrigin"
 import { createAdminClient } from "@/utils/supabase/admin"
@@ -14,8 +14,10 @@ import type { BackofficeUsersStatusKind } from "@/lib/backoffice/usuariosQuery"
 import { resolveBackofficeUsersStatusFilter } from "@/lib/backoffice/usuariosQuery"
 
 export type BackofficeUserMembership = {
+  companyId: string
   companyName: string
   role: string
+  roleSlug: string
   status: string
 }
 
@@ -46,6 +48,8 @@ export type GetBackofficeUsersParams = {
   pageSize?: number
   search?: string
   statuses?: BackofficeUsersStatusKind[]
+  orden?: OrdenDeLista
+  ids?: string[]
 }
 
 export type BackofficeUsersResult = {
@@ -54,34 +58,7 @@ export type BackofficeUsersResult = {
   page: number
   pageSize: number
   totalPages: number
-  activeCount: number
-}
-
-type ProfileRow = {
-  id: string
-  first_name: string
-  last_name: string
-  email: string
-  phone: string | null
-  avatar_url: string | null
-  created_at: string
-}
-
-type MembershipRow = {
-  user_id: string
-  role: string
-  status: string
-  company: { name: string } | { name: string }[] | null
-}
-
-function companyNameFromRelation(company: MembershipRow["company"]): string {
-  if (!company) return "Empresa"
-  if (Array.isArray(company)) return company[0]?.name ?? "Empresa"
-  return company.name
-}
-
-function sanitizeSearchTerm(search: string): string {
-  return search.trim().replace(/[%_,]/g, " ")
+  conteo: { all: number; active: number; inactive: number }
 }
 
 function parsePage(value: number | undefined): number {
@@ -92,169 +69,6 @@ function parsePage(value: number | undefined): number {
 function parsePageSize(value: number | undefined): number {
   if (!value || !Number.isFinite(value)) return BACKOFFICE_USERS_PAGE_SIZE
   return Math.min(100, Math.max(1, Math.floor(value)))
-}
-
-function formatInList(ids: string[]): string {
-  return `(${ids.map((id) => `"${id}"`).join(",")})`
-}
-
-async function getEmailConfirmedUserIds(
-  admin: ReturnType<typeof createAdminClient>,
-): Promise<string[]> {
-  const confirmedIds: string[] = []
-  let page = 1
-  const perPage = 1000
-
-  while (true) {
-    const { data, error } = await admin.auth.admin.listUsers({ page, perPage })
-
-    if (error) {
-      throw new Error(error.message)
-    }
-
-    const users = data.users ?? []
-
-    for (const user of users) {
-      if (user.email_confirmed_at) {
-        confirmedIds.push(user.id)
-      }
-    }
-
-    if (users.length < perPage) break
-    page += 1
-  }
-
-  return confirmedIds
-}
-
-async function getSearchMatchingUserIds(
-  admin: ReturnType<typeof createAdminClient>,
-  search: string,
-): Promise<string[]> {
-  const term = sanitizeSearchTerm(search)
-  if (!term) return []
-
-  const pattern = `%${term}%`
-  const matchingIds = new Set<string>()
-
-  const { data: profileMatches, error: profileError } = await admin
-    .from("profiles")
-    .select("id")
-    .or(
-      `email.ilike.${pattern},first_name.ilike.${pattern},last_name.ilike.${pattern},phone.ilike.${pattern}`,
-    )
-
-  if (profileError) {
-    throw new Error(profileError.message)
-  }
-
-  for (const row of profileMatches ?? []) {
-    matchingIds.add(row.id as string)
-  }
-
-  const { data: companyMatches, error: companyError } = await admin
-    .from("companies")
-    .select("id")
-    .ilike("name", pattern)
-
-  if (companyError) {
-    throw new Error(companyError.message)
-  }
-
-  const companyIds = (companyMatches ?? []).map((row) => row.id as string)
-  if (companyIds.length > 0) {
-    const { data: memberMatches, error: memberError } = await admin
-      .from("company_members")
-      .select("user_id")
-      .in("company_id", companyIds)
-
-    if (memberError) {
-      throw new Error(memberError.message)
-    }
-
-    for (const row of memberMatches ?? []) {
-      matchingIds.add(row.user_id as string)
-    }
-  }
-
-  return [...matchingIds]
-}
-
-function intersectIds(first: string[], second: string[]): string[] {
-  const secondSet = new Set(second)
-  return first.filter((id) => secondSet.has(id))
-}
-
-async function getEmailConfirmedByUserIds(
-  admin: ReturnType<typeof createAdminClient>,
-  userIds: string[],
-): Promise<Map<string, boolean>> {
-  const entries = await Promise.all(
-    userIds.map(async (id) => {
-      const { data, error } = await admin.auth.admin.getUserById(id)
-
-      if (error || !data.user) {
-        return [id, false] as const
-      }
-
-      return [id, Boolean(data.user.email_confirmed_at)] as const
-    }),
-  )
-
-  return new Map(entries)
-}
-
-async function mapProfilesToUsers(
-  admin: ReturnType<typeof createAdminClient>,
-  profileRows: ProfileRow[],
-): Promise<BackofficeUserRow[]> {
-  if (profileRows.length === 0) return []
-
-  const userIds = profileRows.map((profile) => profile.id)
-  const emailConfirmedByUserId = await getEmailConfirmedByUserIds(admin, userIds)
-
-  const { data: memberships, error: membershipsError } = await admin
-    .from("company_members")
-    .select("user_id, role, status, company:companies(name)")
-    .in("user_id", userIds)
-
-  if (membershipsError) {
-    throw new Error(membershipsError.message)
-  }
-
-  const membershipsByUser = new Map<string, BackofficeUserMembership[]>()
-
-  for (const row of (memberships ?? []) as MembershipRow[]) {
-    const current = membershipsByUser.get(row.user_id) ?? []
-    current.push({
-      companyName: companyNameFromRelation(row.company),
-      role: formatCompanyRole(row.role),
-      status: row.status,
-    })
-    membershipsByUser.set(row.user_id, current)
-  }
-
-  const collaborationProjectCountsByUser =
-    await getCollaborationProjectCountsByUserIds(admin, userIds)
-
-  return profileRows.map((profile) => {
-    const userMemberships = membershipsByUser.get(profile.id) ?? []
-    const isActive = emailConfirmedByUserId.get(profile.id) ?? false
-
-    return {
-      id: profile.id,
-      firstName: profile.first_name ?? "",
-      lastName: profile.last_name ?? "",
-      email: profile.email,
-      phone: profile.phone,
-      avatarUrl: profile.avatar_url,
-      createdAt: profile.created_at,
-      memberships: userMemberships,
-      isActive,
-      collaborationProjectCount:
-        collaborationProjectCountsByUser.get(profile.id) ?? 0,
-    }
-  })
 }
 
 export async function confirmBackofficeUser(
@@ -412,94 +226,44 @@ export async function createBackofficeUser(
   return { ok: true }
 }
 
+/** Busca, filtra, ordena y pagina en la base (función backoffice_usuarios). */
 export async function getBackofficeUsers(
   params: GetBackofficeUsersParams = {},
 ): Promise<BackofficeUsersResult> {
   await requireBackofficeUser()
-  const admin = createAdminClient()
-
-  const page = parsePage(params.page)
   const pageSize = parsePageSize(params.pageSize)
-  const search = sanitizeSearchTerm(params.search ?? "")
-  const status = resolveBackofficeUsersStatusFilter(params.statuses ?? [])
 
-  const activeUserIds = await getEmailConfirmedUserIds(admin)
-  const activeCount = activeUserIds.length
-
-  let scopedIds: string[] | null = null
-
-  if (search) {
-    scopedIds = await getSearchMatchingUserIds(admin, search)
-    if (scopedIds.length === 0) {
-      return {
-        users: [],
-        totalCount: 0,
-        page: 1,
-        pageSize,
-        totalPages: 1,
-        activeCount,
-      }
-    }
+  const leer = async (page: number) => {
+    const { data, error } = await createAdminClient().rpc("backoffice_usuarios", {
+      p_busqueda: params.search?.trim() ?? "",
+      p_estado: resolveBackofficeUsersStatusFilter(params.statuses ?? []),
+      ...ordenParaLaBase(params.orden, ORDENES_DE_USUARIOS),
+      p_desde: (page - 1) * pageSize,
+      p_cantidad: pageSize,
+      p_ids: params.ids ?? null,
+    })
+    if (error) throw new Error(error.message)
+    return data as { total: number; conteo: BackofficeUsersResult["conteo"]; filas: BackofficeUserRow[] }
   }
 
-  if (status === "active") {
-    scopedIds = scopedIds
-      ? intersectIds(scopedIds, activeUserIds)
-      : activeUserIds
-
-    if (scopedIds.length === 0) {
-      return {
-        users: [],
-        totalCount: 0,
-        page: 1,
-        pageSize,
-        totalPages: 1,
-        activeCount,
-      }
-    }
+  let page = parsePage(params.page)
+  let datos = await leer(page)
+  const totalPages = Math.max(1, Math.ceil(datos.total / pageSize))
+  // Se pidió una página que ya no existe (se borraron registros): la última.
+  if (page > totalPages) {
+    page = totalPages
+    datos = await leer(page)
   }
-
-  let query = admin
-    .from("profiles")
-    .select(
-      "id, first_name, last_name, email, phone, avatar_url, created_at",
-      { count: "exact" },
-    )
-    .order("created_at", { ascending: false })
-
-  if (scopedIds) {
-    query = query.in("id", scopedIds)
-  }
-
-  if (status === "inactive" && activeUserIds.length > 0) {
-    query = query.not("id", "in", formatInList(activeUserIds))
-  }
-
-  const from = (page - 1) * pageSize
-  const to = from + pageSize - 1
-
-  const {
-    data: profiles,
-    error: profilesError,
-    count,
-  } = await query.range(from, to)
-
-  if (profilesError) {
-    throw new Error(profilesError.message)
-  }
-
-  const totalCount = count ?? 0
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
-  const safePage = Math.min(page, totalPages)
-  const profileRows = (profiles ?? []) as ProfileRow[]
-  const users = await mapProfilesToUsers(admin, profileRows)
 
   return {
-    users,
-    totalCount,
-    page: safePage,
+    users: datos.filas.map((u) => ({
+      ...u,
+      memberships: u.memberships.map((m) => ({ ...m, roleSlug: m.role, role: formatCompanyRole(m.role) })),
+    })),
+    totalCount: datos.total,
+    page,
     pageSize,
     totalPages,
-    activeCount,
+    conteo: datos.conteo,
   }
 }

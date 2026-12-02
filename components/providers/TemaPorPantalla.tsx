@@ -22,6 +22,8 @@ const MIGRADAS: RegExp[] = [
   /^\/projects\/new\/?$/,
   // Empresa: nueva y sus secciones.
   /^\/company\/.+/,
+  // Backoffice.
+  /^\/backoffice(\/|$)/,
   // La obra: el resumen y las secciones ya migradas.
   /^\/project\/[^/]+\/?$/,
   /^\/project\/[^/]+\/(trabajo-diario|certificaciones|unidades|equipo|clientes|configuracion|mi-unidad|perfil|portal-clientes)(\/|$)/,

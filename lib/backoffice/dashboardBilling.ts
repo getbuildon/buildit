@@ -35,6 +35,7 @@ export type DashboardBillingSnapshot = {
   /** Cargos impagos cuyo período de facturación ya venció. */
   debtUsd: number
   companiesWithDebt: number
+  projectsWithDebt: number
 }
 
 function roundUsd(value: number): number {
@@ -175,6 +176,7 @@ export function computeDashboardBillingSnapshot(
 
   const debtByCompany = new Map<string, number>()
   let debtUsd = 0
+  let projectsWithDebt = 0
 
   for (const [projectId, projectEntries] of entriesByProject) {
     const context = projectContexts.get(projectId)
@@ -189,6 +191,7 @@ export function computeDashboardBillingSnapshot(
     if (projectDebtUsd <= 0) continue
 
     debtUsd += projectDebtUsd
+    projectsWithDebt += 1
     debtByCompany.set(
       context.companyId,
       (debtByCompany.get(context.companyId) ?? 0) + projectDebtUsd,
@@ -204,5 +207,6 @@ export function computeDashboardBillingSnapshot(
     debtUsd: roundUsd(debtUsd),
     companiesWithDebt: [...debtByCompany.values()].filter((balance) => balance > 0)
       .length,
+    projectsWithDebt,
   }
 }

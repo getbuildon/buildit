@@ -1,0 +1,80 @@
+"use client"
+
+import NextLink from "next/link"
+import { ChevronLeft, SearchX } from "lucide-react"
+import type { ReactNode } from "react"
+
+import { EsqueletoDeSeccion } from "@/app/backoffice/skeletons/EsqueletoDeSeccion"
+import { Button } from "@/library/atoms/button/Button"
+import { Icon } from "@/library/atoms/icon/Icon"
+import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
+import { Notice } from "@/library/molecules/notice/Notice"
+import { PageHeader, type PageHeaderProps } from "@/library/organisms/page-header/PageHeader"
+import { backofficeHref } from "@/lib/backoffice/navigation"
+
+const LISTAS = { usuarios: "Usuarios", empresas: "Empresas", proyectos: "Obras y suscripciones" } as const
+type Tipo = keyof typeof LISTAS
+
+/** El encabezado de una ficha, con «volver» a su lista. */
+export function EncabezadoDeFicha({ tipo, ...props }: Omit<PageHeaderProps, "back"> & { tipo: Tipo }) {
+  return (
+    <PageHeader
+      {...props}
+      back={
+        <NextLink href={backofficeHref(tipo)} prefetch={false}>
+          <Icon icon={ChevronLeft} /> {LISTAS[tipo]}
+        </NextLink>
+      }
+    />
+  )
+}
+
+/** Cargando, con error o inexistente; si hay datos, la ficha. */
+export function EstadoDeFicha<T>({
+  tipo,
+  query,
+  children,
+}: {
+  tipo: Tipo
+  query: { data: T | null | undefined; isPending: boolean; isError: boolean; refetch: () => unknown }
+  children: (datos: T) => ReactNode
+}) {
+  if (query.data) return children(query.data)
+  if (query.isPending) return <EsqueletoDeSeccion />
+  if (query.isError) {
+    return (
+      <Notice
+        tone="danger"
+        action={
+          <Button variant="outline" size="compact" onClick={() => void query.refetch()}>
+            Reintentar
+          </Button>
+        }
+      >
+        No pudimos cargar la ficha.
+      </Notice>
+    )
+  }
+  return (
+    <EmptyState
+      icon={SearchX}
+      title="No encontramos este registro"
+      description="Puede que lo hayan eliminado."
+      action={
+        <Button asChild variant="outline">
+          <NextLink href={backofficeHref(tipo)}>Volver a {LISTAS[tipo]}</NextLink>
+        </Button>
+      }
+    />
+  )
+}
+
+/** Un dato con su nombre. */
+export function DatoDeFicha({ nombre, children, peligro }: { nombre: string; children: ReactNode; peligro?: boolean }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-related">
+      <dt className="text-meta text-ink-muted">{nombre}</dt>
+      <dd className={peligro ? "text-label break-words text-fn-danger" : "text-body break-words"}>{children}</dd>
+    </div>
+  )
+}

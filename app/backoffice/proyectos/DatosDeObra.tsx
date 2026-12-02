@@ -1,0 +1,77 @@
+"use client"
+
+import type { BackofficeProjectRow } from "@/app/backoffice/proyectos/actions"
+import { BuscarEmpresa, type EmpresaElegida } from "@/app/backoffice/proyectos/BuscarEmpresa"
+import { Input } from "@/library/atoms/input/Input"
+import { Field } from "@/library/molecules/field/Field"
+import { Select, SelectItem } from "@/library/molecules/select/Select"
+
+export const ESTADOS_DE_LA_OBRA = [
+  { value: "active", label: "Activa" },
+  { value: "draft", label: "Borrador" },
+  { value: "paused", label: "Pausada" },
+  { value: "completed", label: "Completada" },
+  { value: "archived", label: "Archivada" },
+] as const
+
+export const estadoDeLaObra = (valor: string) => ESTADOS_DE_LA_OBRA.find((e) => e.value === valor)?.label ?? valor
+
+export type ValorDeObra = { name: string; company: EmpresaElegida | null; location: string; status: string; totalSurfaceM2: string }
+export type ErroresDeObra = { name?: string; company?: string; totalSurfaceM2?: string }
+
+export function valorDeObra(obra: BackofficeProjectRow | null): ValorDeObra {
+  return {
+    name: obra?.name ?? "",
+    company: obra?.company ?? null,
+    location: obra?.location ?? "",
+    status: obra?.status ?? "draft",
+    totalSurfaceM2: obra?.totalSurfaceM2 != null ? String(obra.totalSurfaceM2) : "",
+  }
+}
+
+export function erroresDeObra(v: ValorDeObra): ErroresDeObra {
+  const superficie = v.totalSurfaceM2.trim()
+  const numero = Number(superficie.replace(",", "."))
+  return {
+    name: v.name.trim() ? undefined : "El nombre de la obra es obligatorio.",
+    company: v.company ? undefined : "Elegí la empresa.",
+    // Antes, un número mal escrito se guardaba vacío sin avisar.
+    totalSurfaceM2: superficie && (!Number.isFinite(numero) || numero < 0) ? "Escribí solo números, por ejemplo 2500." : undefined,
+  }
+}
+
+type Props = { valor: ValorDeObra; errores: ErroresDeObra; editando: boolean; onCambiar: (valor: ValorDeObra) => void }
+
+export function DatosDeObra({ valor, errores, editando, onCambiar }: Props) {
+  const cambiar = (parte: Partial<ValorDeObra>) => onCambiar({ ...valor, ...parte })
+  return (
+    <div className="flex flex-col gap-group">
+      <Field label="Nombre" required error={errores.name}>
+        <Input placeholder="Edificio Las Palmas" value={valor.name} onChange={(e) => cambiar({ name: e.target.value })} />
+      </Field>
+      <BuscarEmpresa valor={valor.company} onElegir={(company) => cambiar({ company })} error={errores.company} />
+      <Field label="Ubicación" optional>
+        <Input placeholder="Av. Libertador 1234" value={valor.location} onChange={(e) => cambiar({ location: e.target.value })} />
+      </Field>
+      <div className="grid gap-group sm:grid-cols-2">
+        <Field label="Superficie (m²)" optional error={errores.totalSurfaceM2}>
+          <Input inputMode="decimal" placeholder="2500" value={valor.totalSurfaceM2} onChange={(e) => cambiar({ totalSurfaceM2: e.target.value })} />
+        </Field>
+        {editando ? (
+          <Field label="Estado de la obra">
+            <Select value={valor.status} onValueChange={(status) => cambiar({ status })}>
+              {ESTADOS_DE_LA_OBRA.map((e) => (
+                <SelectItem key={e.value} value={e.value}>
+                  {e.label}
+                </SelectItem>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
+      </div>
+      {editando ? null : (
+        <p className="text-meta text-ink-muted">La obra se crea en borrador hasta que el cliente complete la configuración inicial.</p>
+      )}
+    </div>
+  )
+}

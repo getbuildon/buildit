@@ -43,6 +43,7 @@ export type BackofficeDashboardSnapshotMetrics = {
   receivableUsd: number
   debtUsd: number
   companiesWithDebt: number
+  projectsWithDebt: number
 }
 
 export type BackofficeDashboardActivityMetrics = {
@@ -303,6 +304,7 @@ export function buildDashboardMetrics(options: {
       receivableUsd: billingSnapshot.receivableUsd,
       debtUsd: billingSnapshot.debtUsd,
       companiesWithDebt: billingSnapshot.companiesWithDebt,
+      projectsWithDebt: billingSnapshot.projectsWithDebt,
     },
     activity: {
       newUsers: options.newUsers,

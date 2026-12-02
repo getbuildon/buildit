@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 
 import { requireBackofficeUser } from "@/lib/auth/backofficeAccess"
 import { BACKOFFICE_EMPRESAS_PAGE_SIZE } from "@/lib/backoffice/empresasQuery"
+import { ORDENES_DE_EMPRESAS, ordenParaLaBase, type OrdenDeLista } from "@/lib/backoffice/ordenDeLista"
 import { COMPANY_ROLES, type CompanyRole } from "@/lib/company/formatCompanyRole"
 import { createAdminClient } from "@/utils/supabase/admin"
 
@@ -21,6 +22,8 @@ export type BackofficeCompanyRow = {
   taxId: string | null
   owner: BackofficeCompanyOwner | null
   memberCount: number
+  projectCount: number
+  debtUsd: number
   createdAt: string
 }
 
@@ -54,6 +57,8 @@ export type GetBackofficeCompaniesParams = {
   page?: number
   pageSize?: number
   search?: string
+  orden?: OrdenDeLista
+  ids?: string[]
 }
 
 export type BackofficeCompaniesResult = {
@@ -62,19 +67,6 @@ export type BackofficeCompaniesResult = {
   page: number
   pageSize: number
   totalPages: number
-}
-
-type CompanyRow = {
-  id: string
-  name: string
-  legal_name: string | null
-  country: string | null
-  tax_id: string | null
-  created_at: string
-}
-
-function sanitizeSearchTerm(search: string): string {
-  return search.trim().replace(/[%_,]/g, " ")
 }
 
 function parsePage(value: number | undefined): number {
@@ -280,97 +272,34 @@ async function assignCompanyOwner(
   return { ok: true }
 }
 
-async function getActiveMemberCountsByCompany(
-  admin: ReturnType<typeof createAdminClient>,
-  companyIds: string[],
-): Promise<Map<string, number>> {
-  if (companyIds.length === 0) return new Map()
-
-  const { data, error } = await admin
-    .from("company_members")
-    .select("company_id")
-    .in("company_id", companyIds)
-    .eq("status", "active")
-
-  if (error) {
-    throw new Error(error.message)
-  }
-
-  const counts = new Map<string, number>()
-
-  for (const row of data ?? []) {
-    const companyId = row.company_id as string
-    counts.set(companyId, (counts.get(companyId) ?? 0) + 1)
-  }
-
-  return counts
-}
-
-function mapCompanyRows(
-  rows: CompanyRow[],
-  memberCounts: Map<string, number>,
-  ownersByCompany: Map<string, BackofficeCompanyOwner>,
-): BackofficeCompanyRow[] {
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    legalName: row.legal_name,
-    country: row.country,
-    taxId: row.tax_id,
-    owner: ownersByCompany.get(row.id) ?? null,
-    memberCount: memberCounts.get(row.id) ?? 0,
-    createdAt: row.created_at,
-  }))
-}
-
+/** Busca, ordena y pagina en la base (función backoffice_empresas). */
 export async function getBackofficeCompanies(
   params: GetBackofficeCompaniesParams = {},
 ): Promise<BackofficeCompaniesResult> {
   await requireBackofficeUser()
-  const admin = createAdminClient()
-
-  const page = parsePage(params.page)
   const pageSize = parsePageSize(params.pageSize)
-  const search = sanitizeSearchTerm(params.search ?? "")
 
-  let query = admin
-    .from("companies")
-    .select("id, name, legal_name, country, tax_id, created_at", { count: "exact" })
-    .order("created_at", { ascending: false })
-
-  if (search) {
-    const pattern = `%${search}%`
-    query = query.or(
-      `name.ilike.${pattern},legal_name.ilike.${pattern},country.ilike.${pattern},tax_id.ilike.${pattern}`,
-    )
+  const leer = async (page: number) => {
+    const { data, error } = await createAdminClient().rpc("backoffice_empresas", {
+      p_busqueda: params.search?.trim() ?? "",
+      ...ordenParaLaBase(params.orden, ORDENES_DE_EMPRESAS),
+      p_desde: (page - 1) * pageSize,
+      p_cantidad: pageSize,
+      p_ids: params.ids ?? null,
+    })
+    if (error) throw new Error(error.message)
+    return data as { total: number; filas: BackofficeCompanyRow[] }
   }
 
-  const from = (page - 1) * pageSize
-  const to = from + pageSize - 1
-
-  const { data, error, count } = await query.range(from, to)
-
-  if (error) {
-    throw new Error(error.message)
+  let page = parsePage(params.page)
+  let datos = await leer(page)
+  const totalPages = Math.max(1, Math.ceil(datos.total / pageSize))
+  if (page > totalPages) {
+    page = totalPages
+    datos = await leer(page)
   }
 
-  const rows = (data ?? []) as CompanyRow[]
-  const companyIds = rows.map((row) => row.id)
-  const [memberCounts, ownersByCompany] = await Promise.all([
-    getActiveMemberCountsByCompany(admin, companyIds),
-    getOwnersByCompanyIds(admin, companyIds),
-  ])
-
-  const totalCount = count ?? 0
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
-
-  return {
-    companies: mapCompanyRows(rows, memberCounts, ownersByCompany),
-    totalCount,
-    page: Math.min(page, totalPages),
-    pageSize,
-    totalPages,
-  }
+  return { companies: datos.filas, totalCount: datos.total, page, pageSize, totalPages }
 }
 
 export async function createBackofficeCompany(
@@ -409,56 +338,14 @@ export async function searchBackofficeOwnerCandidates(
   options?: { exceptCompanyId?: string },
 ): Promise<BackofficeOwnerCandidate[]> {
   await requireBackofficeUser()
-  const admin = createAdminClient()
-
-  const term = sanitizeSearchTerm(search)
-  if (!term) return []
-
-  const pattern = `%${term}%`
-  const { data, error } = await admin
-    .from("profiles")
-    .select("id, first_name, last_name, email")
-    .or(
-      `email.ilike.${pattern},first_name.ilike.${pattern},last_name.ilike.${pattern}`,
-    )
-    .order("created_at", { ascending: false })
-    .limit(5)
-
-  if (error) {
-    throw new Error(error.message)
-  }
-
-  let blockedOwnerQuery = admin
-    .from("company_members")
-    .select("user_id")
-    .eq("role", "owner")
-    .eq("status", "active")
-
-  if (options?.exceptCompanyId) {
-    blockedOwnerQuery = blockedOwnerQuery.neq("company_id", options.exceptCompanyId)
-  }
-
-  const { data: existingOwners, error: ownersError } = await blockedOwnerQuery
-
-  if (ownersError) {
-    throw new Error(ownersError.message)
-  }
-
-  const blockedOwnerIds = new Set(
-    (existingOwners ?? []).map((row) => row.user_id as string),
-  )
-
-  return (data ?? [])
-    .filter((profile) => !blockedOwnerIds.has(profile.id as string))
-    .map((profile) => ({
-      id: profile.id as string,
-      name: formatProfileName(
-        profile.first_name ?? "",
-        profile.last_name ?? "",
-        profile.email,
-      ),
-      email: profile.email,
-    }))
+  const { data, error } = await createAdminClient().rpc("backoffice_buscar_personas", {
+    p_busqueda: search,
+    p_empresa: options?.exceptCompanyId ?? null,
+    p_rol: "owner",
+    p_sin_otros_duenos: true,
+  })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as BackofficeOwnerCandidate[]
 }
 
 export async function updateBackofficeCompany(
@@ -572,77 +459,14 @@ export async function searchBackofficeMemberCandidates(
   options?: { companyId?: string; role?: BackofficeCompanyRole },
 ): Promise<BackofficeOwnerCandidate[]> {
   await requireBackofficeUser()
-  const admin = createAdminClient()
-
-  const term = sanitizeSearchTerm(search)
-  if (!term) return []
-
-  const pattern = `%${term}%`
-  const { data, error } = await admin
-    .from("profiles")
-    .select("id, first_name, last_name, email")
-    .or(
-      `email.ilike.${pattern},first_name.ilike.${pattern},last_name.ilike.${pattern}`,
-    )
-    .order("created_at", { ascending: false })
-    .limit(8)
-
-  if (error) {
-    throw new Error(error.message)
-  }
-
-  const blockedIds = new Set<string>()
-
-  if (options?.companyId) {
-    const { data: companyMembers, error: membersError } = await admin
-      .from("company_members")
-      .select("user_id, role")
-      .eq("company_id", options.companyId)
-      .eq("status", "active")
-
-    if (membersError) {
-      throw new Error(membersError.message)
-    }
-
-    for (const row of companyMembers ?? []) {
-      if (!options.role || row.role === options.role) {
-        blockedIds.add(row.user_id as string)
-      }
-    }
-  }
-
-  if (options?.role === "owner") {
-    let blockedOwnerQuery = admin
-      .from("company_members")
-      .select("user_id")
-      .eq("role", "owner")
-      .eq("status", "active")
-
-    if (options.companyId) {
-      blockedOwnerQuery = blockedOwnerQuery.neq("company_id", options.companyId)
-    }
-
-    const { data: existingOwners, error: ownersError } = await blockedOwnerQuery
-    if (ownersError) {
-      throw new Error(ownersError.message)
-    }
-
-    for (const row of existingOwners ?? []) {
-      blockedIds.add(row.user_id as string)
-    }
-  }
-
-  return (data ?? [])
-    .filter((profile) => !blockedIds.has(profile.id as string))
-    .map((profile) => ({
-      id: profile.id as string,
-      name: formatProfileName(
-        profile.first_name ?? "",
-        profile.last_name ?? "",
-        profile.email,
-      ),
-      email: profile.email,
-    }))
+  const { data, error } = await createAdminClient().rpc("backoffice_buscar_personas", {
+    p_busqueda: search,
+    p_empresa: options?.companyId ?? null,
+    p_rol: options?.role ?? null,
+    p_sin_otros_duenos: options?.role === "owner",
+  })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as BackofficeOwnerCandidate[]
 }
 
 export async function addBackofficeCompanyMember(

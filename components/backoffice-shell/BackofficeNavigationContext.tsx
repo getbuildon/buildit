@@ -35,7 +35,8 @@ export function matchesBackofficeNavHref(a: string, b: string) {
 function isSameBackofficeRoute(pathname: string, href: string) {
   const current = normalizeBackofficePath(pathname.split("?")[0] ?? pathname)
   const target = normalizeBackofficePath(href.split("?")[0] ?? href)
-  return current === target || current.startsWith(`${target}/`)
+  // Exacta: desde una ficha (/empresas/{id}) se puede volver a su lista.
+  return current === target
 }
 
 export function BackofficeNavigationProvider({ children }: { children: ReactNode }) {

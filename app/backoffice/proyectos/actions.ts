@@ -6,7 +6,6 @@ import { requireBackofficeUser } from "@/lib/auth/backofficeAccess"
 import { BACKOFFICE_PROYECTOS_PAGE_SIZE } from "@/lib/backoffice/proyectosQuery"
 import type { BackofficeProjectStatusKind } from "@/lib/backoffice/proyectosQuery"
 import {
-  resolveBackofficeProjectSubscriptionStatus,
   type ProjectSubscriptionSnapshot,
 } from "@/lib/backoffice/proyectosSubscriptionStatus"
 import { loadProjectCatalogIds } from "@/lib/projects/projectCatalogServer"
@@ -45,7 +44,6 @@ import { formatDashboardInputDate } from "@/lib/backoffice/dashboardPeriodClient
 import { getBackofficePlanFilterLabel } from "@/lib/backoffice/proyectosFilters"
 import { getSubscriptionMonthlyUsd } from "@/lib/backoffice/clientesBilling"
 import {
-  buildOverdueDebtByProject,
   computeProjectOverdueDebtUsd,
 } from "@/lib/backoffice/dashboardBilling"
 import type {
@@ -58,6 +56,7 @@ import {
   parseOptionalUsdAmount,
   summarizeBillingEntries,
 } from "@/lib/backoffice/subscriptionBilling"
+import { ORDENES_DE_OBRAS, ordenParaLaBase, type OrdenDeLista } from "@/lib/backoffice/ordenDeLista"
 import { seedDefaultPortalMilestonesIfEmpty } from "@/lib/projects/defaultPortalMilestones"
 import { createAdminClient } from "@/utils/supabase/admin"
 
@@ -85,6 +84,7 @@ export type BackofficeProjectRow = {
   debtUsd: number
   memberCount: number
   createdAt: string
+  lastPayment: { at: string; amountUsd: number } | null
 }
 
 export type BackofficeProjectCompanyCandidate = {
@@ -117,9 +117,16 @@ export type GetBackofficeProjectsParams = {
   search?: string
   planSlugs?: string[]
   statuses?: BackofficeProjectStatusKind[]
+  orden?: OrdenDeLista
+  conDeuda?: boolean
+  ids?: string[]
+  companyId?: string
 }
 
 export type BackofficeProjectsResult = {
+  /** Cuántas deben, con la misma búsqueda. */
+  conDeuda: number
+  conteo: Record<"all" | BackofficeProjectStatusKind, number>
   projects: BackofficeProjectRow[]
   totalCount: number
   page: number
@@ -134,21 +141,6 @@ const PROJECT_STATUSES = new Set([
   "completed",
   "archived",
 ])
-
-type ProjectRow = {
-  id: string
-  name: string
-  location: string | null
-  status: string
-  total_surface_m2: number | null
-  company_id: string | null
-  created_at: string
-  companies: { id: string; name: string } | { id: string; name: string }[] | null
-}
-
-function sanitizeSearchTerm(search: string): string {
-  return search.trim().replace(/[%_,]/g, " ")
-}
 
 function parsePage(value: number | undefined): number {
   if (!value || !Number.isFinite(value)) return 1
@@ -376,8 +368,13 @@ function parseBillingStartDateFromInput(value: string): Date | null {
   return new Date(year, month - 1, day)
 }
 
+/**
+ * ¿Cambió el inicio del período? Se comparan los días como texto: pasar el del formulario por
+ * una fecha lo corría un día en un servidor con hora universal, y entonces todo cambio de plan
+ * parecía un reinicio y no se cobraba el prorrateo.
+ */
 function isBillingCycleReset(
-  formPeriodStart: Date,
+  formPeriodStart: string,
   renewsAt: string | null,
   billingInterval: BackofficeBillingInterval,
 ): boolean {
@@ -388,10 +385,7 @@ function isBillingCycleReset(
     billingInterval,
   )
 
-  return (
-    formatDashboardInputDate(formPeriodStart) !==
-    formatDashboardInputDate(currentPeriodStart)
-  )
+  return formPeriodStart !== formatDashboardInputDate(currentPeriodStart)
 }
 
 async function fetchSubscriptionPlanById(
@@ -410,6 +404,23 @@ async function fetchSubscriptionPlanById(
   return (data as SubscriptionPlanRow | null) ?? null
 }
 
+/** El plan personalizado tal como quedaría, sin guardarlo. */
+function customPlanRowForPreview(
+  plan: NonNullable<NormalizedProjectSubscriptionInput["customPlan"]>,
+  existingPlanId: string | undefined,
+): SubscriptionPlanRow {
+  return {
+    id: existingPlanId || "vista-previa",
+    slug: "custom-vista-previa",
+    name: plan.name,
+    surface_label: plan.surfaceLabel,
+    surface_max_m2: plan.surfaceMaxM2,
+    monthly_price_usd: plan.monthlyPriceUsd,
+    annual_monthly_price_usd: plan.annualMonthlyPriceUsd,
+    price_label: "",
+  }
+}
+
 async function buildSubscriptionProrationContext(
   admin: ReturnType<typeof createAdminClient>,
   projectId: string,
@@ -420,6 +431,8 @@ async function buildSubscriptionProrationContext(
     renewsAt: string | null
     billingInterval: BackofficeBillingInterval
     billingNote: string | null
+    /** Solo calcular: no crea ni cambia el plan personalizado. */
+    soloVista?: boolean
   },
 ): Promise<
   | {
@@ -435,18 +448,30 @@ async function buildSubscriptionProrationContext(
   const normalizedSubscription = normalizeProjectSubscriptionInput(subscriptionInput)
   if (!normalizedSubscription.ok) return normalizedSubscription
 
-  const planResult = await resolveSubscriptionPlanId(admin, normalizedSubscription, {
-    existingCustomPlanId:
-      subscriptionInput.planGroupId === "custom"
-        ? subscriptionInput.existingPlanId
-        : undefined,
-  })
+  // Antes la vista previa también guardaba: cada tecla en un plan personalizado creaba un plan
+  // o le cambiaba el precio al que ya estaba en uso, sin haber tocado «Guardar».
+  const planDeVista =
+    options.soloVista && normalizedSubscription.data.customPlan
+      ? customPlanRowForPreview(
+          normalizedSubscription.data.customPlan,
+          subscriptionInput.planGroupId === "custom" ? subscriptionInput.existingPlanId?.trim() : undefined,
+        )
+      : null
+
+  const planResult = planDeVista
+    ? { ok: true as const, planId: planDeVista.id }
+    : await resolveSubscriptionPlanId(admin, normalizedSubscription, {
+        existingCustomPlanId:
+          subscriptionInput.planGroupId === "custom"
+            ? subscriptionInput.existingPlanId
+            : undefined,
+      })
   if (!planResult.ok) return planResult
 
   const toPlanRow =
     planResult.planId === options.existingPlanRow.id
       ? options.existingPlanRow
-      : await fetchSubscriptionPlanById(admin, planResult.planId)
+      : (planDeVista ?? (await fetchSubscriptionPlanById(admin, planResult.planId)))
 
   if (!toPlanRow) {
     return { ok: false, error: "No encontramos el plan destino." }
@@ -460,7 +485,7 @@ async function buildSubscriptionProrationContext(
   }
 
   const cycleReset = isBillingCycleReset(
-    formPeriodStart,
+    subscriptionInput.billingStartDate.trim(),
     options.renewsAt,
     options.billingInterval,
   )
@@ -768,6 +793,7 @@ export async function previewBackofficeSubscriptionPlanChange(
       renewsAt: existing.renews_at as string | null,
       billingInterval: existingInterval,
       billingNote: existing.billing_note as string | null,
+      soloVista: true,
     },
   )
 
@@ -1027,49 +1053,6 @@ export async function listBackofficeSubscriptionPlans(): Promise<
   }))
 }
 
-async function getCompanyIdsMatchingSearch(
-  admin: ReturnType<typeof createAdminClient>,
-  search: string,
-): Promise<string[]> {
-  const pattern = `%${search}%`
-  const { data, error } = await admin
-    .from("companies")
-    .select("id")
-    .ilike("name", pattern)
-
-  if (error) {
-    throw new Error(error.message)
-  }
-
-  return (data ?? []).map((row) => row.id as string)
-}
-
-async function getActiveMemberCountsByProject(
-  admin: ReturnType<typeof createAdminClient>,
-  projectIds: string[],
-): Promise<Map<string, number>> {
-  if (projectIds.length === 0) return new Map()
-
-  const { data, error } = await admin
-    .from("project_members")
-    .select("project_id")
-    .in("project_id", projectIds)
-    .eq("is_active", true)
-
-  if (error) {
-    throw new Error(error.message)
-  }
-
-  const counts = new Map<string, number>()
-
-  for (const row of data ?? []) {
-    const projectId = row.project_id as string
-    counts.set(projectId, (counts.get(projectId) ?? 0) + 1)
-  }
-
-  return counts
-}
-
 type SubscriptionRow = {
   project_id: string
   status: string
@@ -1168,251 +1151,6 @@ async function getSubscriptionInfoByProject(
   return subscriptionsByProject
 }
 
-type ProjectBillingSnapshot = {
-  balanceUsd: number
-  porCobrarUsd: number
-  debtUsd: number
-}
-
-async function getBillingDataByProject(
-  admin: ReturnType<typeof createAdminClient>,
-  projectIds: string[],
-  subscriptionsByProject: Map<string, ProjectSubscriptionInfo>,
-): Promise<Map<string, ProjectBillingSnapshot>> {
-  if (projectIds.length === 0) return new Map()
-
-  const { data, error } = await admin
-    .from("subscription_billing_entries")
-    .select("project_id, amount_usd, effective_at, created_at")
-    .in("project_id", projectIds)
-    .order("effective_at", { ascending: true })
-    .order("created_at", { ascending: true })
-
-  if (error) {
-    throw new Error(error.message)
-  }
-
-  const entriesByProject = new Map<
-    string,
-    Array<{ amountUsd: number; effectiveAt: string }>
-  >()
-
-  for (const row of data ?? []) {
-    const projectId = row.project_id as string
-    const current = entriesByProject.get(projectId) ?? []
-    current.push({
-      amountUsd: Number(row.amount_usd),
-      effectiveAt: row.effective_at as string,
-    })
-    entriesByProject.set(projectId, current)
-  }
-
-  const billingByProject = new Map<string, ProjectBillingSnapshot>()
-  const asOf = new Date()
-
-  for (const projectId of projectIds) {
-    const entries = entriesByProject.get(projectId) ?? []
-    const subscription = subscriptionsByProject.get(projectId)
-
-    let balanceUsd = 0
-
-    for (const entry of entries) {
-      balanceUsd += entry.amountUsd
-    }
-
-    const billingContext = subscription?.billingInterval
-      ? { billingInterval: subscription.billingInterval }
-      : null
-
-    const debtUsd =
-      billingContext != null
-        ? computeProjectOverdueDebtUsd(entries, billingContext, asOf)
-        : 0
-
-    const porCobrarUsd = Math.max(0, balanceUsd)
-
-    billingByProject.set(projectId, {
-      balanceUsd: Math.round(balanceUsd * 100) / 100,
-      porCobrarUsd: Math.round(porCobrarUsd * 100) / 100,
-      debtUsd: Math.round(debtUsd * 100) / 100,
-    })
-  }
-
-  return billingByProject
-}
-
-async function getProjectIdsForPlanSlugs(
-  admin: ReturnType<typeof createAdminClient>,
-  planSlugs: string[],
-): Promise<string[]> {
-  if (planSlugs.length === 0) return []
-
-  const { data: plans, error: planError } = await admin
-    .from("subscription_plans")
-    .select("id")
-    .in("slug", planSlugs)
-
-  if (planError) {
-    throw new Error(planError.message)
-  }
-
-  const planIds = (plans ?? []).map((plan) => plan.id as string)
-  if (planIds.length === 0) return []
-
-  const { data: subscriptions, error: subscriptionsError } = await admin
-    .from("project_subscriptions")
-    .select("project_id")
-    .in("plan_id", planIds)
-
-  if (subscriptionsError) {
-    throw new Error(subscriptionsError.message)
-  }
-
-  return [...new Set((subscriptions ?? []).map((row) => row.project_id as string))]
-}
-
-async function getProjectIdsByComputedStatus(
-  admin: ReturnType<typeof createAdminClient>,
-): Promise<Record<BackofficeProjectStatusKind, string[]>> {
-  const [
-    { data: projects, error: projectsError },
-    { data: subscriptions, error: subscriptionsError },
-    { data: billingRows, error: billingError },
-  ] = await Promise.all([
-    admin.from("projects").select("id, status"),
-    admin
-      .from("project_subscriptions")
-      .select("project_id, status, billing_interval"),
-    admin
-      .from("subscription_billing_entries")
-      .select("project_id, amount_usd, effective_at"),
-  ])
-
-  if (projectsError) throw new Error(projectsError.message)
-  if (subscriptionsError) throw new Error(subscriptionsError.message)
-  if (billingError) throw new Error(billingError.message)
-
-  const subscriptionsByProject = new Map<
-    string,
-    { status: string; billingInterval: "monthly" | "annual" }
-  >()
-
-  for (const row of subscriptions ?? []) {
-    subscriptionsByProject.set(row.project_id as string, {
-      status: row.status as string,
-      billingInterval: row.billing_interval === "annual" ? "annual" : "monthly",
-    })
-  }
-
-  const projectBillingContexts = new Map<
-    string,
-    { billingInterval: "monthly" | "annual" }
-  >()
-
-  for (const [projectId, subscription] of subscriptionsByProject) {
-    projectBillingContexts.set(projectId, {
-      billingInterval: subscription.billingInterval,
-    })
-  }
-
-  const billingEntries = (billingRows ?? []).map((row) => ({
-    projectId: row.project_id as string,
-    companyId: "",
-    amountUsd: Number(row.amount_usd),
-    effectiveAt: row.effective_at as string,
-  }))
-
-  const overdueDebtByProject = buildOverdueDebtByProject(
-    billingEntries,
-    projectBillingContexts,
-    new Date(),
-  )
-
-  const buckets: Record<BackofficeProjectStatusKind, string[]> = {
-    active: [],
-    inactive: [],
-    expired: [],
-    disabled: [],
-  }
-
-  for (const row of projects ?? []) {
-    const projectId = row.id as string
-    const subscription = subscriptionsByProject.get(projectId)
-
-    const status = resolveBackofficeProjectSubscriptionStatus(
-      row.status as string,
-      subscription ? { status: subscription.status } : null,
-      { overdueDebtUsd: overdueDebtByProject.get(projectId) ?? 0 },
-    )
-
-    buckets[status].push(projectId)
-  }
-
-  return buckets
-}
-
-async function getProjectIdsForStatuses(
-  admin: ReturnType<typeof createAdminClient>,
-  statuses: BackofficeProjectStatusKind[],
-): Promise<string[]> {
-  const buckets = await getProjectIdsByComputedStatus(admin)
-  const ids = new Set<string>()
-
-  for (const status of statuses) {
-    for (const projectId of buckets[status]) {
-      ids.add(projectId)
-    }
-  }
-
-  return [...ids]
-}
-
-function intersectProjectIds(
-  current: string[] | null,
-  next: string[],
-): string[] | null {
-  if (next.length === 0) return []
-  if (current === null) return next
-
-  const nextSet = new Set(next)
-  return current.filter((id) => nextSet.has(id))
-}
-
-function mapProjectRows(
-  rows: ProjectRow[],
-  memberCounts: Map<string, number>,
-  subscriptionsByProject: Map<string, ProjectSubscriptionInfo>,
-  billingByProject: Map<string, ProjectBillingSnapshot>,
-): BackofficeProjectRow[] {
-  return rows.map((row) => {
-    const company = firstRelation(row.companies)
-    const subscription = subscriptionsByProject.get(row.id)
-    const billing = billingByProject.get(row.id)
-
-    return {
-      id: row.id,
-      name: row.name,
-      location: row.location,
-      status: row.status,
-      subscriptionStatus: resolveBackofficeProjectSubscriptionStatus(
-        row.status,
-        subscription?.snapshot ?? null,
-        { overdueDebtUsd: billing?.debtUsd ?? 0 },
-      ),
-      totalSurfaceM2: row.total_surface_m2,
-      company: company ? { id: company.id, name: company.name } : null,
-      planName: subscription?.planName ?? null,
-      planLabel: subscription?.planLabel ?? null,
-      billingInterval: subscription?.billingInterval ?? null,
-      amountUsd: subscription?.amountUsd ?? null,
-      porCobrarUsd: billing?.porCobrarUsd ?? 0,
-      debtUsd: billing?.debtUsd ?? 0,
-      memberCount: memberCounts.get(row.id) ?? 0,
-      createdAt: row.created_at,
-    }
-  })
-}
-
 async function getCompanyOwnerUserId(
   admin: ReturnType<typeof createAdminClient>,
   companyId: string,
@@ -1462,104 +1200,47 @@ export async function getBackofficeProjects(
   params: GetBackofficeProjectsParams = {},
 ): Promise<BackofficeProjectsResult> {
   await requireBackofficeUser()
-  const admin = createAdminClient()
-
-  const page = parsePage(params.page)
   const pageSize = parsePageSize(params.pageSize)
-  const search = sanitizeSearchTerm(params.search ?? "")
-  const planSlugs = params.planSlugs ?? []
-  const statuses = params.statuses ?? []
 
-  let projectIdsFilter: string[] | null = null
-
-  if (planSlugs.length > 0) {
-    projectIdsFilter = await getProjectIdsForPlanSlugs(admin, planSlugs)
-    if (projectIdsFilter.length === 0) {
-      return {
-        projects: [],
-        totalCount: 0,
-        page: 1,
-        pageSize,
-        totalPages: 1,
-      }
+  // Busca, filtra, ordena y pagina en la base (función backoffice_obras).
+  const leer = async (page: number) => {
+    const { data, error } = await createAdminClient().rpc("backoffice_obras", {
+      p_busqueda: params.search?.trim() ?? "",
+      p_planes: params.planSlugs?.length ? params.planSlugs : null,
+      p_estados: params.statuses?.length ? params.statuses : null,
+      ...ordenParaLaBase(params.orden, ORDENES_DE_OBRAS),
+      p_desde: (page - 1) * pageSize,
+      p_cantidad: pageSize,
+      p_con_deuda: params.conDeuda ?? false,
+      p_ids: params.ids ?? null,
+      p_empresa: params.companyId ?? null,
+    })
+    if (error) throw new Error(error.message)
+    return data as {
+      total: number
+      conDeuda: number
+      conteo: BackofficeProjectsResult["conteo"]
+      filas: (Omit<BackofficeProjectRow, "planLabel"> & { planSlug: string | null })[]
     }
   }
 
-  if (statuses.length > 0) {
-    projectIdsFilter = intersectProjectIds(
-      projectIdsFilter,
-      await getProjectIdsForStatuses(admin, statuses),
-    )
-
-    if (projectIdsFilter !== null && projectIdsFilter.length === 0) {
-      return {
-        projects: [],
-        totalCount: 0,
-        page: 1,
-        pageSize,
-        totalPages: 1,
-      }
-    }
+  let page = parsePage(params.page)
+  let datos = await leer(page)
+  const totalPages = Math.max(1, Math.ceil(datos.total / pageSize))
+  if (page > totalPages) {
+    page = totalPages
+    datos = await leer(page)
   }
-
-  let query = admin
-    .from("projects")
-    .select(
-      "id, name, location, status, total_surface_m2, company_id, created_at, companies(id, name)",
-      { count: "exact" },
-    )
-    .order("created_at", { ascending: false })
-
-  if (projectIdsFilter !== null) {
-    query = query.in("id", projectIdsFilter)
-  }
-
-  if (search) {
-    const pattern = `%${search}%`
-    const companyIds = await getCompanyIdsMatchingSearch(admin, search)
-    const filters = [`name.ilike.${pattern}`, `location.ilike.${pattern}`]
-
-    if (companyIds.length > 0) {
-      filters.push(`company_id.in.(${companyIds.join(",")})`)
-    }
-
-    query = query.or(filters.join(","))
-  }
-
-  const from = (page - 1) * pageSize
-  const to = from + pageSize - 1
-
-  const { data, error, count } = await query.range(from, to)
-
-  if (error) {
-    throw new Error(error.message)
-  }
-
-  const rows = (data ?? []) as ProjectRow[]
-  const projectIds = rows.map((row) => row.id)
-  const [memberCounts, subscriptionsByProject] = await Promise.all([
-    getActiveMemberCountsByProject(admin, projectIds),
-    getSubscriptionInfoByProject(admin, projectIds),
-  ])
-
-  const billingByProject = await getBillingDataByProject(
-    admin,
-    projectIds,
-    subscriptionsByProject,
-  )
-
-  const totalCount = count ?? 0
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
 
   return {
-    projects: mapProjectRows(
-      rows,
-      memberCounts,
-      subscriptionsByProject,
-      billingByProject,
-    ),
-    totalCount,
-    page: Math.min(page, totalPages),
+    projects: datos.filas.map(({ planSlug, ...fila }) => ({
+      ...fila,
+      planLabel: planSlug ? getBackofficePlanFilterLabel(planSlug) : null,
+    })),
+    conteo: datos.conteo,
+    conDeuda: datos.conDeuda,
+    totalCount: datos.total,
+    page,
     pageSize,
     totalPages,
   }
@@ -1569,27 +1250,9 @@ export async function searchBackofficeProjectCompanyCandidates(
   search: string,
 ): Promise<BackofficeProjectCompanyCandidate[]> {
   await requireBackofficeUser()
-  const admin = createAdminClient()
-
-  const term = sanitizeSearchTerm(search)
-  if (!term) return []
-
-  const pattern = `%${term}%`
-  const { data, error } = await admin
-    .from("companies")
-    .select("id, name")
-    .ilike("name", pattern)
-    .order("created_at", { ascending: false })
-    .limit(5)
-
-  if (error) {
-    throw new Error(error.message)
-  }
-
-  return (data ?? []).map((company) => ({
-    id: company.id as string,
-    name: company.name,
-  }))
+  const { data, error } = await createAdminClient().rpc("backoffice_buscar_empresas", { p_busqueda: search })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as BackofficeProjectCompanyCandidate[]
 }
 
 export async function createBackofficeProject(
@@ -1798,6 +1461,32 @@ export async function deleteBackofficeProject(
 
   revalidatePath("/backoffice/proyectos")
   return { ok: true }
+}
+
+/** Cambia (o crea) solo la suscripción de una obra, sin tocar sus datos. */
+export async function saveBackofficeProjectSubscription(
+  projectId: string,
+  subscription: BackofficeProjectSubscriptionInput,
+): Promise<BackofficeProjectActionResult> {
+  await requireBackofficeUser()
+  const admin = createAdminClient()
+
+  const { data: existing, error } = await admin
+    .from("project_subscriptions")
+    .select("id, status")
+    .eq("project_id", projectId)
+    .maybeSingle()
+  if (error) return { ok: false, error: error.message }
+  if (existing?.status === "cancelled") {
+    return { ok: false, error: "La subscripción está cancelada. No se puede modificar." }
+  }
+
+  return upsertProjectSubscription(
+    admin,
+    projectId,
+    subscription,
+    existing ? { existingSubscriptionId: existing.id as string } : undefined,
+  )
 }
 
 export async function cancelBackofficeProjectSubscription(

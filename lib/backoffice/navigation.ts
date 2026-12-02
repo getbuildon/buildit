@@ -1,9 +1,9 @@
 import {
   Building2,
   FolderKanban,
+  HandCoins,
   LayoutDashboard,
   UserRound,
-  Users,
   type LucideIcon,
 } from "lucide-react"
 
@@ -20,23 +20,46 @@ export type BackofficeNavItem = {
   icon: LucideIcon
 }
 
-export const BACKOFFICE_NAV_ITEMS: BackofficeNavItem[] = [
-  { segment: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { segment: "clientes", label: "Clientes", icon: Users },
-  { segment: "usuarios", label: "Usuarios", icon: UserRound },
-  { segment: "empresas", label: "Empresas", icon: Building2 },
-  { segment: "proyectos", label: "Proyectos", icon: FolderKanban },
+export const BACKOFFICE_NAV_SECTIONS: { title?: string; items: BackofficeNavItem[] }[] = [
+  { items: [{ segment: "dashboard", label: "Resumen", icon: LayoutDashboard }] },
+  {
+    title: "Negocio",
+    items: [
+      { segment: "clientes", label: "Cobranzas", icon: HandCoins },
+      { segment: "proyectos", label: "Obras y suscripciones", icon: FolderKanban },
+    ],
+  },
+  {
+    title: "Cuentas",
+    items: [
+      { segment: "empresas", label: "Empresas", icon: Building2 },
+      { segment: "usuarios", label: "Usuarios", icon: UserRound },
+    ],
+  },
 ]
+
+export const BACKOFFICE_NAV_ITEMS: BackofficeNavItem[] = BACKOFFICE_NAV_SECTIONS.flatMap((grupo) => grupo.items)
 
 export function backofficeHref(segment: BackofficeNavSegment) {
   return `/backoffice/${segment}`
+}
+
+const CON_FICHA: readonly string[] = ["usuarios", "empresas", "proyectos"]
+
+function esIdDeFicha(segment: string, id: string) {
+  return CON_FICHA.includes(segment) && /^[0-9a-f-]{36}$/i.test(id)
+}
+
+/** /backoffice/empresas/{id}: la ficha de esa empresa. */
+export function fichaHref(segment: "usuarios" | "empresas" | "proyectos", id: string) {
+  return `/backoffice/${segment}/${id}`
 }
 
 export function parseBackofficeSection(
   section: string[] | undefined,
 ): BackofficeNavSegment | "index" | "unknown" {
   if (!section || section.length === 0) return "index"
-  if (section.length === 1) {
+  if (section.length === 1 || (section.length === 2 && esIdDeFicha(section[0], section[1]))) {
     const [segment] = section
     if (BACKOFFICE_NAV_ITEMS.some((item) => item.segment === segment)) {
       return segment as BackofficeNavSegment

@@ -11,6 +11,7 @@ import {
   isOnOrBeforePeriodEnd,
   resolveDashboardPeriod,
 } from "@/lib/backoffice/dashboardPeriod"
+import { todasLasFilas } from "@/lib/projects/todasLasFilas"
 import { createAdminClient } from "@/utils/supabase/admin"
 
 export type GetBackofficeDashboardParams = {
@@ -153,42 +154,34 @@ async function getProjectSubscriptionRecords(
   admin: ReturnType<typeof createAdminClient>,
   periodEndIso: string,
 ): Promise<DashboardSubscriptionRecord[]> {
-  const { data: projects, error: projectsError } = await admin
-    .from("projects")
-    .select("id, status, company_id, created_at")
-    .lte("created_at", periodEndIso)
-
-  if (projectsError) throw new Error(projectsError.message)
-
-  const projectRows = (projects ?? []) as ProjectRow[]
-  const projectIds = projectRows.map((project) => project.id)
-
-  if (projectIds.length === 0) return []
-
-  const { data: subscriptions, error: subscriptionsError } = await admin
-    .from("project_subscriptions")
-    .select(
-      `
-      project_id,
-      status,
-      renews_at,
-      billing_interval,
-      created_at,
-      updated_at,
-      plan:subscription_plans (
-        slug,
-        monthly_price_usd,
-        annual_monthly_price_usd
-      )
-    `,
-    )
-    .in("project_id", projectIds)
-
-  if (subscriptionsError) throw new Error(subscriptionsError.message)
+  // De a páginas: la base corta en 1000 filas sin avisar.
+  const [projectRows, subscriptions] = await Promise.all([
+    todasLasFilas<ProjectRow>(
+      (desde, hasta) =>
+        admin
+          .from("projects")
+          .select("id, status, company_id, created_at")
+          .lte("created_at", periodEndIso)
+          .order("id")
+          .range(desde, hasta),
+      "No pudimos cargar las obras.",
+    ),
+    todasLasFilas<SubscriptionQueryRow>(
+      (desde, hasta) =>
+        admin
+          .from("project_subscriptions")
+          .select(
+            "project_id, status, renews_at, billing_interval, created_at, updated_at, plan:subscription_plans ( slug, monthly_price_usd, annual_monthly_price_usd )",
+          )
+          .order("project_id")
+          .range(desde, hasta),
+      "No pudimos cargar las suscripciones.",
+    ),
+  ])
 
   const subscriptionsByProject = new Map<string, SubscriptionQueryRow>()
 
-  for (const row of (subscriptions ?? []) as SubscriptionQueryRow[]) {
+  for (const row of subscriptions) {
     subscriptionsByProject.set(row.project_id, row)
   }
 
@@ -223,25 +216,20 @@ async function getBillingLedgerEntriesForDashboard(
   admin: ReturnType<typeof createAdminClient>,
   periodEndIso: string,
 ): Promise<DashboardBillingLedgerEntry[]> {
-  const { data, error } = await admin
-    .from("subscription_billing_entries")
-    .select(
-      `
-      project_id,
-      amount_usd,
-      effective_at,
-      project:projects (
-        company_id
-      )
-    `,
-    )
-    .lte("effective_at", periodEndIso)
-
-  if (error) throw new Error(error.message)
+  const data = await todasLasFilas<{ project_id: string; amount_usd: number; effective_at: string; project: unknown }>(
+    (desde, hasta) =>
+      admin
+        .from("subscription_billing_entries")
+        .select("project_id, amount_usd, effective_at, project:projects ( company_id )")
+        .lte("effective_at", periodEndIso)
+        .order("id")
+        .range(desde, hasta),
+    "No pudimos cargar la facturación.",
+  )
 
   const entries: DashboardBillingLedgerEntry[] = []
 
-  for (const row of data ?? []) {
+  for (const row of data) {
     const project = firstRelation(
       row.project as { company_id: string } | { company_id: string }[] | null,
     )

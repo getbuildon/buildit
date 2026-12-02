@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 
 import { getProfileData } from "@/app/project/[projectId]/perfil/actions"
-import { BackofficeShellFromPromise } from "@/components/backoffice-shell/BackofficeShell"
+import { MarcoDelBackoffice } from "@/components/backoffice-shell/MarcoDelBackoffice"
 import { requireBackofficeUser } from "@/lib/auth/backofficeAccess"
 import {
   toSidebarUserProfile,
@@ -24,8 +24,6 @@ export default function BackofficeLayout({ children }: BackofficeLayoutProps) {
   const userProfilePromise = loadBackofficeUserProfile()
 
   return (
-    <BackofficeShellFromPromise userProfilePromise={userProfilePromise}>
-      {children}
-    </BackofficeShellFromPromise>
+    <MarcoDelBackoffice perfil={userProfilePromise}>{children}</MarcoDelBackoffice>
   )
 }
