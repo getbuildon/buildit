@@ -15,6 +15,8 @@ const MIGRADAS: RegExp[] = [
   /^\/home\/?$/,
   /^\/acceso-(equipo|clientes)\/?$/,
   /^\/recovery-password\/?$/,
+  /^\/register(\/confirm)?\/?$/,
+  /^\/invite\/setup\/?$/,
   /^\/perfil\/?$/,
   // Crear obra.
   /^\/projects\/new\/?$/,

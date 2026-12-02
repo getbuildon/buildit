@@ -2,6 +2,7 @@
 
 import { clearLoginAudience, setLoginAudience } from "@/lib/auth/loginAudienceActions"
 import { type LoginAudience } from "@/lib/auth/loginAudience"
+import { loadPendingInvitationForAccept } from "@/lib/invitations/projectInvitationService"
 import { projectHref } from "@/lib/project/routes"
 import { getAuthenticatedUserOrNull } from "@/lib/authHelpers"
 import { PROJECT_ROLE_SLUG, USER_TYPE_SLUG } from "@/lib/projects/catalogSlugs"
@@ -87,7 +88,22 @@ export async function isTeamAccessUser(userId: string): Promise<boolean> {
   })
 }
 
-export async function finalizeAccessLogin(audience: LoginAudience): Promise<
+/**
+ * ¿Viene a aceptar una invitación vigente a su propio correo? Alguien con cuenta pero sin
+ * obras como equipo (un cliente, o alguien nuevo) tiene que poder entrar a aceptarla.
+ */
+async function isOwnPendingInvitation(nextPath: string | null | undefined, email: string | undefined) {
+  if (!nextPath?.startsWith("/invite/setup?") || !email) return false
+  const params = new URLSearchParams(nextPath.slice("/invite/setup?".length))
+  const invitation = await loadPendingInvitationForAccept(
+    createAdminClient(),
+    params.get("invitation") ?? "",
+    params.get("token") ?? "",
+  )
+  return invitation?.email.trim().toLowerCase() === email.trim().toLowerCase()
+}
+
+export async function finalizeAccessLogin(audience: LoginAudience, nextPath?: string | null): Promise<
   { ok: true; redirectTo: string } | { ok: false; error: string }
 > {
   const user = await getAuthenticatedUserOrNull()
@@ -112,7 +128,8 @@ export async function finalizeAccessLogin(audience: LoginAudience): Promise<
     return { ok: true, redirectTo: projectHref(projectId, "mi-unidad") }
   }
 
-  const canUseTeamLogin = await isTeamAccessUser(user.id)
+  const canUseTeamLogin =
+    (await isTeamAccessUser(user.id)) || (await isOwnPendingInvitation(nextPath, user.email))
   if (!canUseTeamLogin) {
     await supabase.auth.signOut()
     await clearLoginAudience()

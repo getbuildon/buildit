@@ -2,6 +2,8 @@
 
 import { createAdminClient } from "@/utils/supabase/admin"
 import { createClient } from "@/utils/supabase/server"
+import { setLoginAudience } from "@/lib/auth/loginAudienceActions"
+import { projectHref } from "@/lib/project/routes"
 import { getPasswordStrengthError, mapPasswordPolicyError } from "@/lib/auth/passwordValidation"
 import {
   acceptProjectInvitation,
@@ -29,6 +31,17 @@ export type InvitationAcceptContext =
   | { status: "wrong_account"; email: string }
   | { status: "login_required"; nextPath: string }
   | { status: "ready"; mode: "setup" | "confirm"; data: InvitationSetupData }
+
+export type AcceptInvitationResult = { ok: true; redirectTo: string } | { ok: false; error: string }
+
+/** Deja a la persona en el portal que le toca según con qué rol la invitaron. */
+async function entrarALaObra(
+  result: Awaited<ReturnType<typeof acceptProjectInvitation>>,
+): Promise<AcceptInvitationResult> {
+  if (!result.ok) return result
+  await setLoginAudience(result.isClient ? "cliente" : "equipo")
+  return { ok: true, redirectTo: projectHref(result.projectId, result.isClient ? "mi-unidad" : undefined) }
+}
 
 function formatPersonName(firstName: string, lastName: string, fallback: string) {
   const name = [firstName, lastName].filter(Boolean).join(" ").trim()
@@ -100,7 +113,7 @@ export async function completeInvitationSetup(
   invitationId: string,
   token: string,
   password: string,
-): Promise<{ ok: true; projectId: string } | { ok: false; error: string }> {
+): Promise<AcceptInvitationResult> {
   const trimmed = password.trim()
   const strengthError = getPasswordStrengthError(trimmed)
   if (strengthError) {
@@ -158,13 +171,13 @@ export async function completeInvitationSetup(
     }
   }
 
-  return acceptProjectInvitation(admin, invitation.id, created.user.id, invitation.email)
+  return entrarALaObra(await acceptProjectInvitation(admin, invitation.id, created.user.id, invitation.email))
 }
 
 export async function confirmInvitationAcceptance(
   invitationId: string,
   token: string,
-): Promise<{ ok: true; projectId: string } | { ok: false; error: string }> {
+): Promise<AcceptInvitationResult> {
   const supabase = await createClient()
   const {
     data: { user },
@@ -179,5 +192,5 @@ export async function confirmInvitationAcceptance(
     return { ok: false, error: "La invitación no es válida o expiró." }
   }
 
-  return acceptProjectInvitation(admin, invitation.id, user.id, user.email)
+  return entrarALaObra(await acceptProjectInvitation(admin, invitation.id, user.id, user.email))
 }

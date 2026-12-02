@@ -117,7 +117,7 @@ export async function acceptProjectInvitation(
   invitationId: string,
   userId: string,
   userEmail: string,
-): Promise<{ ok: true; projectId: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; projectId: string; isClient: boolean } | { ok: false; error: string }> {
   const { data: invitation, error: invitationError } = await admin
     .from("project_invitations")
     .select(
@@ -216,7 +216,7 @@ export async function acceptProjectInvitation(
 
   if (acceptError) return { ok: false, error: acceptError.message }
 
-  return { ok: true, projectId: invitation.project_id }
+  return { ok: true, projectId: invitation.project_id, isClient }
 }
 
 function slugFromRelation(

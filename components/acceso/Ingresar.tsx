@@ -99,7 +99,7 @@ export function Ingresar({ audience }: { audience: LoginAudience }) {
         return
       }
 
-      const access = await finalizeAccessLogin(audience)
+      const access = await finalizeAccessLogin(audience, safeNextPath)
       if (!access.ok) {
         await signOutClient().catch(() => {})
         setError(access.error)

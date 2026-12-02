@@ -1,11 +1,17 @@
 "use client"
 
-import Link from "next/link"
+import NextLink from "next/link"
 import { useRouter } from "next/navigation"
 import { useCallback, useState } from "react"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+
+import { CampoDeCorreo, PantallaDeAcceso } from "@/components/acceso/PantallaDeAcceso"
+import { useAuthHealthCheck } from "@/hooks/useAuthHealthCheck"
+import { Button } from "@/library/atoms/button/Button"
+import { Link } from "@/library/atoms/link/Link"
+import { Field } from "@/library/molecules/field/Field"
+import { Notice } from "@/library/molecules/notice/Notice"
+import { PasswordInput } from "@/library/molecules/password-input/PasswordInput"
+import { AuthCard } from "@/library/organisms/auth/Auth"
 import { withGuestAuth } from "@/hoc/withGuestAuth"
 import {
   getClientSessionUser,
@@ -13,11 +19,10 @@ import {
   signUpClient,
 } from "@/lib/auth/clientAuth"
 import { validateNewPasswordFields, PASSWORD_REQUIREMENTS_HINT } from "@/lib/auth/passwordValidation"
-import { BRAND_NAME } from "@/lib/brand"
-import { AuthHealthBanner } from "@/components/auth/AuthHealthBanner"
 
 function RegisterPage() {
   const router = useRouter()
+  const salud = useAuthHealthCheck()
 
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
@@ -110,113 +115,48 @@ function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-5 py-10 text-foreground">
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-xl">
-        <div className="space-y-1">
-          <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">
-            {BRAND_NAME}
-          </p>
-          <h1 className="text-2xl font-bold">Crear cuenta</h1>
-          <p className="text-sm text-muted-foreground">
-            Placeholder hasta recibir diseño de Figma.{" "}
-            <Link href="/acceso-equipo" className="font-medium text-primary hover:underline">
-              Ya tengo cuenta
+    <PantallaDeAcceso>
+      <AuthCard
+        title="Crear cuenta"
+        description={
+          <>
+            ¿Ya tenés una?{" "}
+            <Link asChild>
+              <NextLink href="/acceso-equipo">Iniciá sesión</NextLink>
             </Link>
-          </p>
-        </div>
-
-        {error ? (
-          <p
-            className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-            role="alert"
-          >
-            {error}
-          </p>
-        ) : null}
-
-        {success ? (
-          <p
-            className="mt-4 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-sm text-primary"
-            role="status"
-          >
-            {success}
-          </p>
-        ) : null}
-
-        <AuthHealthBanner className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" />
-
-        <form className="mt-6 space-y-4" noValidate onSubmit={handleSubmit}>
-          <div className="space-y-2">
-            <Label htmlFor="email">Correo electrónico</Label>
-            <Input
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="usuario@mail.com"
-              aria-invalid={Boolean(fieldErrors.email)}
-            />
-            {fieldErrors.email ? (
-              <p className="text-sm text-destructive">{fieldErrors.email}</p>
-            ) : null}
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="password">Contraseña</Label>
-            <Input
-              id="password"
+          </>
+        }
+      >
+        {error ? <Notice tone="danger">{error}</Notice> : null}
+        {success ? <Notice tone="ok">{success}</Notice> : null}
+        {salud.checked && !salud.ok && salud.message ? <Notice tone="caution">{salud.message}</Notice> : null}
+        <form className="flex flex-col gap-group" noValidate onSubmit={handleSubmit}>
+          <CampoDeCorreo value={email} onChange={setEmail} error={fieldErrors.email || undefined} />
+          <Field label="Contraseña" description={PASSWORD_REQUIREMENTS_HINT} error={fieldErrors.password || undefined}>
+            <PasswordInput
               name="password"
-              type="password"
               autoComplete="new-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              aria-invalid={Boolean(fieldErrors.password)}
+              onChange={(event) => setPassword(event.target.value)}
             />
-            {fieldErrors.password ? (
-              <p className="text-sm text-destructive">{fieldErrors.password}</p>
-            ) : (
-              <p className="text-[12px] leading-[1.4] text-muted-foreground">
-                {PASSWORD_REQUIREMENTS_HINT}
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="confirmPassword">Confirmar contraseña</Label>
-            <Input
-              id="confirmPassword"
+          </Field>
+          <Field label="Confirmar contraseña" error={fieldErrors.confirmPassword || undefined}>
+            <PasswordInput
               name="confirmPassword"
-              type="password"
               autoComplete="new-password"
               value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              aria-invalid={Boolean(fieldErrors.confirmPassword)}
+              onChange={(event) => setConfirmPassword(event.target.value)}
             />
-            {fieldErrors.confirmPassword ? (
-              <p className="text-sm text-destructive">{fieldErrors.confirmPassword}</p>
-            ) : null}
-          </div>
-
-          <Button type="submit" className="w-full" disabled={isLoading}>
-            {isLoading ? "Creando cuenta…" : "Registrarme"}
+          </Field>
+          <Button type="submit" variant="ink" fullWidth loading={isLoading} loadingLabel="Creando cuenta">
+            Registrarme
+          </Button>
+          <Button variant="outline" fullWidth loading={googleLoading} loadingLabel="Abriendo Google" onClick={() => void handleGoogle()}>
+            Continuar con Google
           </Button>
         </form>
-
-        <div className="my-6 h-px bg-border" />
-
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full"
-          disabled={googleLoading}
-          onClick={handleGoogle}
-        >
-          {googleLoading ? "Redirigiendo…" : "Continuar con Google"}
-        </Button>
-      </div>
-    </div>
+      </AuthCard>
+    </PantallaDeAcceso>
   )
 }
 
