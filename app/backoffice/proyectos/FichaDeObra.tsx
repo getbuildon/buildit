@@ -12,6 +12,7 @@ import { DialogoDeObra } from "@/app/backoffice/proyectos/DialogoDeObra"
 import { EstadoDeObra } from "@/app/backoffice/proyectos/EstadoDeObra"
 import { SuscripcionDeObra } from "@/app/backoffice/proyectos/SuscripcionDeObra"
 import { DatoDeFicha, EncabezadoDeFicha, EstadoDeFicha } from "@/components/backoffice-shell/Ficha"
+import { InvitacionesPendientes } from "@/components/backoffice-shell/InvitacionesPendientes"
 import { LinkAFicha } from "@/components/backoffice-shell/LinkAFicha"
 import { Avatar } from "@/library/atoms/avatar/Avatar"
 import { Button } from "@/library/atoms/button/Button"
@@ -29,7 +30,7 @@ export function FichaDeObra({ id }: { id: string }) {
   const query = useQuery({ queryKey: [...backofficeQueryKeys.all, "ficha-obra", id], queryFn: () => getFichaDeObra(id) })
   return (
     <EstadoDeFicha tipo="proyectos" query={query}>
-      {({ obra, personas }) => (
+      {({ obra, personas, invitaciones }) => (
         <div className="flex flex-col gap-block">
           <EncabezadoDeFicha
             tipo="proyectos"
@@ -84,7 +85,8 @@ export function FichaDeObra({ id }: { id: string }) {
             <TabsContent value="facturacion" className="max-w-reading pt-group">
               <Facturacion obra={obra} />
             </TabsContent>
-            <TabsContent value="personas" className="pt-group">
+            <TabsContent value="personas" className="flex flex-col gap-block pt-group">
+              <InvitacionesPendientes invitaciones={invitaciones} mostrar="persona" />
               <DataTable
                 caption="Personas de la obra"
                 rows={personas}

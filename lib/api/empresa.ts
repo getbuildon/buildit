@@ -74,6 +74,7 @@ export async function crearEmpresa(input: CreateCompanyInput): Promise<CreateCom
     const { companyId } = await enviarALaApi<{ companyId: string }>("/empresas", input)
     return { ok: true, companyId }
   } catch (error) {
+    if (error instanceof ErrorDeApi && error.code === "nombre_repetido") return { ok: false, repetida: true, error: error.message }
     return comoResultado(error)
   }
 }

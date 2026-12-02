@@ -15,6 +15,7 @@ import {
   type BackofficeOwnerCandidate,
 } from "@/app/backoffice/empresas/actions"
 import { BuscarPersona } from "@/app/backoffice/empresas/BuscarPersona"
+import { VincularUsuario } from "@/app/backoffice/usuarios/VincularUsuario"
 import { LinkAFicha } from "@/components/backoffice-shell/LinkAFicha"
 import { Avatar } from "@/library/atoms/avatar/Avatar"
 import { Button } from "@/library/atoms/button/Button"
@@ -25,6 +26,7 @@ import { ConfirmDialog } from "@/library/molecules/confirm-dialog/ConfirmDialog"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { backofficeQueryKeys } from "@/lib/backoffice/backofficeQueryKeys"
 import { useInvalidateBackoffice } from "@/lib/backoffice/invalidateBackofficeQueries"
+import { entraATodas } from "@/lib/backoffice/vinculos"
 import { COMPANY_ROLES, formatCompanyRole } from "@/lib/company/formatCompanyRole"
 
 /** Las personas de una empresa por rol: ver su ficha, sumar y quitar. */
@@ -34,6 +36,7 @@ export function PersonasDeEmpresa({ empresa }: { empresa: BackofficeCompanyRow }
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState("")
   const [quitar, setQuitar] = useState<BackofficeCompanyMember | null>(null)
+  const [vincular, setVincular] = useState<{ persona: BackofficeOwnerCandidate; rol: BackofficeCompanyRole } | null>(null)
   const query = useQuery({
     queryKey: [...backofficeQueryKeys.all, "miembros", empresa.id],
     queryFn: () => getBackofficeCompanyMembers(empresa.id),
@@ -73,7 +76,7 @@ export function PersonasDeEmpresa({ empresa }: { empresa: BackofficeCompanyRow }
   return (
     <div className="flex flex-col gap-block">
       <p className="text-meta text-ink-muted">
-        {formatCompanyRole("owner")} y {formatCompanyRole("admin")} acceden a todas las obras. No van al equipo ni ocupan lugar del plan.
+        {formatCompanyRole("owner")} y {formatCompanyRole("admin")} acceden a todas las obras. No van al equipo ni ocupan lugar del plan. Los demás entran solo a las obras que les elijas.
       </p>
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {COMPANY_ROLES.map((rol) => {
@@ -100,7 +103,14 @@ export function PersonasDeEmpresa({ empresa }: { empresa: BackofficeCompanyRow }
                   autoFocus
                   disabled={ocupado}
                   buscar={(texto) => searchBackofficeMemberCandidates(texto, { companyId: empresa.id, role: rol })}
-                  onElegir={(persona) => void sumar(persona, rol)}
+                  onElegir={(persona) => {
+                    // Dueño y Admin entran a todas las obras; a los demás se les eligen.
+                    if (entraATodas(rol)) void sumar(persona, rol)
+                    else {
+                      setSumando(null)
+                      setVincular({ persona, rol })
+                    }
+                  }}
                 />
               </>
             ) : null}
@@ -123,11 +133,18 @@ export function PersonasDeEmpresa({ empresa }: { empresa: BackofficeCompanyRow }
           </section>
         )
       })}
+      {vincular ? (
+        <VincularUsuario
+          usuario={{ id: vincular.persona.id, nombre: vincular.persona.name, email: vincular.persona.email }}
+          empresa={{ id: empresa.id, name: empresa.name, rol: vincular.rol }}
+          onClose={() => setVincular(null)}
+        />
+      ) : null}
       <ConfirmDialog
         open={quitar !== null}
         onOpenChange={(abierto) => (abierto ? null : setQuitar(null))}
         title={`¿Quitar a ${quitar?.name ?? ""} de ${empresa.name}?`}
-        description="Deja de tener acceso a la empresa con este rol. Lo podés volver a sumar."
+        description="Deja de ser parte de la empresa. Si está en el equipo de alguna obra, sigue ahí: se quita desde la obra."
         confirmLabel="Quitar"
         tone="danger"
         onConfirm={() => (quitar ? correr(() => removeBackofficeCompanyMember(empresa.id, quitar.id)) : undefined)}

@@ -48,6 +48,8 @@ export function BuscarPersona({ label, buscar, onElegir, disabled = false, autoF
         value={texto}
         disabled={disabled}
         onChange={(e) => setTexto(e.target.value)}
+        // Enter acá busca: no manda el formulario que lo contiene.
+        onKeyDown={(e) => (e.key === "Enter" ? e.preventDefault() : undefined)}
         onClear={() => setTexto("")}
       />
       {termino.length >= 2 ? (

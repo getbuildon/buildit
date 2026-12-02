@@ -10,6 +10,40 @@ import { createAdminClient } from "@/utils/supabase/admin"
 
 const una = <T>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null))
 
+/** Una invitación a una obra que todavía no se aceptó. */
+export type InvitacionPendiente = {
+  id: string
+  nombre: string
+  email: string
+  detalle: string
+  venceEl: string | null
+  obra: { id: string; nombre: string } | null
+}
+
+async function leerInvitaciones(filtro: { columna: "project_id" | "email"; valor: string }): Promise<InvitacionPendiente[]> {
+  const { data, error } = await createAdminClient()
+    .from("project_invitations")
+    .select("id, email, first_name, last_name, status, expires_at, user_types ( label ), project_roles ( label ), project:projects ( id, name )")
+    .in("status", ["pending", "expired"])
+    .eq(filtro.columna, filtro.valor)
+    .order("created_at", { ascending: false })
+    .limit(200)
+  if (error) throw new Error(error.message)
+  return (data ?? []).map((i) => {
+    const obra = una(i.project as unknown as { id: string; name: string | null } | null)
+    const tipo = una(i.user_types as unknown as { label: string } | null)
+    const rol = una(i.project_roles as unknown as { label: string } | null)
+    return {
+      id: i.id as string,
+      nombre: [i.first_name, i.last_name].filter(Boolean).join(" ").trim() || (i.email as string),
+      email: i.email as string,
+      detalle: [...new Set([rol?.label, tipo?.label].filter(Boolean))].join(" · "),
+      venceEl: (i.expires_at as string | null) ?? null,
+      obra: obra ? { id: obra.id, nombre: obra.name?.trim() || "Obra sin título" } : null,
+    }
+  })
+}
+
 /** Cómo llega una persona a una obra. */
 export type ObraDeUsuario = {
   id: string
@@ -18,7 +52,7 @@ export type ObraDeUsuario = {
   vinculos: string[]
 }
 
-export async function getFichaDeUsuario(id: string): Promise<{ usuario: BackofficeUserRow; obras: ObraDeUsuario[] } | null> {
+export async function getFichaDeUsuario(id: string): Promise<{ usuario: BackofficeUserRow; obras: ObraDeUsuario[]; invitaciones: InvitacionPendiente[] } | null> {
   await requireBackofficeUser()
   const admin = createAdminClient()
   const usuario = (await getBackofficeUsers({ ids: [id], pageSize: 1 })).users[0]
@@ -28,7 +62,8 @@ export async function getFichaDeUsuario(id: string): Promise<{ usuario: Backoffi
   const COLUMNAS = "id, name, companies ( id, name )"
   const conTodas = usuario.memberships.filter((m) => m.roleSlug === "owner" || m.roleSlug === "admin")
 
-  const [miembro, cliente, porEmpresa] = await Promise.all([
+  const [invitaciones, miembro, cliente, porEmpresa] = await Promise.all([
+    leerInvitaciones({ columna: "email", valor: usuario.email.trim().toLowerCase() }),
     admin
       .from("project_members")
       .select(`user_types ( slug, label ), project_roles ( slug, label ), project:projects ( ${COLUMNAS} )`)
@@ -79,6 +114,7 @@ export async function getFichaDeUsuario(id: string): Promise<{ usuario: Backoffi
 
   return {
     usuario,
+    invitaciones,
     obras: [...obras.values()]
       .map((o) => ({ ...o, vinculos: o.vinculos.some((v) => v.startsWith("Cliente de ")) ? o.vinculos.filter((v) => v !== "Cliente") : o.vinculos }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
@@ -98,10 +134,11 @@ export async function getFichaDeEmpresa(id: string): Promise<{ empresa: Backoffi
 
 export type PersonaDeObra = { userId: string; nombre: string; email: string; avatarUrl: string | null; detalle: string; esCliente: boolean }
 
-export async function getFichaDeObra(id: string): Promise<{ obra: BackofficeProjectRow; personas: PersonaDeObra[] } | null> {
+export async function getFichaDeObra(id: string): Promise<{ obra: BackofficeProjectRow; personas: PersonaDeObra[]; invitaciones: InvitacionPendiente[] } | null> {
   await requireBackofficeUser()
   const admin = createAdminClient()
-  const [obras, miembros, clientes] = await Promise.all([
+  const [invitaciones, obras, miembros, clientes] = await Promise.all([
+    leerInvitaciones({ columna: "project_id", valor: id }),
     getBackofficeProjects({ ids: [id], pageSize: 1 }),
     admin
       .from("project_members")
@@ -149,5 +186,5 @@ export async function getFichaDeObra(id: string): Promise<{ obra: BackofficeProj
       esCliente: !enEquipo,
     }
   })
-  return { obra, personas: personas.sort((a, b) => a.nombre.localeCompare(b.nombre, "es")) }
+  return { obra, invitaciones, personas: personas.sort((a, b) => a.nombre.localeCompare(b.nombre, "es")) }
 }

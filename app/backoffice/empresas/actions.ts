@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache"
 
 import { requireBackofficeUser } from "@/lib/auth/backofficeAccess"
 import { BACKOFFICE_EMPRESAS_PAGE_SIZE } from "@/lib/backoffice/empresasQuery"
+import { assignCompanyOwner } from "@/lib/backoffice/duenoDeEmpresa"
+import { revisarEmpresa } from "@/lib/backoffice/revisarEmpresa"
 import { ORDENES_DE_EMPRESAS, ordenParaLaBase, type OrdenDeLista } from "@/lib/backoffice/ordenDeLista"
 import { COMPANY_ROLES, type CompanyRole } from "@/lib/company/formatCompanyRole"
 import { createAdminClient } from "@/utils/supabase/admin"
@@ -79,24 +81,6 @@ function parsePageSize(value: number | undefined): number {
   return Math.min(100, Math.max(1, Math.floor(value)))
 }
 
-function normalizeCompanyInput(input: BackofficeCompanyInput) {
-  const name = input.name.trim()
-
-  if (!name) {
-    return { ok: false as const, error: "El nombre de la empresa es obligatorio." }
-  }
-
-  return {
-    ok: true as const,
-    data: {
-      name,
-      legal_name: input.legalName?.trim() || null,
-      country: input.country?.trim() || null,
-      tax_id: input.taxId?.trim() || null,
-    },
-  }
-}
-
 function formatProfileName(
   firstName: string,
   lastName: string,
@@ -163,115 +147,6 @@ async function getOwnersByCompanyIds(
   return ownersByCompany
 }
 
-async function validateUserCanBeCompanyOwner(
-  admin: ReturnType<typeof createAdminClient>,
-  userId: string,
-  exceptCompanyId?: string,
-): Promise<BackofficeCompanyActionResult | { ok: true }> {
-  let query = admin
-    .from("company_members")
-    .select("company_id")
-    .eq("user_id", userId)
-    .eq("role", "owner")
-    .eq("status", "active")
-    .limit(1)
-
-  if (exceptCompanyId) {
-    query = query.neq("company_id", exceptCompanyId)
-  }
-
-  const { data, error } = await query
-
-  if (error) {
-    return { ok: false, error: error.message }
-  }
-
-  if (data && data.length > 0) {
-    return {
-      ok: false,
-      error: "Este usuario ya es owner de otra empresa.",
-    }
-  }
-
-  return { ok: true }
-}
-
-async function assignCompanyOwner(
-  admin: ReturnType<typeof createAdminClient>,
-  companyId: string,
-  userId: string,
-): Promise<BackofficeCompanyActionResult> {
-  const { data: profile, error: profileError } = await admin
-    .from("profiles")
-    .select("id")
-    .eq("id", userId)
-    .maybeSingle()
-
-  if (profileError) {
-    return { ok: false, error: profileError.message }
-  }
-
-  if (!profile) {
-    return { ok: false, error: "No encontramos ese usuario." }
-  }
-
-  const ownerValidation = await validateUserCanBeCompanyOwner(
-    admin,
-    userId,
-    companyId,
-  )
-  if (!ownerValidation.ok) {
-    return ownerValidation
-  }
-
-  const { error: demoteError } = await admin
-    .from("company_members")
-    .update({ role: "admin" })
-    .eq("company_id", companyId)
-    .eq("role", "owner")
-    .eq("status", "active")
-
-  if (demoteError) {
-    return { ok: false, error: demoteError.message }
-  }
-
-  const { data: existingMember, error: existingError } = await admin
-    .from("company_members")
-    .select("id")
-    .eq("company_id", companyId)
-    .eq("user_id", userId)
-    .eq("status", "active")
-    .maybeSingle()
-
-  if (existingError) {
-    return { ok: false, error: existingError.message }
-  }
-
-  if (existingMember) {
-    const { error } = await admin
-      .from("company_members")
-      .update({ role: "owner" })
-      .eq("id", existingMember.id)
-
-    if (error) {
-      return { ok: false, error: error.message }
-    }
-  } else {
-    const { error } = await admin.from("company_members").insert({
-      company_id: companyId,
-      user_id: userId,
-      role: "owner",
-      status: "active",
-    })
-
-    if (error) {
-      return { ok: false, error: error.message }
-    }
-  }
-
-  return { ok: true }
-}
-
 /** Busca, ordena y pagina en la base (función backoffice_empresas). */
 export async function getBackofficeCompanies(
   params: GetBackofficeCompaniesParams = {},
@@ -308,7 +183,7 @@ export async function createBackofficeCompany(
   await requireBackofficeUser()
   const admin = createAdminClient()
 
-  const normalized = normalizeCompanyInput(input)
+  const normalized = await revisarEmpresa(admin, input)
   if (!normalized.ok) return normalized
 
   const { data: created, error } = await admin
@@ -355,12 +230,9 @@ export async function updateBackofficeCompany(
   await requireBackofficeUser()
   const admin = createAdminClient()
 
-  const normalized = normalizeCompanyInput(input)
-  if (!normalized.ok) return normalized
-
   const { data: existing, error: existingError } = await admin
     .from("companies")
-    .select("id")
+    .select("id, name, tax_id, country")
     .eq("id", companyId)
     .maybeSingle()
 
@@ -371,6 +243,9 @@ export async function updateBackofficeCompany(
   if (!existing) {
     return { ok: false, error: "No encontramos esa empresa." }
   }
+
+  const normalized = await revisarEmpresa(admin, input, existing as { id: string; name: string; tax_id: string | null; country: string | null })
+  if (!normalized.ok) return normalized
 
   const { error } = await admin
     .from("companies")
@@ -631,4 +506,14 @@ export async function deleteBackofficeCompany(
 
   revalidatePath("/backoffice/empresas")
   return { ok: true }
+}
+
+export type EmpresaParecida = { id: string; name: string; igual: boolean }
+
+/** Empresas con el mismo nombre o uno parecido, para avisar antes de crear otra. */
+export async function buscarEmpresasParecidas(nombre: string, excluir?: string): Promise<EmpresaParecida[]> {
+  await requireBackofficeUser()
+  const { data, error } = await createAdminClient().rpc("backoffice_empresas_parecidas", { p_nombre: nombre, p_excluir: excluir ?? null })
+  if (error) throw new Error(error.message)
+  return (data ?? []) as EmpresaParecida[]
 }

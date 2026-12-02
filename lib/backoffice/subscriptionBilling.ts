@@ -1,3 +1,5 @@
+import { leerNumero } from "@/lib/backoffice/validaciones"
+
 export type SubscriptionBillingEntryType =
   | "proration"
   | "renewal"
@@ -81,8 +83,8 @@ export function parseOptionalUsdAmount(
   const trimmed = raw.trim()
   if (!trimmed) return { ok: true, value: 0 }
 
-  const value = Number(trimmed.replace(",", "."))
-  if (!Number.isFinite(value) || value < 0) {
+  const value = leerNumero(trimmed)
+  if (value === null) {
     return { ok: false, error: `Ingresá un ${label} válido (0 o más).` }
   }
 

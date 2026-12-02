@@ -1,9 +1,12 @@
 "use client"
 
+import type { ReactNode } from "react"
+
 import type { BackofficeProjectRow } from "@/app/backoffice/proyectos/actions"
 import { BuscarEmpresa, type EmpresaElegida } from "@/app/backoffice/proyectos/BuscarEmpresa"
 import { Input } from "@/library/atoms/input/Input"
 import { Field } from "@/library/molecules/field/Field"
+import { errorDeNumero, escribirNumero } from "@/lib/backoffice/validaciones"
 import { Select, SelectItem } from "@/library/molecules/select/Select"
 
 export const ESTADOS_DE_LA_OBRA = [
@@ -25,31 +28,39 @@ export function valorDeObra(obra: BackofficeProjectRow | null): ValorDeObra {
     company: obra?.company ?? null,
     location: obra?.location ?? "",
     status: obra?.status ?? "draft",
-    totalSurfaceM2: obra?.totalSurfaceM2 != null ? String(obra.totalSurfaceM2) : "",
+    totalSurfaceM2: escribirNumero(obra?.totalSurfaceM2),
   }
 }
 
 export function erroresDeObra(v: ValorDeObra): ErroresDeObra {
-  const superficie = v.totalSurfaceM2.trim()
-  const numero = Number(superficie.replace(",", "."))
   return {
     name: v.name.trim() ? undefined : "El nombre de la obra es obligatorio.",
     company: v.company ? undefined : "Elegí la empresa.",
-    // Antes, un número mal escrito se guardaba vacío sin avisar.
-    totalSurfaceM2: superficie && (!Number.isFinite(numero) || numero < 0) ? "Escribí solo números, por ejemplo 2500." : undefined,
+    totalSurfaceM2: errorDeNumero(v.totalSurfaceM2, { mayorACero: true, maximo: 10_000_000 }),
   }
 }
 
-type Props = { valor: ValorDeObra; errores: ErroresDeObra; editando: boolean; onCambiar: (valor: ValorDeObra) => void }
+type Props = {
+  valor: ValorDeObra
+  errores: ErroresDeObra
+  editando: boolean
+  onCambiar: (valor: ValorDeObra) => void
+  /** Ofrece crear la empresa ahí mismo. */
+  onCrearEmpresa?: (nombre: string) => void
+  /** En lugar del buscador de empresa, los datos de la nueva. */
+  empresaNueva?: ReactNode
+}
 
-export function DatosDeObra({ valor, errores, editando, onCambiar }: Props) {
+export function DatosDeObra({ valor, errores, editando, onCambiar, onCrearEmpresa, empresaNueva }: Props) {
   const cambiar = (parte: Partial<ValorDeObra>) => onCambiar({ ...valor, ...parte })
   return (
     <div className="flex flex-col gap-group">
       <Field label="Nombre" required error={errores.name}>
         <Input placeholder="Edificio Las Palmas" value={valor.name} onChange={(e) => cambiar({ name: e.target.value })} />
       </Field>
-      <BuscarEmpresa valor={valor.company} onElegir={(company) => cambiar({ company })} error={errores.company} />
+      {empresaNueva ?? (
+        <BuscarEmpresa valor={valor.company} onElegir={(company) => cambiar({ company })} error={errores.company} onCrear={onCrearEmpresa} />
+      )}
       <Field label="Ubicación" optional>
         <Input placeholder="Av. Libertador 1234" value={valor.location} onChange={(e) => cambiar({ location: e.target.value })} />
       </Field>

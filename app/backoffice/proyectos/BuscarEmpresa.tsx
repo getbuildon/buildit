@@ -1,19 +1,28 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Search, X } from "lucide-react"
+import { Plus, Search, X } from "lucide-react"
 
 import { searchBackofficeProjectCompanyCandidates } from "@/app/backoffice/proyectos/actions"
+import { Button } from "@/library/atoms/button/Button"
 import { IconButton } from "@/library/atoms/button/IconButton"
+import { Icon } from "@/library/atoms/icon/Icon"
 import { Field } from "@/library/molecules/field/Field"
 import { InputGroup } from "@/library/molecules/input-group/InputGroup"
 
 export type EmpresaElegida = { id: string; name: string }
 
-type Props = { valor: EmpresaElegida | null; onElegir: (empresa: EmpresaElegida | null) => void; error?: string }
+type Props = {
+  valor: EmpresaElegida | null
+  onElegir: (empresa: EmpresaElegida | null) => void
+  error?: string
+  opcional?: boolean
+  /** Si se da, ofrece crear una empresa nueva con lo escrito. */
+  onCrear?: (nombre: string) => void
+}
 
 /** Elegir la empresa de una obra (busca en el servidor, desde 2 letras). */
-export function BuscarEmpresa({ valor, onElegir, error }: Props) {
+export function BuscarEmpresa({ valor, onElegir, error, opcional = false, onCrear }: Props) {
   const [texto, setTexto] = useState("")
   const [resultado, setResultado] = useState<{ de: string; empresas: EmpresaElegida[]; fallo: boolean } | null>(null)
   const termino = texto.trim()
@@ -37,7 +46,7 @@ export function BuscarEmpresa({ valor, onElegir, error }: Props) {
     return (
       <div className="flex flex-col gap-compact">
         <p className="text-label">
-          Empresa <span className="text-fn-danger" aria-hidden>*</span>
+          Empresa {opcional ? null : <span className="text-fn-danger" aria-hidden>*</span>}
         </p>
         <div className="flex items-center justify-between gap-snug rounded-control border border-line py-related pr-related pl-snug">
           <span className="min-w-0 truncate text-body">{valor.name}</span>
@@ -57,13 +66,15 @@ export function BuscarEmpresa({ valor, onElegir, error }: Props) {
   const listo = resultado?.de === termino ? resultado : null
   return (
     <div className="flex flex-col gap-compact">
-      <Field label="Empresa" required error={error}>
+      <Field label="Empresa" required={!opcional} optional={opcional} error={error}>
         <InputGroup
           type="search"
           placeholder="Buscar empresa"
           start={<Search />}
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
+          // Enter acá busca: no manda el formulario que lo contiene.
+          onKeyDown={(e) => (e.key === "Enter" ? e.preventDefault() : undefined)}
           onClear={() => setTexto("")}
         />
       </Field>
@@ -91,6 +102,11 @@ export function BuscarEmpresa({ valor, onElegir, error }: Props) {
             </ul>
           )}
         </div>
+      ) : null}
+      {onCrear ? (
+        <Button variant="ghost" size="compact" className="self-start" onClick={() => onCrear(termino)}>
+          <Icon icon={Plus} size="xs" /> Crear empresa nueva
+        </Button>
       ) : null}
     </div>
   )

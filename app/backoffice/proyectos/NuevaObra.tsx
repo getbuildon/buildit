@@ -3,6 +3,15 @@
 import { useState, type FormEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
 
+import { crearObraConEmpresa } from "@/app/backoffice/altas"
+import {
+  aEmpresaNueva,
+  CamposDeEmpresaNueva,
+  empresaNuevaVacia,
+  erroresDeEmpresaNueva,
+  type ErroresDeEmpresaNueva,
+  type ValorDeEmpresaNueva,
+} from "@/app/backoffice/proyectos/CamposDeEmpresaNueva"
 import { createBackofficeProject, listBackofficeSubscriptionPlans } from "@/app/backoffice/proyectos/actions"
 import { CamposDeSuscripcion, suscripcionVacia } from "@/app/backoffice/proyectos/CamposDeSuscripcion"
 import { DatosDeObra, erroresDeObra, valorDeObra, type ErroresDeObra } from "@/app/backoffice/proyectos/DatosDeObra"
@@ -28,6 +37,8 @@ export function NuevaObra({ onClose }: { onClose: () => void }) {
   const planes = usePlanes()
   const [obra, setObra] = useState(() => valorDeObra(null))
   const [suscripcion, setSuscripcion] = useState(suscripcionVacia)
+  const [empresaNueva, setEmpresaNueva] = useState<ValorDeEmpresaNueva | null>(null)
+  const [erroresDeEmpresa, setErroresDeEmpresa] = useState<ErroresDeEmpresaNueva>({})
   const [errores, setErrores] = useState<ErroresDeObra>({})
   const [error, setError] = useState("")
   const [guardando, setGuardando] = useState(false)
@@ -36,23 +47,24 @@ export function NuevaObra({ onClose }: { onClose: () => void }) {
     event.preventDefault()
     if (guardando) return
     setError("")
-    const nuevos = erroresDeObra(obra)
+    const nuevos = { ...erroresDeObra(obra), ...(empresaNueva ? { company: undefined } : {}) }
+    const deEmpresa = empresaNueva ? erroresDeEmpresaNueva(empresaNueva) : {}
     setErrores(nuevos)
-    if (Object.values(nuevos).some(Boolean)) return
+    setErroresDeEmpresa(deEmpresa)
+    if ([...Object.values(nuevos), ...Object.values(deEmpresa)].some(Boolean)) return
     const revisada = normalizeProjectSubscriptionInput(suscripcion)
     if (!revisada.ok) return setError(revisada.error)
 
     setGuardando(true)
-    const resultado = await createBackofficeProject({
-      name: obra.name,
-      companyId: obra.company!.id,
-      location: obra.location,
-      totalSurfaceM2: obra.totalSurfaceM2,
-      subscription: suscripcion,
-    }).catch(() => ({ ok: false as const, error: "No pudimos crear la obra. Fijate en la lista si quedó creada antes de repetirlo." }))
+    const datos = { name: obra.name, location: obra.location, totalSurfaceM2: obra.totalSurfaceM2, subscription: suscripcion }
+    const resultado = await (
+      empresaNueva
+        ? crearObraConEmpresa(datos, aEmpresaNueva(empresaNueva))
+        : createBackofficeProject({ ...datos, companyId: obra.company!.id })
+    ).catch(() => ({ ok: false as const, error: "No pudimos crear la obra. Fijate en la lista si quedó creada antes de repetirlo." }))
     setGuardando(false)
     if (!resultado.ok) return setError(resultado.error)
-    toast.success("Obra creada.")
+    toast.success(empresaNueva ? "Empresa y obra creadas." : "Obra creada.")
     void invalidar()
     onClose()
   }
@@ -80,6 +92,27 @@ export function NuevaObra({ onClose }: { onClose: () => void }) {
             valor={obra}
             errores={errores}
             editando={false}
+            onCrearEmpresa={(nombre) => {
+              setObra((o) => ({ ...o, company: null }))
+              setEmpresaNueva(empresaNuevaVacia(nombre))
+              setErrores({})
+            }}
+            empresaNueva={
+              empresaNueva ? (
+                <CamposDeEmpresaNueva
+                  valor={empresaNueva}
+                  errores={erroresDeEmpresa}
+                  onCambiar={(v) => {
+                    setEmpresaNueva(v)
+                    setErroresDeEmpresa({})
+                  }}
+                  onElegirExistente={(existente) => {
+                    setEmpresaNueva(null)
+                    if (existente) setObra((o) => ({ ...o, company: existente }))
+                  }}
+                />
+              ) : undefined
+            }
             onCambiar={(v) => {
               setObra(v)
               setErrores({})

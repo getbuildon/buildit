@@ -10,11 +10,13 @@ import {
   type BackofficeCompanyRow,
   type BackofficeOwnerCandidate,
 } from "@/app/backoffice/empresas/actions"
+import { AvisoDeParecidas } from "@/app/backoffice/empresas/AvisoDeParecidas"
 import { BuscarPersona } from "@/app/backoffice/empresas/BuscarPersona"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Input } from "@/library/atoms/input/Input"
 import { Field } from "@/library/molecules/field/Field"
 import { Notice } from "@/library/molecules/notice/Notice"
+import { errorDeIdentificacion } from "@/lib/backoffice/validaciones"
 import { useInvalidateBackoffice } from "@/lib/backoffice/invalidateBackofficeQueries"
 
 type Props = {
@@ -37,6 +39,7 @@ export function DatosDeEmpresa({ id, empresa, onGuardando, onListo }: Props) {
   })
   const [owner, setOwner] = useState<BackofficeOwnerCandidate | null>(null)
   const [error, setError] = useState("")
+  const [errorDeCuit, setErrorDeCuit] = useState<string>()
   const [errorDeNombre, setErrorDeNombre] = useState<string>()
 
   const campo = (clave: keyof typeof datos) => ({
@@ -44,16 +47,20 @@ export function DatosDeEmpresa({ id, empresa, onGuardando, onListo }: Props) {
     onChange: (e: { target: { value: string } }) => {
       setDatos((d) => ({ ...d, [clave]: e.target.value }))
       if (clave === "name") setErrorDeNombre(undefined)
+      if (clave === "taxId" || clave === "country") setErrorDeCuit(undefined)
     },
   })
 
   const guardar = async (event: FormEvent) => {
     event.preventDefault()
     setError("")
-    if (!datos.name.trim()) {
-      setErrorDeNombre("El nombre de la empresa es obligatorio.")
-      return
-    }
+    const sinNombre = datos.name.trim() ? undefined : "El nombre de la empresa es obligatorio."
+    // Si no lo tocó, vale lo que ya estaba.
+    const igualQueAntes = empresa && (empresa.taxId ?? "") === datos.taxId.trim() && (empresa.country ?? "") === datos.country.trim()
+    const cuit = igualQueAntes ? undefined : errorDeIdentificacion(datos.taxId, datos.country)
+    setErrorDeNombre(sinNombre)
+    setErrorDeCuit(cuit)
+    if (sinNombre || cuit) return
     onGuardando(true)
     const resultado = await (
       empresa ? updateBackofficeCompany(empresa.id, datos) : createBackofficeCompany({ ...datos, ownerUserId: owner?.id ?? null })
@@ -70,6 +77,7 @@ export function DatosDeEmpresa({ id, empresa, onGuardando, onListo }: Props) {
       <Field label="Nombre" required error={errorDeNombre}>
         <Input placeholder="Grupo Álamo" {...campo("name")} />
       </Field>
+      <AvisoDeParecidas nombre={datos.name.trim() === (empresa?.name ?? "") ? "" : datos.name} excluir={empresa?.id} />
       <Field label="Razón social" optional>
         <Input placeholder="Grupo Álamo S.A." {...campo("legalName")} />
       </Field>
@@ -77,7 +85,7 @@ export function DatosDeEmpresa({ id, empresa, onGuardando, onListo }: Props) {
         <Field label="País" optional>
           <Input placeholder="Argentina" {...campo("country")} />
         </Field>
-        <Field label="CUIT o identificación fiscal" optional>
+        <Field label="CUIT o identificación fiscal" optional error={errorDeCuit}>
           <Input placeholder="30-12345678-9" {...campo("taxId")} />
         </Field>
       </div>

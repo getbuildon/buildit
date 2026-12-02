@@ -106,14 +106,14 @@ export function CamposDeSuscripcion({ valor, planes, onCambiar, editando = false
             <Field label="Superficie máx. (m²)" optional>
               <Input inputMode="numeric" placeholder="800" {...campo("surfaceMaxM2")} />
             </Field>
-            <Field label="Precio mensual (USD)">
+            <Field label="Precio mensual (USD)" required={!personalizado.annualMonthlyPriceUsd}>
               <Input inputMode="decimal" placeholder="900" {...campo("monthlyPriceUsd")} />
             </Field>
-            <Field label="Por mes, pagando el año (USD)">
+            <Field label="Por mes, pagando el año (USD)" required={!personalizado.monthlyPriceUsd}>
               <Input inputMode="decimal" placeholder="720" {...campo("annualMonthlyPriceUsd")} />
             </Field>
           </div>
-          <p className="text-meta text-ink-muted">Indicá al menos uno de los dos precios.</p>
+          <p className="text-meta text-ink-muted">Alcanza con uno de los dos precios.</p>
         </>
       ) : null}
 

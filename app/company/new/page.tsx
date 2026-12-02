@@ -20,7 +20,7 @@ import { crearEmpresa as createCompany } from "@/lib/api/empresa"
  * Al crearla avisa y vuelve al inicio. Crear necesita señal.
  */
 
-type Feedback = { type: "success" | "error"; message: string } | null
+type Feedback = { type: "success" | "error" | "repetida"; message: string } | null
 
 const NOMBRE_OBLIGATORIO = "El nombre de la empresa es obligatorio."
 const VOLVER_A = "/home"
@@ -54,8 +54,8 @@ export default function NewCompanyPage() {
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState<Feedback>(null)
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault()
+  const handleSubmit = async (e?: FormEvent, confirmar = false) => {
+    e?.preventDefault()
     setFeedback(null)
 
     if (sinSenal) {
@@ -73,6 +73,7 @@ export default function NewCompanyPage() {
       name,
       legal_name: legalName,
       country,
+      confirmar,
     })
     setSaving(false)
 
@@ -83,7 +84,7 @@ export default function NewCompanyPage() {
         router.refresh()
       }, 1000)
     } else {
-      setFeedback({ type: "error", message: result.error })
+      setFeedback({ type: result.repetida ? "repetida" : "error", message: result.error })
     }
   }
 
@@ -151,7 +152,20 @@ export default function NewCompanyPage() {
             />
           </Field>
 
-          {aviso ? <Notice tone={aviso.type === "success" ? "ok" : "danger"}>{aviso.message}</Notice> : null}
+          {aviso ? (
+            <Notice
+              tone={aviso.type === "success" ? "ok" : aviso.type === "repetida" ? "caution" : "danger"}
+              action={
+                aviso.type === "repetida" ? (
+                  <Button variant="outline" size="compact" disabled={saving} onClick={() => void handleSubmit(undefined, true)}>
+                    Crear igual
+                  </Button>
+                ) : undefined
+              }
+            >
+              {aviso.message}
+            </Notice>
+          ) : null}
 
           <Button
             type="submit"

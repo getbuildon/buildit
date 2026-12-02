@@ -56,6 +56,7 @@ import {
   parseOptionalUsdAmount,
   summarizeBillingEntries,
 } from "@/lib/backoffice/subscriptionBilling"
+import { errorDeFecha, errorDeNumero, leerNumero } from "@/lib/backoffice/validaciones"
 import { ORDENES_DE_OBRAS, ordenParaLaBase, type OrdenDeLista } from "@/lib/backoffice/ordenDeLista"
 import { seedDefaultPortalMilestonesIfEmpty } from "@/lib/projects/defaultPortalMilestones"
 import { createAdminClient } from "@/utils/supabase/admin"
@@ -152,15 +153,6 @@ function parsePageSize(value: number | undefined): number {
   return Math.min(100, Math.max(1, Math.floor(value)))
 }
 
-function parseOptionalSurface(value: string | undefined): number | null {
-  const trimmed = value?.trim()
-  if (!trimmed) return null
-
-  const normalized = trimmed.replace(",", ".")
-  const parsed = Number(normalized)
-  return Number.isFinite(parsed) ? parsed : null
-}
-
 function firstRelation<T>(value: T | T[] | null | undefined): T | null {
   if (value == null) return null
   return Array.isArray(value) ? (value[0] ?? null) : value
@@ -178,6 +170,9 @@ function normalizeProjectInput(input: BackofficeProjectInput) {
     return { ok: false as const, error: "La empresa es obligatoria." }
   }
 
+  const superficie = errorDeNumero(input.totalSurfaceM2 ?? "", { mayorACero: true, maximo: 10_000_000 })
+  if (superficie) return { ok: false as const, error: `Superficie: ${superficie}` }
+
   const status = input.status?.trim() || "active"
   if (!PROJECT_STATUSES.has(status)) {
     return { ok: false as const, error: "El estado del proyecto no es válido." }
@@ -190,7 +185,7 @@ function normalizeProjectInput(input: BackofficeProjectInput) {
       company_id: companyId,
       location: input.location?.trim() || null,
       status,
-      total_surface_m2: parseOptionalSurface(input.totalSurfaceM2),
+      total_surface_m2: leerNumero(input.totalSurfaceM2),
     },
   }
 }
@@ -1694,6 +1689,8 @@ export async function recordBackofficeManualPayment(
   if (Number.isNaN(paidAt.getTime())) {
     return { ok: false, error: "Ingresá una fecha de pago válida." }
   }
+  const fechaDelPago = errorDeFecha(paidAt, { sinFuturo: true })
+  if (fechaDelPago) return { ok: false, error: fechaDelPago }
 
   const { data: project, error: projectError } = await admin
     .from("projects")
@@ -1739,6 +1736,8 @@ export async function recordBackofficeManualCharge(
   if (Number.isNaN(effectiveAt.getTime())) {
     return { ok: false, error: "Ingresá una fecha válida." }
   }
+  const fechaDelCargo = errorDeFecha(effectiveAt)
+  if (fechaDelCargo) return { ok: false, error: fechaDelCargo }
 
   const { data: project, error: projectError } = await admin
     .from("projects")

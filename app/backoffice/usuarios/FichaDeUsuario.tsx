@@ -1,14 +1,19 @@
 "use client"
 
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { HardHat } from "lucide-react"
+import { HardHat, Plus } from "lucide-react"
 
 import { getFichaDeUsuario } from "@/app/backoffice/fichas"
 import { AccionesDeUsuario } from "@/app/backoffice/usuarios/AccionesDeUsuario"
 import { nombreDeUsuario } from "@/app/backoffice/usuarios/nombreDeUsuario"
 import { DatoDeFicha, EncabezadoDeFicha, EstadoDeFicha } from "@/components/backoffice-shell/Ficha"
+import { InvitacionesPendientes } from "@/components/backoffice-shell/InvitacionesPendientes"
 import { LinkAFicha } from "@/components/backoffice-shell/LinkAFicha"
+import { VincularUsuario } from "@/app/backoffice/usuarios/VincularUsuario"
 import { Badge } from "@/library/atoms/badge/Badge"
+import { Button } from "@/library/atoms/button/Button"
+import { Icon } from "@/library/atoms/icon/Icon"
 import { Card, CardBody, CardHeader } from "@/library/molecules/card/Card"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { DataTable } from "@/library/organisms/data-table/DataTable"
@@ -16,17 +21,25 @@ import { backofficeQueryKeys } from "@/lib/backoffice/backofficeQueryKeys"
 import { formatArgentinaTableDate } from "@/lib/datetime/argentinaDateTime"
 
 export function FichaDeUsuario({ id }: { id: string }) {
+  const [vinculando, setVinculando] = useState(false)
   const query = useQuery({ queryKey: [...backofficeQueryKeys.all, "ficha-usuario", id], queryFn: () => getFichaDeUsuario(id) })
   return (
     <EstadoDeFicha tipo="usuarios" query={query}>
-      {({ usuario, obras }) => (
+      {({ usuario, obras, invitaciones }) => (
         <div className="flex flex-col gap-block">
           <EncabezadoDeFicha
             tipo="usuarios"
             title={nombreDeUsuario(usuario)}
             description={usuario.email}
             meta={usuario.isActive ? <Badge tone="ok">Cuenta confirmada</Badge> : <Badge tone="caution">Sin confirmar</Badge>}
-            actions={<AccionesDeUsuario usuario={usuario} volverAlBorrar />}
+            actions={
+              <>
+                <Button variant="outline" onClick={() => setVinculando(true)}>
+                  <Icon icon={Plus} /> Sumar a empresa u obras
+                </Button>
+                <AccionesDeUsuario usuario={usuario} volverAlBorrar />
+              </>
+            }
           />
           <div className="grid gap-block lg:grid-cols-2">
             <Card>
@@ -98,6 +111,8 @@ export function FichaDeUsuario({ id }: { id: string }) {
               ]}
             />
           </section>
+          <InvitacionesPendientes invitaciones={invitaciones} mostrar="obra" />
+          {vinculando ? <VincularUsuario usuario={usuario} onClose={() => setVinculando(false)} /> : null}
         </div>
       )}
     </EstadoDeFicha>

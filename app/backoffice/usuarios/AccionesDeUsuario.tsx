@@ -1,9 +1,10 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { MoreHorizontal, Trash2, UserCheck } from "lucide-react"
+import { Mail, MoreHorizontal, Trash2, UserCheck } from "lucide-react"
 import { useState } from "react"
 
+import { reenviarInvitacionDeCuenta } from "@/app/backoffice/altas"
 import { confirmBackofficeUser, deleteBackofficeUser, type BackofficeUserRow } from "@/app/backoffice/usuarios/actions"
 import { nombreDeUsuario } from "@/app/backoffice/usuarios/nombreDeUsuario"
 import { useToast } from "@/components/ui/toast"
@@ -13,13 +14,22 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/libra
 import { useInvalidateBackoffice } from "@/lib/backoffice/invalidateBackofficeQueries"
 import { backofficeHref } from "@/lib/backoffice/navigation"
 
-/** Confirmar o eliminar una cuenta: en la lista y en la ficha. */
+/** Reenviar la invitación, confirmar o eliminar una cuenta: en la lista y en la ficha. */
 export function AccionesDeUsuario({ usuario, volverAlBorrar = false }: { usuario: BackofficeUserRow; volverAlBorrar?: boolean }) {
   const router = useRouter()
   const toast = useToast()
   const invalidar = useInvalidateBackoffice()
   const [accion, setAccion] = useState<"confirmar" | "eliminar" | null>(null)
+  const [reenviando, setReenviando] = useState(false)
   const nombre = nombreDeUsuario(usuario)
+
+  const reenviar = async () => {
+    setReenviando(true)
+    const resultado = await reenviarInvitacionDeCuenta(usuario.id).catch(() => ({ ok: false as const, error: "No pudimos reenviar el correo. Probá de nuevo." }))
+    setReenviando(false)
+    if (resultado.ok) toast.success(`Reenviamos el correo a ${usuario.email}.`)
+    else toast.error(resultado.error)
+  }
 
   const ejecutar = async () => {
     const eliminar = accion === "eliminar"
@@ -45,6 +55,9 @@ export function AccionesDeUsuario({ usuario, volverAlBorrar = false }: { usuario
         <MenuContent>
           {usuario.isActive ? null : (
             <>
+              <MenuItem icon={Mail} disabled={reenviando} onSelect={() => void reenviar()}>
+                Reenviar invitación
+              </MenuItem>
               <MenuItem icon={UserCheck} onSelect={() => setAccion("confirmar")}>
                 Confirmar cuenta
               </MenuItem>

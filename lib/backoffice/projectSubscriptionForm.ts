@@ -1,5 +1,6 @@
 import { addMonths, addYears } from "date-fns"
 
+import { errorDeFecha, errorDeNumero, escribirNumero, leerNumero } from "@/lib/backoffice/validaciones"
 import { BACKOFFICE_PLAN_FILTER_GROUPS } from "@/lib/backoffice/proyectosFilters"
 import { startOfArgentinaDay } from "@/lib/backoffice/dashboardPeriod"
 import { formatDashboardInputDate } from "@/lib/backoffice/dashboardPeriodClient"
@@ -85,23 +86,6 @@ export function resolvePlanGroupId(slug: string): BackofficePlanGroupId | null {
   return null
 }
 
-function parseUsd(value: string | undefined): number | null {
-  const trimmed = value?.trim()
-  if (!trimmed) return null
-
-  const normalized = trimmed.replace(",", ".")
-  const parsed = Number(normalized)
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null
-}
-
-function parseOptionalInt(value: string | undefined): number | null {
-  const trimmed = value?.trim()
-  if (!trimmed) return null
-
-  const parsed = Number.parseInt(trimmed, 10)
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null
-}
-
 function parseBillingStartDate(value: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim())
   if (!match) return null
@@ -165,12 +149,23 @@ export function normalizeProjectSubscriptionInput(
   if (!startedAt) {
     return { ok: false, error: "El inicio de facturación no es válido." }
   }
+  const fecha = errorDeFecha(startedAt)
+  if (fecha) return { ok: false, error: `Inicio de facturación: ${fecha}` }
 
   if (input.planGroupId === "custom") {
     const name = input.customPlan?.name.trim() ?? ""
     const surfaceLabel = input.customPlan?.surfaceLabel.trim() ?? ""
-    const monthlyPriceUsd = parseUsd(input.customPlan?.monthlyPriceUsd)
-    const annualMonthlyPriceUsd = parseUsd(input.customPlan?.annualMonthlyPriceUsd)
+    for (const [nombre, valor] of [
+      ["Precio mensual", input.customPlan?.monthlyPriceUsd],
+      ["Precio por mes pagando el año", input.customPlan?.annualMonthlyPriceUsd],
+      ["Superficie máxima", input.customPlan?.surfaceMaxM2],
+    ] as const) {
+      const error = errorDeNumero(valor ?? "", { mayorACero: true, maximo: 10_000_000 })
+      if (error) return { ok: false, error: `${nombre}: ${error}` }
+    }
+    const monthlyPriceUsd = leerNumero(input.customPlan?.monthlyPriceUsd)
+    const annualMonthlyPriceUsd = leerNumero(input.customPlan?.annualMonthlyPriceUsd)
+    const surfaceMaxM2 = leerNumero(input.customPlan?.surfaceMaxM2)
 
     if (!name) {
       return { ok: false, error: "El nombre del plan personalizado es obligatorio." }
@@ -197,7 +192,7 @@ export function normalizeProjectSubscriptionInput(
         customPlan: {
           name,
           surfaceLabel,
-          surfaceMaxM2: parseOptionalInt(input.customPlan?.surfaceMaxM2),
+          surfaceMaxM2: surfaceMaxM2 == null ? null : Math.round(surfaceMaxM2),
           monthlyPriceUsd,
           annualMonthlyPriceUsd,
         },
@@ -290,13 +285,11 @@ export function subscriptionFormValueFromDetails(
         name: plan.name,
         surfaceLabel: plan.surfaceLabel,
         surfaceMaxM2:
-          plan.surfaceMaxM2 != null ? String(plan.surfaceMaxM2) : "",
+          escribirNumero(plan.surfaceMaxM2),
         monthlyPriceUsd:
-          plan.monthlyPriceUsd != null ? String(plan.monthlyPriceUsd) : "",
+          escribirNumero(plan.monthlyPriceUsd),
         annualMonthlyPriceUsd:
-          plan.annualMonthlyPriceUsd != null
-            ? String(plan.annualMonthlyPriceUsd)
-            : "",
+          escribirNumero(plan.annualMonthlyPriceUsd),
       },
     }
   }

@@ -10,6 +10,7 @@ import { Field } from "@/library/molecules/field/Field"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { Select, SelectItem } from "@/library/molecules/select/Select"
 import { useInvalidateBackoffice } from "@/lib/backoffice/invalidateBackofficeQueries"
+import { errorDeFecha, errorDeNumero, escribirNumero, leerNumero } from "@/lib/backoffice/validaciones"
 import {
   computeBillingEntryNetUsd,
   formatBillingUsd,
@@ -32,7 +33,7 @@ export function FormularioDeMovimiento({ tipo, obra, onListo, onCancelar }: Prop
   const invalidar = useInvalidateBackoffice()
   const esPago = tipo === "pago"
   // Un cargo arranca con lo que paga la obra por mes.
-  const [monto, setMonto] = useState(!esPago && obra.amountUsd ? String(obra.amountUsd) : "")
+  const [monto, setMonto] = useState(!esPago && obra.amountUsd ? escribirNumero(obra.amountUsd) : "")
   const [descuento, setDescuento] = useState("")
   const [interes, setInteres] = useState("")
   const [fecha, setFecha] = useState<Date | undefined>(() => new Date())
@@ -40,9 +41,10 @@ export function FormularioDeMovimiento({ tipo, obra, onListo, onCancelar }: Prop
   const [nota, setNota] = useState("")
   const [error, setError] = useState("")
   const [errorDeMonto, setErrorDeMonto] = useState<string>()
+  const [fechaConError, setErrorDeFecha] = useState<string>()
   const [guardando, setGuardando] = useState(false)
 
-  const numero = Number(monto.replace(",", "."))
+  const numero = leerNumero(monto) ?? Number.NaN
   const d = parseOptionalUsdAmount(descuento, "descuento")
   const i = parseOptionalUsdAmount(interes, "interés")
   const neto =
@@ -55,12 +57,14 @@ export function FormularioDeMovimiento({ tipo, obra, onListo, onCancelar }: Prop
     if (guardando) return
     setError("")
     const montoMal = !Number.isFinite(numero) || numero <= 0
-    setErrorDeMonto(montoMal ? "Ingresá un monto válido mayor a cero." : undefined)
-    if (montoMal) return
+    setErrorDeMonto(montoMal ? (errorDeNumero(monto, { mayorACero: true, obligatorio: true }) ?? "Ingresá un monto válido mayor a cero.") : undefined)
+    const fechaMal = errorDeFecha(fecha, { sinFuturo: esPago })
+    setErrorDeFecha(fechaMal)
+    if (montoMal || fechaMal) return
     if (!d.ok) return setError(d.error)
     if (!i.ok) return setError(i.error)
     if (neto === 0) return setError("El neto (monto − descuento + interés) no puede ser cero.")
-    if (!fecha) return setError("Elegí la fecha.")
+    if (!fecha) return
 
     setGuardando(true)
     const extras = { discountUsd: d.value, interestUsd: i.value, note: nota.trim() || undefined }
@@ -80,11 +84,18 @@ export function FormularioDeMovimiento({ tipo, obra, onListo, onCancelar }: Prop
       <h3 className="text-section">{esPago ? "Nuevo pago" : "Nuevo cargo"}</h3>
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <div className="grid gap-group sm:grid-cols-2">
-        <Field label="Monto (USD)" error={errorDeMonto}>
+        <Field label="Monto (USD)" required error={errorDeMonto}>
           <Input inputMode="decimal" value={monto} placeholder="200" onChange={(e) => setMonto(e.target.value)} />
         </Field>
-        <Field label={esPago ? "Fecha de pago" : "Fecha del cargo"}>
-          <DatePicker value={fecha} onChange={setFecha} />
+        <Field label={esPago ? "Fecha de pago" : "Fecha del cargo"} required error={fechaConError}>
+          <DatePicker
+            value={fecha}
+            max={esPago ? new Date() : undefined}
+            onChange={(f) => {
+              setFecha(f)
+              setErrorDeFecha(undefined)
+            }}
+          />
         </Field>
         <Field label="Descuento (USD)" optional>
           <Input inputMode="decimal" value={descuento} placeholder="0" onChange={(e) => setDescuento(e.target.value)} />
@@ -93,7 +104,7 @@ export function FormularioDeMovimiento({ tipo, obra, onListo, onCancelar }: Prop
           <Input inputMode="decimal" value={interes} placeholder="0" onChange={(e) => setInteres(e.target.value)} />
         </Field>
         {esPago ? (
-          <Field label="Método">
+          <Field label="Método" required>
             <Select value={metodo} onValueChange={(valor) => setMetodo(valor as ManualPaymentMethod)}>
               {MANUAL_PAYMENT_METHODS.map((m) => (
                 <SelectItem key={m.value} value={m.value}>
