@@ -3,6 +3,7 @@
 import { useEffect, useState, type ComponentType } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { useAuth } from "@/context/AuthContextSupabase"
+import { ingresoEnCurso } from "@/lib/auth/ingresoEnCurso"
 import {
   audienceFromAccessPath,
   getLoginAudienceFromDocument,
@@ -25,7 +26,7 @@ export function withGuestAuth<P extends object>(Component: ComponentType<P>) {
     if (!yaSeVio && !loading && !user) setYaSeVio(true)
 
     useEffect(() => {
-      if (loading || !user) return
+      if (loading || !user || ingresoEnCurso()) return
       const audience =
         audienceFromAccessPath(pathname) ??
         getLoginAudienceFromDocument() ??

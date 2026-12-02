@@ -29,7 +29,7 @@ import { Icon } from "@/library/atoms/icon/Icon"
 import { Tooltip } from "@/library/atoms/tooltip/Tooltip"
 import { installFocusModality } from "@/library/foundations/focus/modality"
 import { WorkspaceLayout } from "@/library/layouts/workspace/WorkspaceLayout"
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/library/molecules/menu/Menu"
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/library/molecules/menu/Menu"
 import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@/library/organisms/sheet/Sheet"
 import { Sidebar, SidebarItem, SidebarSection } from "@/library/organisms/sidebar/Sidebar"
 
@@ -45,6 +45,7 @@ import {
   useProjectNavigation,
 } from "@/components/project-shell/ProjectNavigationContext"
 import type { ProjectNavIconId } from "@/components/project-shell/ProjectNavIcons"
+import { OpcionesDeTema, SegmentadoDeTema } from "@/components/tema/ModoDeColor"
 import { useAuth } from "@/context/AuthContextSupabase"
 import { postLogoutPath } from "@/lib/auth/postLogout"
 import { getAllowedProjectNavItems, isProjectNavActive } from "@/lib/project/navigation"
@@ -159,7 +160,7 @@ function MenuDelUsuario({ project, userProfile }: DatosDelMarco) {
             />
           </button>
         </MenuTrigger>
-        <MenuContent side="top" className="w-48">
+        <MenuContent side="top" className="w-56">
           <div className="flex flex-col border-b border-line px-compact pt-compact pb-snug">
             <p className="truncate text-label">{userProfile.fullName}</p>
             {userProfile.email ? <p className="truncate text-meta text-ink-muted">{userProfile.email}</p> : null}
@@ -168,6 +169,9 @@ function MenuDelUsuario({ project, userProfile }: DatosDelMarco) {
           <MenuItem icon={UserCircle} className="mt-related" onSelect={() => navigate(projectHref(project.projectId, "perfil"))}>
             Mi Perfil
           </MenuItem>
+          <MenuSeparator />
+          <OpcionesDeTema mantenerAbierto />
+          <MenuSeparator />
           <MenuItem icon={LogOut} tone="danger" onSelect={() => void salir()}>
             Cerrar sesión
           </MenuItem>
@@ -285,6 +289,10 @@ function BarraDelCelular({ project, userProfile }: DatosDelMarco) {
               >
                 <Icon icon={UserCircle} className="text-ink-muted" /> Mi Perfil
               </button>
+              <div className="flex flex-col gap-compact px-snug py-compact">
+                <p className="text-meta text-ink-muted">Modo de color</p>
+                <SegmentadoDeTema />
+              </div>
               <button
                 type="button"
                 onClick={() => {

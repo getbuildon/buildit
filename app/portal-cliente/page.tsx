@@ -24,7 +24,7 @@ export default async function PortalClientePage() {
     const supabase = await createClient()
     await supabase.auth.signOut()
     await clearLoginAudience()
-    redirect(ACCESO_CLIENTES_PATH)
+    redirect(`${ACCESO_CLIENTES_PATH}?error=sin-unidades`)
   }
 
   redirect(projectHref(projectId, "mi-unidad"))

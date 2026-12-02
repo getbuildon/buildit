@@ -21,6 +21,7 @@ import {
   useCompanyNavigation,
 } from "@/components/company-shell/CompanyNavigationContext"
 import { LogoDeLaEmpresa } from "@/components/empresa/LogoDeLaEmpresa"
+import { SegmentadoDeTema } from "@/components/tema/ModoDeColor"
 import { useAppRouteNavigation } from "@/components/navigation/AppRouteLoadingProvider"
 import type { CompanyData } from "@/lib/company/getCompanies"
 import { COMPANY_NAV_ITEMS, companyHref, isCompanyNavActive } from "@/lib/company/navigation"
@@ -182,6 +183,10 @@ function BarraDelCelular({ company, userProfile }: DatosDelMarco) {
               >
                 <Icon icon={UserCircle} className="text-ink-muted" /> Mi Perfil
               </button>
+              <div className="flex flex-col gap-compact px-snug py-compact">
+                <p className="text-meta text-ink-muted">Modo de color</p>
+                <SegmentadoDeTema />
+              </div>
               <button
                 type="button"
                 onClick={() => {

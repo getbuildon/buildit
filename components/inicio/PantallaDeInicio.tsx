@@ -2,8 +2,8 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Check, ChevronDown, LayoutDashboard, LogOut, Monitor, Moon, Plus, Sun, UserCircle, X, type LucideIcon } from "lucide-react"
-import { useEffect, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react"
+import { ChevronDown, LayoutDashboard, LogOut, Plus, UserCircle, X } from "lucide-react"
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react"
 
 import { Avatar } from "@/library/atoms/avatar/Avatar"
 import { Button } from "@/library/atoms/button/Button"
@@ -17,13 +17,13 @@ import { ProjectCard, ProjectCardSkeleton } from "@/library/organisms/project-ca
 
 import type { HomeCompanyOption, HomeShellData } from "@/app/home/actions"
 import { useAppRouteNavigation } from "@/components/navigation/AppRouteLoadingProvider"
+import { OPCIONES_DE_TEMA, OpcionesDeTema, useTemaElegido } from "@/components/tema/ModoDeColor"
 import { useAuth } from "@/context/AuthContextSupabase"
 import { switchToClientPortal } from "@/lib/auth/loginAccess"
 import { writeLoginAudienceCookie } from "@/lib/auth/loginAudience"
 import { postLogoutPath } from "@/lib/auth/postLogout"
 import { formatCompanyRole } from "@/lib/company/formatCompanyRole"
 import { projectDashboardHref } from "@/lib/project/routes"
-import { elegirTema, escucharTema, temaGuardado, type Tema } from "@/lib/tema"
 import type { ProjectHomeProgress } from "@/lib/projects/homeProjectProgress"
 import type { HomeProjectListItem } from "@/lib/projects/types"
 
@@ -159,15 +159,9 @@ function MenuDeUsuario({ nombre, avatarUrl }: { nombre: string; avatarUrl: strin
   )
 }
 
-const OPCIONES_DE_TEMA: { tema: Tema; nombre: string; icono: LucideIcon }[] = [
-  { tema: "claro", nombre: "Claro", icono: Sun },
-  { tema: "oscuro", nombre: "Oscuro", icono: Moon },
-  { tema: "sistema", nombre: "Como el dispositivo", icono: Monitor },
-]
-
 /** Modo claro, oscuro o el del dispositivo. Mismo estilo que el botón del usuario. */
 function SelectorDeTema() {
-  const tema = useSyncExternalStore(escucharTema, temaGuardado, () => "claro" as Tema)
+  const tema = useTemaElegido()
   const actual = OPCIONES_DE_TEMA.find((opcion) => opcion.tema === tema) ?? OPCIONES_DE_TEMA[0]!
 
   return (
@@ -182,19 +176,7 @@ function SelectorDeTema() {
         </button>
       </MenuTrigger>
       <MenuContent className="min-w-48">
-        <MenuLabel>Modo de color</MenuLabel>
-        {OPCIONES_DE_TEMA.map((opcion) => (
-          <MenuItem
-            key={opcion.tema}
-            icon={opcion.icono}
-            role="menuitemradio"
-            aria-checked={opcion.tema === tema}
-            onSelect={() => elegirTema(opcion.tema)}
-          >
-            <span className="flex-1">{opcion.nombre}</span>
-            {opcion.tema === tema ? <Icon icon={Check} size="xs" className="text-action-text" /> : null}
-          </MenuItem>
-        ))}
+        <OpcionesDeTema />
       </MenuContent>
     </Menu>
   )

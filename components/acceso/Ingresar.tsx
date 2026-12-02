@@ -17,6 +17,7 @@ import {
   signInWithPasswordClient,
   signOutClient,
 } from "@/lib/auth/clientAuth"
+import { marcarIngresoEnCurso } from "@/lib/auth/ingresoEnCurso"
 import { finalizeAccessLogin } from "@/lib/auth/loginAccess"
 import { writeLoginAudienceCookie, type LoginAudience } from "@/lib/auth/loginAudience"
 import { setLoginAudience } from "@/lib/auth/loginAudienceActions"
@@ -39,6 +40,9 @@ export function Ingresar({ audience }: { audience: LoginAudience }) {
     void setLoginAudience(audience)
   }, [audience])
 
+  // Al irse de la pantalla (entró, o la dejó) el ingreso deja de estar en curso.
+  useEffect(() => () => marcarIngresoEnCurso(false), [])
+
   const callbackError = searchParams.get("error")
   const nextPath = searchParams.get("next")
   const safeNextPath =
@@ -53,7 +57,9 @@ export function Ingresar({ audience }: { audience: LoginAudience }) {
       ? "No pudimos completar el inicio de sesión. Intentá de nuevo."
       : callbackError === "config"
         ? "Supabase no está configurado en el servidor."
-        : "")
+        : callbackError === "sin-unidades"
+          ? "Este acceso es solo para clientes con unidades asignadas."
+          : "")
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -71,6 +77,8 @@ export function Ingresar({ audience }: { audience: LoginAudience }) {
     if (next.email || next.password) return
 
     setLoading(true)
+    marcarIngresoEnCurso(true)
+    let entro = false
     writeLoginAudienceCookie(audience)
     void setLoginAudience(audience)
     try {
@@ -86,22 +94,28 @@ export function Ingresar({ audience }: { audience: LoginAudience }) {
 
       const sessionUser = await getClientSessionUser()
       if (!sessionUser || sessionUser.email.toLowerCase() !== trimmedEmail.toLowerCase()) {
+        await signOutClient().catch(() => {})
         setError("No pudimos validar la sesión. Intentá de nuevo.")
         return
       }
 
       const access = await finalizeAccessLogin(audience)
       if (!access.ok) {
-        await signOutClient()
+        await signOutClient().catch(() => {})
         setError(access.error)
         return
       }
 
+      entro = true
       router.replace(audience === "equipo" && safeNextPath ? safeNextPath : access.redirectTo)
     } catch {
       setError("No pudimos iniciar sesión. Intentá de nuevo.")
     } finally {
-      setLoading(false)
+      // Si entró, sigue en curso hasta salir de la pantalla: así no lo desvían del destino.
+      if (!entro) {
+        marcarIngresoEnCurso(false)
+        setLoading(false)
+      }
     }
   }
 

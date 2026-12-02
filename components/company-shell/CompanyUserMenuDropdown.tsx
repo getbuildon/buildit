@@ -6,9 +6,10 @@ import { ChevronDown, LogOut, UserCircle } from "lucide-react"
 import { Avatar } from "@/library/atoms/avatar/Avatar"
 import { Badge } from "@/library/atoms/badge/Badge"
 import { Icon } from "@/library/atoms/icon/Icon"
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/library/molecules/menu/Menu"
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/library/molecules/menu/Menu"
 
 import { useAppRouteNavigation } from "@/components/navigation/AppRouteLoadingProvider"
+import { OpcionesDeTema } from "@/components/tema/ModoDeColor"
 import { useAuth } from "@/context/AuthContextSupabase"
 import { postLogoutPath } from "@/lib/auth/postLogout"
 import type { SidebarUserProfile } from "@/lib/profile/sidebarUserProfile"
@@ -59,7 +60,7 @@ export function CompanyUserMenuDropdown({ userProfile }: { userProfile: SidebarU
             />
           </button>
         </MenuTrigger>
-        <MenuContent side="top" className="w-48">
+        <MenuContent side="top" className="w-56">
           <div className="flex flex-col border-b border-line px-compact pt-compact pb-snug">
             <p className="truncate text-label">{userProfile.fullName}</p>
             {correo ? (
@@ -72,6 +73,9 @@ export function CompanyUserMenuDropdown({ userProfile }: { userProfile: SidebarU
           <MenuItem icon={UserCircle} className="mt-related" onSelect={() => navigate(PERFIL_DESDE_LA_EMPRESA)}>
             Mi Perfil
           </MenuItem>
+          <MenuSeparator />
+          <OpcionesDeTema mantenerAbierto />
+          <MenuSeparator />
           <MenuItem icon={LogOut} tone="danger" onSelect={() => void salir()}>
             Cerrar sesión
           </MenuItem>
