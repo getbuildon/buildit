@@ -2,6 +2,8 @@
 
 import { useEffect } from "react"
 
+import { getLoginAudienceFromDocument } from "@/lib/auth/loginAudience"
+
 /**
  * Registra el service worker (public/sw.js) que hace que la app abra sin internet.
  * Solo en la app publicada: en desarrollo se quita, porque guardaría archivos viejos.
@@ -20,6 +22,10 @@ export function RegistrarServiceWorker() {
 
     let cancelado = false
     const guardarLoCargado = () => {
+      // El portal de clientes necesita señal: se le avisa al service worker y no se guarda nada.
+      const cliente = getLoginAudienceFromDocument() === "cliente"
+      navigator.serviceWorker.controller?.postMessage({ tipo: "publico", cliente })
+      if (cliente) return
       const urls = performance
         .getEntriesByType("resource")
         .map((entrada) => entrada.name)

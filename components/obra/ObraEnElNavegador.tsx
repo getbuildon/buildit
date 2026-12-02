@@ -127,6 +127,7 @@ export function ObraEnElNavegador({ children }: { children: ReactNode }) {
     [datos, obra],
   )
 
+  const esCliente = getLoginAudienceFromDocument() === "cliente"
   const sinSesion = !loading && !user
   const esBorrador = obra?.estado === "draft"
   useEffect(() => {
@@ -138,6 +139,8 @@ export function ObraEnElNavegador({ children }: { children: ReactNode }) {
   const obraValida = Boolean(valores)
   useEffect(() => {
     if (!obraValida || typeof navigator === "undefined") return
+    // El portal de clientes necesita señal: no se guarda en el dispositivo.
+    if (getLoginAudienceFromDocument() === "cliente") return
     navigator.serviceWorker?.controller?.postMessage({ tipo: "guardarObra", obraId: projectId })
   }, [obraValida, projectId])
 
@@ -150,13 +153,17 @@ export function ObraEnElNavegador({ children }: { children: ReactNode }) {
           <EmptyState
             icon={AlertTriangle}
             title="No pudimos abrir la obra"
-            description="Puede ser un problema de conexión. Probá de nuevo en un momento."
+            description={
+              esCliente
+                ? "Para ver el avance de tu unidad necesitás conexión a internet. Volvé a intentar cuando tengas señal."
+                : "Puede ser un problema de conexión. Probá de nuevo en un momento."
+            }
             action={
               <div className="flex flex-wrap justify-center gap-compact">
                 <Button variant="outline" onClick={() => void arranque.refetch()}>
                   Reintentar
                 </Button>
-                {volverAlInicio}
+                {esCliente ? null : volverAlInicio}
               </div>
             }
           />
@@ -175,7 +182,7 @@ export function ObraEnElNavegador({ children }: { children: ReactNode }) {
           icon={SearchX}
           title="No encontramos esta obra"
           description="Puede que ya no exista o que no tengas acceso. Si te sumaron hace poco, probá de nuevo con señal."
-          action={volverAlInicio}
+          action={esCliente ? undefined : volverAlInicio}
         />
       </PantallaCompleta>
     )

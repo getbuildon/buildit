@@ -25,6 +25,8 @@ export const claves = {
   configuracionDeObra: (userId: string, obraId: string) => ["api", userId, "obras", obraId, "configuracion"] as const,
   /** Portal Clientes, lo que edita el equipo (con copia en el dispositivo). */
   portalDeObra: (userId: string, obraId: string) => ["api", userId, "obras", obraId, "portal"] as const,
+  /** «Mi Unidad», el portal del cliente (sin copia en el dispositivo). */
+  miUnidad: (userId: string, obraId: string) => ["api", userId, "obras", obraId, "mi-unidad"] as const,
   /** El área de una empresa: datos, tu rol, suscripciones y miembros. */
   empresa: (userId: string, empresaId: string) => ["api", userId, "empresas", empresaId] as const,
   /** El detalle de un trabajo cargado (estado, comentarios, fotos, historial). */
@@ -48,6 +50,7 @@ export const FRESCO_MS = {
   clientesDeObra: 60_000,
   configuracionDeObra: 60_000,
   portalDeObra: 60_000,
+  miUnidad: 60_000,
   empresa: 60_000,
   /** Los enlaces de las fotos valen una hora: se renuevan bastante antes. */
   detalleDeAvance: 5 * 60_000,

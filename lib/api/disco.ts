@@ -1,5 +1,7 @@
 "use client"
 
+import { getLoginAudienceFromDocument } from "@/lib/auth/loginAudience"
+
 /**
  * Copia en el dispositivo (IndexedDB) de lo que la app leyó del servidor.
  * Es una COPIA, nunca el origen: sirve para pintar al instante y para trabajar sin
@@ -89,7 +91,11 @@ function claveDe(userId: string, clave: string): string {
   return `${userId}|${clave}`
 }
 
+/** El portal de clientes necesita señal: ahí no se lee ni se guarda copia en el dispositivo. */
+const sinCopia = () => getLoginAudienceFromDocument() === "cliente"
+
 export async function leerCopia<T>(userId: string, clave: string): Promise<Copia<T> | null> {
+  if (sinCopia()) return null
   try {
     const valor = await enTienda<Copia<T> | undefined>("readonly", (t) => t.get(claveDe(userId, clave)))
     return valor && typeof valor.version === "string" ? valor : null
@@ -99,6 +105,7 @@ export async function leerCopia<T>(userId: string, clave: string): Promise<Copia
 }
 
 export async function guardarCopia<T>(userId: string, clave: string, version: string, datos: T): Promise<void> {
+  if (sinCopia()) return
   try {
     const copia: Copia<T> = { version, datos, guardado: Date.now() }
     await enTienda("readwrite", (t) => t.put(copia, claveDe(userId, clave)))

@@ -13,7 +13,6 @@ import {
 import { usePathname, useRouter } from "next/navigation"
 import { esLaMismaObra, irDentroDeLaObra } from "@/lib/project/navegacionEnObra"
 
-import { BackofficeShellSkeleton } from "@/components/backoffice-shell/BackofficeShellSkeleton"
 import { CompanyWorkspaceSkeleton } from "@/components/company-shell/CompanyWorkspaceSkeleton"
 import { CreateProjectLoadingScreen } from "@/components/projects/new/CreateProjectLoadingScreen"
 import { EsqueletoDeInicio } from "@/components/inicio/PantallaDeInicio"
@@ -102,8 +101,6 @@ export function AppRouteLoadingProvider({ children }: { children: ReactNode }) {
         <div className="fixed inset-0 z-[200]">
           {loadingType === "home" ? (
             <EsqueletoDeInicio />
-          ) : loadingType === "backoffice" ? (
-            <BackofficeShellSkeleton />
           ) : loadingType === "company" ? (
             <CompanyWorkspaceSkeleton />
           ) : loadingType === "perfil" ? (

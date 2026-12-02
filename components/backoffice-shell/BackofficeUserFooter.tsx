@@ -1,11 +1,9 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
 import { ChevronDown, LogOut, UserCircle } from "lucide-react"
 
 import { UserAvatar } from "@/components/user/UserAvatar"
-import { useAppRouteNavigation } from "@/components/navigation/AppRouteLoadingProvider"
 import { useAuth } from "@/context/AuthContextSupabase"
 import { postLogoutPath } from "@/lib/auth/postLogout"
 import { BACKOFFICE_SHELL } from "@/lib/backoffice/designTokens"
@@ -22,8 +20,6 @@ export function BackofficeUserFooter({
   className,
 }: BackofficeUserFooterProps) {
   const { logOut } = useAuth()
-  const router = useRouter()
-  const { navigate } = useAppRouteNavigation()
   const [isOpen, setIsOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -53,8 +49,7 @@ export function BackofficeUserFooter({
     setIsOpen(false)
     const nextPath = postLogoutPath()
     await logOut()
-    router.replace(nextPath)
-    router.refresh()
+    window.location.assign(nextPath)
   }
 
   return (
@@ -110,7 +105,7 @@ export function BackofficeUserFooter({
             role="menuitem"
             onClick={() => {
               setIsOpen(false)
-              navigate("/perfil")
+              window.location.assign("/perfil")
             }}
             className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm leading-5 text-[#edeef0] transition-colors hover:bg-white/6"
           >

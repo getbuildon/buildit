@@ -6,7 +6,6 @@ import {
 export type AppRouteLoadingType =
   | "home"
   | "project"
-  | "backoffice"
   | "company"
   | "perfil"
   | "create-project"
@@ -25,10 +24,6 @@ export function getAppRouteLoadingType(href: string): AppRouteLoadingType | null
 
   if (path === "/home") {
     return "home"
-  }
-
-  if (path === "/backoffice" || path.startsWith("/backoffice/")) {
-    return "backoffice"
   }
 
   if (path === "/company/new" || path.startsWith("/company/")) {
@@ -62,14 +57,6 @@ export function hasReachedAppRoute(pathname: string, href: string) {
 
   if (targetType === "home") {
     return current === "/home"
-  }
-
-  if (targetType === "backoffice") {
-    if (target === "/backoffice") {
-      return current.startsWith("/backoffice")
-    }
-
-    return current === target || current.startsWith(`${target}/`)
   }
 
   if (targetType === "company") {

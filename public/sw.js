@@ -5,7 +5,7 @@
  *
  * Subir VERSION cuando cambie este archivo: al activarse borra las copias viejas.
  */
-const VERSION = "5";
+const VERSION = "7";
 const CACHE_APP = `buildon-app-v${VERSION}`;
 const CACHE_ARCHIVOS = `buildon-archivos-v${VERSION}`;
 
@@ -22,6 +22,27 @@ const raizDeLaObra = (ruta) => {
   const m = OBRA.exec(ruta);
   return m ? `/project/${m[1]}` : null;
 };
+
+/**
+ * Quien entró por el acceso de clientes usa el portal, que necesita conexión: no se le guarda
+ * nada. Se sabe por la cookie; donde el navegador no la deja leer desde acá, por lo último que
+ * avisó la página (guardado aparte, porque el service worker se apaga y se prende).
+ */
+const CACHE_ESTADO = "buildon-estado";
+async function esCliente() {
+  try {
+    if (self.cookieStore) return (await self.cookieStore.get("buildon_login_audience"))?.value === "cliente";
+    return Boolean(await (await caches.open(CACHE_ESTADO)).match("/cliente"));
+  } catch {
+    return false;
+  }
+}
+
+async function anotarPublico(cliente) {
+  const cache = await caches.open(CACHE_ESTADO);
+  if (cliente) await cache.put("/cliente", new Response("1"));
+  else await cache.delete("/cliente");
+}
 
 /** Cuánto se espera a la red antes de abrir con lo guardado. */
 const ESPERA_MS = 4000;
@@ -56,7 +77,8 @@ async function guardarPantalla(ruta, respuestaYaLeida) {
   }
 }
 
-function guardarPantallas() {
+async function guardarPantallas() {
+  if (await esCliente()) return;
   return Promise.all(PANTALLAS_SIN_SENAL.map((ruta) => guardarPantalla(ruta)));
 }
 
@@ -71,7 +93,7 @@ self.addEventListener("activate", (event) => {
       const nombres = await caches.keys();
       await Promise.all(
         nombres
-          .filter((n) => n.startsWith("buildon-") && n !== CACHE_APP && n !== CACHE_ARCHIVOS)
+          .filter((n) => n.startsWith("buildon-") && n !== CACHE_APP && n !== CACHE_ARCHIVOS && n !== CACHE_ESTADO)
           .map((n) => caches.delete(n)),
       );
       await self.clients.claim();
@@ -87,8 +109,20 @@ function esArchivoFijo(url) {
   );
 }
 
+const esDelBackoffice = (ruta) => ruta === "/backoffice" || ruta.startsWith("/backoffice/");
+
+/** Desde qué pantalla se pide un archivo. */
+function rutaDelOrigen(request) {
+  try {
+    return new URL(request.referrer).pathname;
+  } catch {
+    return "";
+  }
+}
+
 /** Archivos con nombre único por versión: si está guardado, no cambió. */
 async function archivoFijo(request) {
+  if (await esCliente()) return fetch(request);
   const cache = await caches.open(CACHE_ARCHIVOS);
   const guardado = await cache.match(request);
   if (guardado) return guardado;
@@ -103,6 +137,7 @@ async function archivoFijo(request) {
  * el resumen, que tiene todo lo guardado).
  */
 async function pantalla(request) {
+  if (await esCliente()) return otraDireccion(request, new URL(request.url));
   const cache = await caches.open(CACHE_APP);
   const clave = new URL(request.url).pathname;
   const deLaRed = fetch(request).then((respuesta) => {
@@ -111,7 +146,8 @@ async function pantalla(request) {
   });
   const raiz = raizDeLaObra(clave);
   const guardada = (await cache.match(clave)) ?? (raiz ? await cache.match(raiz) : undefined);
-  if (!guardada) return deLaRed;
+  // Nunca se guardó: sin red, el aviso propio en lugar del error del navegador.
+  if (!guardada) return deLaRed.catch(() => otraDireccion(request, new URL(request.url)));
   // Evita un rechazo sin manejar si la red falla después de haber respondido con la copia.
   deLaRed.catch(() => {});
   const tarde = new Promise((resolve) => setTimeout(() => resolve(null), ESPERA_MS));
@@ -160,15 +196,6 @@ const PAGINA_SIN_SENAL = `<!doctype html>
  *  - la dirección principal lleva al inicio de la app (como hacen las apps instaladas);
  *  - el resto muestra un aviso propio en lugar del error del navegador.
  */
-/** Quien entró por el acceso de clientes usa el portal, que necesita conexión. */
-async function esCliente() {
-  try {
-    return (await self.cookieStore?.get("buildon_login_audience"))?.value === "cliente";
-  } catch {
-    return false;
-  }
-}
-
 async function otraDireccion(request, url) {
   try {
     return await fetch(request);
@@ -194,10 +221,13 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
+    if (esDelBackoffice(url.pathname)) return;
     if (PANTALLAS_SIN_SENAL.includes(url.pathname) || OBRA.test(url.pathname)) event.respondWith(pantalla(request));
     else event.respondWith(otraDireccion(request, url));
     return;
   }
+  // El backoffice no se guarda en el dispositivo: sus archivos van directo a la red.
+  if (esDelBackoffice(url.pathname) || esDelBackoffice(rutaDelOrigen(request))) return;
   if (esArchivoFijo(url)) event.respondWith(archivoFijo(request));
 });
 
@@ -207,6 +237,10 @@ self.addEventListener("fetch", (event) => {
  */
 self.addEventListener("message", (event) => {
   const datos = event.data;
+  if (datos && datos.tipo === "publico") {
+    event.waitUntil(anotarPublico(datos.cliente === true));
+    return;
+  }
   // La app avisa qué obra se está usando: se guarda su página para abrirla sin señal.
   // (Al entrar desde el inicio no hay carga completa de la página que el SW pueda ver.)
   if (datos && datos.tipo === "guardarObra" && typeof datos.obraId === "string" && /^[\w-]+$/.test(datos.obraId)) {

@@ -1,7 +1,6 @@
 "use client"
 
 import Image from "next/image"
-import Link from "next/link"
 
 import { cn } from "@/lib/utils"
 
@@ -11,7 +10,7 @@ type BackofficeBrandLinkProps = {
 
 export function BackofficeBrandLink({ className }: BackofficeBrandLinkProps) {
   return (
-    <Link
+    <a
       href="/home"
       className={cn(
         "flex min-w-0 items-center gap-2.5 rounded-lg transition-opacity hover:opacity-90",
@@ -37,6 +36,6 @@ export function BackofficeBrandLink({ className }: BackofficeBrandLinkProps) {
           Administración
         </p>
       </div>
-    </Link>
+    </a>
   )
 }

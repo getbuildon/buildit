@@ -2,18 +2,14 @@
 
 import { useEffect } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 
 import { getBackofficeDashboardMetrics } from "@/app/backoffice/dashboard/actions"
-import { DashboardView } from "@/app/backoffice/dashboard/DashboardView"
 import { getBackofficeClientes } from "@/app/backoffice/clientes/actions"
-import { ClientesView } from "@/app/backoffice/clientes/ClientesView"
 import { getBackofficeUsers } from "@/app/backoffice/usuarios/actions"
-import { UsuariosView } from "@/app/backoffice/usuarios/UsuariosView"
 import { getBackofficeCompanies } from "@/app/backoffice/empresas/actions"
-import { EmpresasView } from "@/app/backoffice/empresas/EmpresasView"
 import { getBackofficeProjects } from "@/app/backoffice/proyectos/actions"
-import { ProyectosView } from "@/app/backoffice/proyectos/ProyectosView"
 import { Spinner } from "@/components/ui/spinner"
 import {
   BACKOFFICE_QUERY_GC_MS,
@@ -55,6 +51,23 @@ import {
   BackofficeProyectosSkeleton,
   BackofficeUsuariosSkeleton,
 } from "./skeletons/BackofficePageSkeletons"
+
+// Cada sección se descarga recién al entrar (los gráficos del dashboard son lo más pesado).
+const DashboardView = dynamic(() => import("@/app/backoffice/dashboard/DashboardView").then((m) => m.DashboardView), {
+  loading: () => <BackofficeDashboardSkeleton />,
+})
+const ClientesView = dynamic(() => import("@/app/backoffice/clientes/ClientesView").then((m) => m.ClientesView), {
+  loading: () => <BackofficeClientesSkeleton />,
+})
+const UsuariosView = dynamic(() => import("@/app/backoffice/usuarios/UsuariosView").then((m) => m.UsuariosView), {
+  loading: () => <BackofficeUsuariosSkeleton />,
+})
+const EmpresasView = dynamic(() => import("@/app/backoffice/empresas/EmpresasView").then((m) => m.EmpresasView), {
+  loading: () => <BackofficeEmpresasSkeleton />,
+})
+const ProyectosView = dynamic(() => import("@/app/backoffice/proyectos/ProyectosView").then((m) => m.ProyectosView), {
+  loading: () => <BackofficeProyectosSkeleton />,
+})
 
 type BackofficeAppProps = {
   section?: string[]

@@ -317,7 +317,11 @@ export function MarcoDeObra({ project, userProfile, children }: DatosDelMarco & 
   useEffect(() => installFocusModality(), [])
   // Precarga el inicio (Next lo guarda 5 minutos): volver a «Cambiar de obra» no espera al servidor.
   const router = useRouter()
-  useEffect(() => router.prefetch("/home"), [router])
+  const { loginAudience } = useProjectAccess()
+  useEffect(() => {
+    // Los clientes no tienen inicio.
+    if (loginAudience !== "cliente") router.prefetch("/home")
+  }, [router, loginAudience])
   const datos = { project, userProfile }
   return (
     <ProjectMobileMenuProvider>

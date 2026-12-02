@@ -186,7 +186,6 @@ function SelectorDeTema() {
 
 function AvisoDelBackoffice() {
   const [visible, setVisible] = useState(true)
-  const irA = useIrA()
   if (!visible) return null
   return (
     <div role="status" className="flex w-full max-w-xl items-center gap-snug text-body text-on-earth-muted animate-enter">
@@ -194,9 +193,8 @@ function AvisoDelBackoffice() {
       <p className="min-w-0 flex-1">
         Como administrador de BuildOn, podés acceder al{" "}
         <LinkDeTexto asChild tone="ink" className="text-on-earth decoration-on-earth-muted">
-          <Link href={BACKOFFICE_HREF} onClick={irA(BACKOFFICE_HREF)}>
-            backoffice
-          </Link>
+          {/* Link común, no de Next: el backoffice es otra aplicación, se carga aparte. */}
+          <a href={BACKOFFICE_HREF}>backoffice</a>
         </LinkDeTexto>
         .
       </p>

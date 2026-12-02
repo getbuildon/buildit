@@ -6,8 +6,7 @@ import { ReactQueryDevtools } from "@tanstack/react-query-devtools"
 
 import { AppRouteLoadingProvider } from "@/components/navigation/AppRouteLoadingProvider"
 import { TemaPorPantalla } from "@/components/providers/TemaPorPantalla"
-import { VaciarColaDeEscrituras } from "@/components/providers/VaciarColaDeEscrituras"
-import { RegistrarServiceWorker } from "@/components/providers/RegistrarServiceWorker"
+import { SoloEnLaApp } from "@/components/providers/SoloEnLaApp"
 import { ToastProvider } from "@/components/ui/toast"
 
 type AppProvidersProps = {
@@ -33,8 +32,7 @@ export function AppProviders({ children }: AppProvidersProps) {
       <AppRouteLoadingProvider>
         <ToastProvider>{children}</ToastProvider>
       </AppRouteLoadingProvider>
-      <RegistrarServiceWorker />
-      <VaciarColaDeEscrituras />
+      <SoloEnLaApp />
       <TemaPorPantalla />
       <ReactQueryDevtools initialIsOpen={false} />
     </QueryClientProvider>
