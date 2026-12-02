@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 
-import { isBackofficeEmail, requireBackofficeUser } from "@/lib/auth/backofficeAccess"
+import { esSuperAdmin, isBackofficeEmail, requireBackofficeUser } from "@/lib/auth/backofficeAccess"
 import { BACKOFFICE_USERS_PAGE_SIZE } from "@/lib/backoffice/usuariosQuery"
 import { ORDENES_DE_USUARIOS, ordenParaLaBase, type OrdenDeLista } from "@/lib/backoffice/ordenDeLista"
 import { formatCompanyRole } from "@/lib/company/formatCompanyRole"
@@ -119,7 +119,7 @@ export async function deleteBackofficeUser(
     return { ok: false, error: "No encontramos ese usuario." }
   }
 
-  if (isBackofficeEmail(profile.email)) {
+  if (isBackofficeEmail(profile.email) || (await esSuperAdmin(userId))) {
     return { ok: false, error: "No podés eliminar un usuario con acceso al backoffice." }
   }
 
