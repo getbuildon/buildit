@@ -1,5 +1,4 @@
 import type { Metadata } from "next"
-import Script from "next/script"
 import localFont from "next/font/local"
 import { Google_Sans_Flex } from "next/font/google"
 import { AuthHashCallbackHandler } from "@/components/auth/AuthHashCallbackHandler"
@@ -77,13 +76,16 @@ export default function RootLayout({
 
   return (
     // data-theme lo pone el script del tema según lo elegido en el dispositivo (por eso
-    // suppressHydrationWarning). beforeInteractive: Next lo manda en <head> y corre antes
-    // de pintar, así no hay un parpadeo claro al abrir en oscuro.
+    // suppressHydrationWarning). Va como <script> común en <head>: corre antes de pintar.
+    // (Con next/script «beforeInteractive» esperaba a que cargara el JavaScript de la app y
+    // se veía primero en claro.)
     <html lang="es" suppressHydrationWarning>
+      <head>
+        <script id="tema" dangerouslySetInnerHTML={{ __html: SCRIPT_DEL_TEMA }} />
+      </head>
       <body
         className={`${recoleta.variable} ${googleSansFlex.variable} font-sans antialiased`}
       >
-        <Script id="tema" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: SCRIPT_DEL_TEMA }} />
         {supabasePublicConfig ? (
           <AuthProvider supabasePublicConfig={supabasePublicConfig}>
             <AuthHashCallbackHandler />

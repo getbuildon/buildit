@@ -70,6 +70,13 @@ body {
   color: var(--foreground);
 }
 
+/* En las pantallas de la librería el fondo sigue el modo elegido: mientras cargan (o antes de
+   que aparezca el contenido) no se ve un fondo claro en modo oscuro. */
+html:not([data-tema-forzado]) body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
 @keyframes new-item-pulse {
   0%,
   100% {

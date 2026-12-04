@@ -53,13 +53,39 @@ export function forzarClaro(forzar: boolean) {
   }
 }
 
+/**
+ * Pantallas que ya pasaron a la librería BuildOn: ahí se respeta el modo claro u oscuro
+ * elegido. Todas las demás tienen colores fijos de modo claro y se ven en claro (si no,
+ * las piezas nuevas que llevan adentro se pondrían oscuras sobre un fondo blanco).
+ * Al migrar una pantalla se suma acá.
+ */
+export const MIGRADAS: RegExp[] = [
+  /^\/home\/?$/,
+  /^\/acceso-(equipo|clientes)\/?$/,
+  /^\/recovery-password\/?$/,
+  /^\/register(\/confirm)?\/?$/,
+  /^\/invite\/setup\/?$/,
+  /^\/perfil\/?$/,
+  // Crear obra.
+  /^\/projects\/new\/?$/,
+  // Empresa: nueva y sus secciones.
+  /^\/company\/.+/,
+  // Backoffice.
+  /^\/backoffice(\/|$)/,
+  // La obra: el resumen y las secciones ya migradas.
+  /^\/project\/[^/]+\/?$/,
+  /^\/project\/[^/]+\/(trabajo-diario|certificaciones|unidades|equipo|clientes|configuracion|mi-unidad|perfil|portal-clientes)(\/|$)/,
+]
+
+export const esPantallaMigrada = (ruta: string) => MIGRADAS.some((patron) => patron.test(ruta))
+
 export function escucharTema(alCambiar: () => void) {
   window.addEventListener(EVENTO, alCambiar)
   return () => window.removeEventListener(EVENTO, alCambiar)
 }
 
 /**
- * Corre en <head> antes de pintar, así no hay un parpadeo claro al abrir en oscuro.
- * Es texto: se inserta tal cual en un <script>.
+ * Corre en <head> antes de pintar, así no hay un parpadeo claro al abrir en oscuro (ni uno
+ * oscuro en las pantallas que siguen en claro). Es texto: se inserta tal cual en un <script>.
  */
-export const SCRIPT_DEL_TEMA = `try{var t=localStorage.getItem(${JSON.stringify(CLAVE_DEL_TEMA)});if(t==="claro"||t==="oscuro"||t==="sistema")document.documentElement.dataset.theme=t}catch(e){}`
+export const SCRIPT_DEL_TEMA = `try{var h=document.documentElement,m=${JSON.stringify(MIGRADAS.map((r) => r.source))}.some(function(p){return new RegExp(p).test(location.pathname)});if(!m){h.dataset.temaForzado="claro";h.dataset.theme="claro"}else{var t=localStorage.getItem(${JSON.stringify(CLAVE_DEL_TEMA)});if(t==="claro"||t==="oscuro"||t==="sistema")h.dataset.theme=t}}catch(e){}`
