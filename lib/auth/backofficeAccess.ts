@@ -22,6 +22,7 @@ function getAllowedEmails(): Set<string> {
   return cachedAllowedEmails
 }
 
+/** Solo para mostrar el acceso en la home. */
 export function isBackofficeEmail(email: string): boolean {
   return getAllowedEmails().has(email.trim().toLowerCase())
 }
@@ -34,13 +35,13 @@ export const esSuperAdmin = cache(async (userId: string): Promise<boolean> => {
   return data?.user_id === userId
 })
 
-/** El correo está habilitado en el entorno y, además, la cuenta es super admin en la base. */
+/**
+ * Lo que habilita el backoffice: que la cuenta sea super admin en la base. La variable de correos
+ * solo decide a quién se le muestra el acceso en la home; no alcanza para entrar.
+ */
 export async function requireBackofficeUser() {
   const user = await requireAuthenticatedUser()
 
-  if (!isBackofficeEmail(user.email)) {
-    redirect("/home")
-  }
   if (!(await esSuperAdmin(user.id))) {
     redirect("/home")
   }
