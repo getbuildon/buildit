@@ -21,6 +21,7 @@ import {
   unitHasBlockedTasks,
 } from "@/lib/projects/dashboardProgress"
 import { buildRubroProgressContext } from "@/lib/projects/buildRubroProgressContext"
+import { calcularCurva, type CurvaDeAvance } from "@/lib/projects/curvaDeAvance"
 import {
   syncProjectRubros,
   type RubroGroupSaveInput,
@@ -151,9 +152,12 @@ export type DashboardStats = {
   blockedTasks: number | null
 }
 
+/** La curva de avance (planificado contra real, mes a mes); null si la obra no tiene fechas. */
+export type DashboardCurve = CurvaDeAvance
+
 export async function getDashboardData(
   projectId: string,
-): Promise<{ floors: DashboardFloor[]; stats: DashboardStats } | null> {
+): Promise<{ floors: DashboardFloor[]; stats: DashboardStats; curve: DashboardCurve | null } | null> {
   const id = projectId.trim()
   if (!id) return null
 
@@ -166,8 +170,9 @@ export async function getDashboardData(
 
   const supabase = await createClient()
 
-  const [floorsResult, unitsResult, assignmentsByUnit, rubrosResult, tasksResult, entries] =
+  const [projectResult, floorsResult, unitsResult, assignmentsByUnit, rubrosResult, tasksResult, entries] =
     await Promise.all([
+      supabase.from("projects").select("start_date, end_date, estimated_end_date").eq("id", id).maybeSingle(),
       supabase
         .from("project_floors")
         .select("id, name, identifier, sort_order")
@@ -303,6 +308,29 @@ export async function getDashboardData(
     entries,
     rubroProgress,
   )
+  const floorUnitIds = dashboardFloors.map((floor) => floor.units.map((unit) => unit.id))
+  // Mismo cálculo que el servidor de datos (src/dominio/curva.ts): cada tarea cuenta desde
+  // la fecha de su último avance.
+  const curve = projectResult.data
+    ? calcularCurva({
+        inicio: projectResult.data.start_date,
+        fin: projectResult.data.estimated_end_date ?? projectResult.data.end_date,
+        ahora: new Date(),
+        avanceAl: (corte) =>
+          calculateProjectProgressPercent(
+            floorUnitIds,
+            allTaskIds,
+            assignmentsByUnit,
+            entries.filter((entry) => {
+              const value = entry.submitted_at ?? entry.created_at
+              if (!value) return false
+              const t = new Date(value).getTime()
+              return t > 0 && t <= corte
+            }),
+            rubroProgress,
+          ),
+      })
+    : null
   const allUnits = dashboardFloors.flatMap((floor) => floor.units)
   const completedUnits = allUnits.filter((unit) => isUnitProgressComplete(unit.progress)).length
 
@@ -317,6 +345,7 @@ export async function getDashboardData(
       certifiedTasksThisWeek,
       blockedTasks,
     },
+    curve,
   }
 }
 

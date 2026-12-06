@@ -6,7 +6,7 @@ import { claves, FRESCO_MS } from "@/lib/api/claves"
 import { apiDisponible } from "@/lib/api/navegador"
 import type { ResumenDeObraApi } from "@/lib/api/tipos"
 import { useLectura } from "@/lib/api/useLectura"
-import type { DashboardFloor, DashboardStats } from "@/app/project/[projectId]/configuracion/actions"
+import type { DashboardCurve, DashboardFloor, DashboardStats } from "@/app/project/[projectId]/configuracion/actions"
 import { useProjectMeta } from "@/components/project-shell/ProjectMetaProvider"
 import { PROJECT_QUERY_GC_MS, PROJECT_QUERY_STALE_MS, projectQueryKeys } from "@/lib/project/projectQueryKeys"
 import { ResumenDeObra, ResumenDeObraCargando, ResumenDeObraError } from "@/components/obra/ResumenDeObra"
@@ -24,6 +24,7 @@ export function DashboardSection({ projectId }: { projectId: string }) {
 function dashboardDesdeApi(resumen: ResumenDeObraApi): {
   floors: DashboardFloor[]
   stats: DashboardStats
+  curve: DashboardCurve | null
 } {
   return {
     floors: resumen.pisos.map((piso) => ({
@@ -50,6 +51,7 @@ function dashboardDesdeApi(resumen: ResumenDeObraApi): {
       certifiedTasksThisWeek: resumen.numeros.certificadasEstaSemana,
       blockedTasks: resumen.numeros.bloqueadas,
     },
+    curve: resumen.curva ?? null,
   }
 }
 

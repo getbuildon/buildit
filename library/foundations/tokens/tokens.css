@@ -163,8 +163,8 @@
   --z-base: 0;
   --z-raised: 10; /* card levantada, sticky dentro de una tabla */
   --z-sticky: 20; /* header y barras fijas */
-  --z-overlay: 40; /* popover, menú, select */
   --z-modal: 50; /* diálogo y su velo */
+  --z-overlay: 55; /* popover, menú, select: arriba del diálogo, que puede abrirlos */
   --z-toast: 60; /* avisos: arriba de todo */
 
   /* ------------------------------------------------------------------ Grilla */

@@ -39,7 +39,8 @@ import {
 } from "../molecules/menu/Menu";
 import { Notice } from "../molecules/notice/Notice";
 import { Segmented } from "../molecules/segmented/Segmented";
-import { Select, SelectGroup, SelectItem } from "../molecules/select/Select";
+import { Select, SelectItem } from "../molecules/select/Select";
+import { CascadeSelect } from "../molecules/cascade-select/CascadeSelect";
 import {
   DataTable,
   type DataTableColumn,
@@ -218,24 +219,19 @@ function RoleSelect({
   "aria-required"?: boolean;
 }) {
   return (
-    <Select
+    <CascadeSelect
       {...aria}
+      groups={roleGroups.map((group) => ({
+        id: group.type,
+        label: group.type,
+        options: group.roles.map((role) => ({ value: `${group.type}:${role}`, label: role })),
+      }))}
       value={value || undefined}
-      onValueChange={onChange}
+      onValueChange={(next) => onChange(next)}
       placeholder="Elegí un rol"
       invalid={invalid}
       size={size}
-    >
-      {roleGroups.map((group) => (
-        <SelectGroup key={group.type} label={group.type}>
-          {group.roles.map((role) => (
-            <SelectItem key={role} value={`${group.type}:${role}`}>
-              {role}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      ))}
-    </Select>
+    />
   );
 }
 

@@ -2,17 +2,22 @@
 
 import { useQueryClient } from "@tanstack/react-query"
 import { endOfDay, endOfMonth, startOfDay, startOfMonth } from "date-fns"
-import { AlertTriangle, Calendar, CloudOff, Plus, X } from "lucide-react"
-import { useMemo, useState } from "react"
+import { AlertTriangle, ClipboardList, CloudOff, Eye, Plus, Search, X } from "lucide-react"
+import type { DateRange } from "react-day-picker"
+import { useEffect, useMemo, useState } from "react"
+import { useSearchParams } from "next/navigation"
 
 import { Badge, type BadgeProps } from "@/library/atoms/badge/Badge"
 import { Button } from "@/library/atoms/button/Button"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
-import { DatePicker } from "@/library/molecules/date-picker/DatePicker"
+import { Combobox } from "@/library/molecules/combobox/Combobox"
+import { DateRangePicker } from "@/library/molecules/date-picker/DateRangePicker"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
-import { Field } from "@/library/molecules/field/Field"
-import { Select, SelectItem } from "@/library/molecules/select/Select"
+import { InputGroup } from "@/library/molecules/input-group/InputGroup"
+import { Segmented } from "@/library/molecules/segmented/Segmented"
+import { DataTable, type DataTableColumn } from "@/library/organisms/data-table/DataTable"
+import { PageHeader } from "@/library/organisms/page-header/PageHeader"
 
 import { CargarAvance } from "@/components/obra/CargarAvance"
 import { DetalleDeTrabajo } from "@/components/obra/DetalleDeTrabajo"
@@ -30,14 +35,12 @@ import { getUnitDisplayLabel, getUnitDisplayTitle } from "@/lib/projects/cargarA
 import { getFloorDisplayLabel } from "@/lib/projects/floorLabels"
 
 /**
- * Trabajo diario armado con la librería BuildOn: es «Pantallas/Obra/Trabajo diario · Como
- * hoy» del catálogo con los datos de verdad. Lista de trabajos cargados con filtros por
- * fecha, nivel y unidad; «Cargar nuevo avance» y el detalle de cada trabajo todavía usan
- * las piezas de antes (se migran aparte).
+ * Trabajo diario con la librería BuildOn: es «Pantallas/Obra/Trabajo diario · Propuesta» del
+ * catálogo con los datos de verdad. Estado en pestañas con la cantidad de cada uno; buscar,
+ * período y ubicación (nivel o unidad) en una línea; los trabajos en una tabla ordenable.
+ * La cantidad total no se repite abajo: ya está en las pestañas. «Cargar avance» y el detalle
+ * de cada trabajo siguen con sus piezas. Mismos datos que antes: nada nuevo contra el servidor.
  */
-
-const TODOS_LOS_NIVELES = "todos-los-niveles"
-const TODAS_LAS_UNIDADES = "todas-las-unidades"
 
 const TONO_DEL_ESTADO: Record<TrabajoDiarioTaskStatus, NonNullable<BadgeProps["tone"]>> = {
   Completado: "ok",
@@ -65,72 +68,105 @@ function NoSeEnvio({ pendiente }: { pendiente: Pendiente }) {
   )
 }
 
-function FilaDeTrabajo({
-  trabajo,
-  pendiente,
-  alAbrir,
-}: {
-  trabajo: TrabajoDiarioTask
-  /** Cargado en el dispositivo y todavía no enviado. */
-  pendiente?: Pendiente
-  alAbrir: () => void
-}) {
-  const detalle = `trabajo-${trabajo.id}-detalle`
-  const contenido = (
-    <>
-      <span className="flex min-w-0 flex-1 flex-col gap-related">
-        <span className="flex flex-wrap items-center gap-x-compact gap-y-related">
-          <span className="font-mono text-meta text-ink-muted">{trabajo.taskCode}</span>
-          <span className="text-body text-ink">{trabajo.name}</span>
-          <span className="text-meta text-ink-subtle">{trabajo.category}</span>
-        </span>
-        <span id={detalle} className="flex flex-wrap items-center gap-x-compact gap-y-0.5 text-meta text-ink-muted">
-          <span>{trabajo.floorName}</span>
-          <span aria-hidden>•</span>
-          <span>{trabajo.unitLabel}</span>
-          <span aria-hidden>•</span>
-          <span>{trabajo.date}</span>
-          <span className="sr-only">, {trabajo.status}</span>
-          {pendiente && !pendiente.error ? <span className="sr-only">, sin enviar todavía</span> : null}
-        </span>
-      </span>
-      <span aria-hidden className="flex flex-wrap items-center gap-compact self-start sm:self-center">
-        {pendiente && !pendiente.error ? (
-          <Badge tone="neutral" icon={CloudOff} className="rounded-compact">
-            Sin enviar
-          </Badge>
-        ) : null}
-        <Badge tone={TONO_DEL_ESTADO[trabajo.status]} className="rounded-compact">
-          {trabajo.status}
-        </Badge>
-      </span>
-    </>
-  )
-  const clases =
-    "flex w-full flex-col gap-snug rounded-control border border-line p-3.5 text-left sm:flex-row sm:items-center sm:justify-between"
+type Estado = TrabajoDiarioTaskStatus | "todos"
+const ESTADOS: { value: Estado; label: string }[] = [
+  { value: "todos", label: "Todos" },
+  { value: "En Proceso", label: "En proceso" },
+  { value: "Bloqueado", label: "Bloqueado" },
+  { value: "Completado", label: "Completado" },
+  { value: "Certificada", label: "Certificada" },
+]
 
-  // Lo que todavía no llegó al servidor no tiene detalle para abrir.
-  if (pendiente && !pendiente.soloCertificacion) {
-    return (
-      <li className="flex flex-col gap-compact">
-        <div className={clases}>{contenido}</div>
-        {pendiente.error ? <NoSeEnvio pendiente={pendiente} /> : null}
-      </li>
-    )
-  }
+const sinTildes = (texto: string) => texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+const esteMes = (): DateRange => ({ from: startOfMonth(new Date()), to: endOfMonth(new Date()) })
+
+/** «En proceso» y no «En Proceso»: el estado se lee como frase. */
+function EstadoDelTrabajo({ estado }: { estado: TrabajoDiarioTaskStatus }) {
   return (
-    <li>
-      {/* El botón se nombra con la tarea; nivel, unidad, fecha y estado quedan como descripción. */}
-      <button
-        type="button"
-        onClick={alAbrir}
-        aria-describedby={detalle}
-        className={`focus-ring motion-color cursor-pointer hover:border-line-strong hover:bg-surface-hover ${clases}`}
-      >
-        {contenido}
-      </button>
-    </li>
+    <Badge tone={TONO_DEL_ESTADO[estado]} className="rounded-compact">
+      {estado.charAt(0) + estado.slice(1).toLowerCase()}
+    </Badge>
   )
+}
+
+function columnasDe(pendientes: Map<string, Pendiente> | undefined, alAbrir: (id: string) => void): DataTableColumn<TrabajoDiarioTask>[] {
+  return [
+    {
+      key: "fecha",
+      header: "Fecha",
+      width: "7rem",
+      sortValue: (t) => t.occurredAt ?? "",
+      cell: (t) => <span className="whitespace-nowrap tabular-nums">{t.date}</span>,
+    },
+    {
+      key: "tarea",
+      header: "Tarea",
+      sortValue: (t) => sinTildes(t.name),
+      cell: (t) => {
+        const pendiente = pendientes?.get(t.id)
+        // Lo que todavía no llegó al servidor no tiene detalle para abrir.
+        const sinDetalle = pendiente != null && !pendiente.soloCertificacion
+        return (
+          <span className="flex min-w-0 flex-col gap-0.5">
+            {sinDetalle ? (
+              <span id={`${t.id}-primary`} className="text-label text-ink">
+                {t.name}
+              </span>
+            ) : (
+              <button
+                id={`${t.id}-primary`}
+                type="button"
+                onClick={() => alAbrir(t.id)}
+                className="focus-ring cursor-pointer self-start rounded-box text-left text-label text-ink underline-offset-4 hover:underline"
+              >
+                {t.name}
+              </button>
+            )}
+            <span className="font-mono text-meta text-ink-muted">{t.taskCode}</span>
+            {/* En pantallas chicas, la ubicación y el estado van acá (sus columnas se ocultan). */}
+            <span className="text-meta text-ink-muted md:hidden">
+              {t.floorName} · {t.unitLabel}
+            </span>
+            <span className="mt-related flex flex-wrap gap-compact sm:hidden">
+              <EstadoDelTrabajo estado={t.status} />
+            </span>
+            {pendiente?.error ? <NoSeEnvio pendiente={pendiente} /> : null}
+          </span>
+        )
+      },
+    },
+    { key: "rubro", header: "Rubro", sortValue: (t) => sinTildes(t.category), cell: (t) => t.category, hideBelow: "lg" },
+    {
+      key: "ubicacion",
+      header: "Ubicación",
+      sortValue: (t) => `${t.floorName} ${t.unitLabel}`,
+      cell: (t) => (
+        <span className="whitespace-nowrap">
+          {t.floorName} · {t.unitLabel}
+        </span>
+      ),
+      hideBelow: "md",
+    },
+    {
+      key: "estado",
+      header: "Estado",
+      sortValue: (t) => t.status,
+      hideBelow: "sm",
+      cell: (t) => {
+        const pendiente = pendientes?.get(t.id)
+        return (
+          <span className="flex flex-wrap items-center gap-compact">
+            {pendiente && !pendiente.error ? (
+              <Badge tone="neutral" icon={CloudOff} className="rounded-compact">
+                Sin enviar
+              </Badge>
+            ) : null}
+            <EstadoDelTrabajo estado={t.status} />
+          </span>
+        )
+      },
+    },
+  ]
 }
 
 function TrabajosCargados({
@@ -142,121 +178,121 @@ function TrabajosCargados({
   pendientes?: Map<string, Pendiente>
   alAbrir: (id: string) => void
 }) {
-  const [desde, setDesde] = useState<Date>(() => startOfMonth(new Date()))
-  const [hasta, setHasta] = useState<Date>(() => endOfMonth(new Date()))
-  const [nivel, setNivel] = useState(TODOS_LOS_NIVELES)
-  const [unidad, setUnidad] = useState(TODAS_LAS_UNIDADES)
+  const [busqueda, setBusqueda] = useState("")
+  const [estado, setEstado] = useState<Estado>("todos")
+  const [periodo, setPeriodo] = useState<DateRange | undefined>(esteMes)
+  /** «nivel:id» o «unidad:id»; sin valor, toda la obra. */
+  const [ubicacion, setUbicacion] = useState<string | undefined>()
 
-  const piso = data.floors.find((item) => item.id === nivel)
-  const unidades = useMemo(
+  const ubicaciones = useMemo(
     () =>
-      piso
-        ? piso.units.map((u, i) => ({
-            id: u.id,
-            etiqueta: getUnitDisplayLabel(u, i + 1),
-            titulo: getUnitDisplayTitle(u, piso, i + 1),
-          }))
-        : [],
-    [piso],
+      data.floors.flatMap((piso) => [
+        { value: `nivel:${piso.id}`, label: `${getFloorDisplayLabel(piso)} (todo el nivel)`, group: getFloorDisplayLabel(piso) },
+        ...piso.units.map((u, i) => ({
+          value: `unidad:${u.id}`,
+          label: getUnitDisplayLabel(u, i + 1),
+          description: getUnitDisplayTitle(u, piso, i + 1),
+          group: getFloorDisplayLabel(piso),
+        })),
+      ]),
+    [data.floors],
   )
 
-  const visibles = useMemo(() => {
-    const inicio = startOfDay(desde)
-    const fin = endOfDay(hasta)
+  /** Todo menos el estado: así cada pestaña muestra cuántos hay con los demás filtros. */
+  const filtrados = useMemo(() => {
+    const consulta = sinTildes(busqueda.trim())
+    const inicio = periodo?.from ? startOfDay(periodo.from) : null
+    const fin = periodo?.to ? endOfDay(periodo.to) : periodo?.from ? endOfDay(periodo.from) : null
     return data.tasks.filter((t) => {
-      if (nivel !== TODOS_LOS_NIVELES && t.floorId !== nivel) return false
-      if (unidad !== TODAS_LAS_UNIDADES && t.unitId !== unidad) return false
+      if (ubicacion?.startsWith("nivel:") && t.floorId !== ubicacion.slice(6)) return false
+      if (ubicacion?.startsWith("unidad:") && t.unitId !== ubicacion.slice(7)) return false
       if (t.occurredAt) {
         const fecha = new Date(t.occurredAt)
-        if (fecha < inicio || fecha > fin) return false
+        if ((inicio && fecha < inicio) || (fin && fecha > fin)) return false
       }
-      return true
+      return !consulta || sinTildes(`${t.taskCode} ${t.name} ${t.category}`).includes(consulta)
     })
-  }, [data.tasks, desde, hasta, nivel, unidad])
+  }, [data.tasks, busqueda, periodo, ubicacion])
+
+  const filas = estado === "todos" ? filtrados : filtrados.filter((t) => t.status === estado)
+  const cuantos = (valor: Estado) => (valor === "todos" ? filtrados.length : filtrados.filter((t) => t.status === valor).length)
+
+  const quitarFiltros = () => {
+    setBusqueda("")
+    setEstado("todos")
+    setUbicacion(undefined)
+    setPeriodo(undefined)
+  }
 
   return (
-    <section
-      aria-labelledby="trabajos-cargados"
-      className="rounded-surface border border-line bg-canvas-raised p-group shadow-hint sm:p-block"
-    >
-      <h2 id="trabajos-cargados" className="mb-group text-section font-regular sm:mb-block">
-        Trabajos Cargados
-      </h2>
-      <div className="mb-group grid grid-cols-1 gap-group sm:mb-block sm:grid-cols-2 md:grid-cols-4">
-        <Field label="Desde">
-          <DatePicker
-            value={desde}
-            max={hasta}
-            onChange={(fecha) => {
-              if (!fecha) return
-              setDesde(fecha)
-              if (fecha > hasta) setHasta(fecha)
-            }}
+    <>
+      <div className="flex flex-col gap-snug">
+        <Segmented
+          label="Filtrar por estado"
+          value={estado}
+          onValueChange={(valor) => setEstado(valor as Estado)}
+          className="h-control max-w-full self-start overflow-x-auto"
+          options={ESTADOS.map(({ value, label }) => ({ value, label, count: cuantos(value) }))}
+        />
+        {/* Buscar, período y ubicación en una sola línea (en celular, una debajo de otra), del mismo alto. */}
+        <div className="flex flex-col gap-snug md:flex-row md:items-center">
+          <InputGroup
+            type="search"
+            aria-label="Buscar trabajos"
+            placeholder="Buscar tarea, código o rubro"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            onClear={() => setBusqueda("")}
+            start={<Search />}
+            groupClassName="min-w-0 md:flex-1"
           />
-        </Field>
-        <Field label="Hasta">
-          <DatePicker
-            value={hasta}
-            min={desde}
-            onChange={(fecha) => {
-              if (!fecha) return
-              setHasta(fecha)
-              if (fecha < desde) setDesde(fecha)
-            }}
+          <DateRangePicker value={periodo} onChange={setPeriodo} aria-label="Período" placeholder="Todas las fechas" className="md:w-64" />
+          <Combobox
+            options={ubicaciones}
+            value={ubicacion}
+            onValueChange={setUbicacion}
+            placeholder="Toda la obra"
+            searchPlaceholder="Buscar nivel o unidad"
+            emptyText="No hay niveles ni unidades con ese nombre."
+            aria-label="Ubicación"
+            className="md:w-56"
           />
-        </Field>
-        <Field label="Nivel">
-          <Select
-            value={nivel}
-            onValueChange={(valor) => {
-              setNivel(valor)
-              setUnidad(TODAS_LAS_UNIDADES)
-            }}
-          >
-            <SelectItem value={TODOS_LOS_NIVELES}>Todos los niveles</SelectItem>
-            {data.floors.map((item) => (
-              <SelectItem key={item.id} value={item.id} title={item.name}>
-                {getFloorDisplayLabel(item)}
-              </SelectItem>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Unidad" description={piso ? undefined : "Seleccioná un nivel primero"}>
-          <Select
-            value={piso ? unidad : undefined}
-            onValueChange={setUnidad}
-            disabled={!piso}
-            placeholder="Todas las unidades"
-          >
-            <SelectItem value={TODAS_LAS_UNIDADES}>Todas las unidades</SelectItem>
-            {unidades.map((u) => (
-              <SelectItem key={u.id} value={u.id} title={u.titulo}>
-                {u.etiqueta}
-              </SelectItem>
-            ))}
-          </Select>
-        </Field>
+        </div>
       </div>
-      {visibles.length === 0 ? (
-        <p
-          role="status"
-          className="rounded-control border border-dashed border-line px-group py-8 text-center text-body text-ink-muted"
-        >
-          No hay trabajos cargados para los filtros seleccionados.
-        </p>
-      ) : (
-        <>
-          <p role="status" className="sr-only">
-            {visibles.length} {visibles.length === 1 ? "trabajo" : "trabajos"}
-          </p>
-          <ul className="flex flex-col gap-compact">
-            {visibles.map((t) => (
-              <FilaDeTrabajo key={t.id} trabajo={t} pendiente={pendientes?.get(t.id)} alAbrir={() => alAbrir(t.id)} />
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
+
+      <DataTable
+        caption="Trabajos cargados"
+        columns={columnasDe(pendientes, alAbrir)}
+        rows={filas}
+        getRowId={(t) => t.id}
+        defaultSort={{ key: "fecha", direction: "desc" }}
+        rowActions={(t) => {
+          // Lo que todavía no llegó al servidor no tiene detalle para abrir.
+          const pendiente = pendientes?.get(t.id)
+          if (pendiente && !pendiente.soloCertificacion) return null
+          return (
+            <Button variant="outline" size="compact" onClick={() => alAbrir(t.id)}>
+              <Icon icon={Eye} size="xs" /> Ver detalle<span className="sr-only"> de {t.name}</span>
+            </Button>
+          )
+        }}
+        empty={
+          <EmptyState
+            icon={ClipboardList}
+            size="compact"
+            title={data.tasks.length === 0 ? "Todavía no hay trabajos cargados" : "No hay trabajos con estos filtros"}
+            description={data.tasks.length === 0 ? "Cargá el primer avance del día." : "Probá con otro período o con toda la obra."}
+            action={
+              data.tasks.length > 0 ? (
+                <Button variant="outline" size="compact" onClick={quitarFiltros}>
+                  Quitar filtros
+                </Button>
+              ) : undefined
+            }
+          />
+        }
+      />
+    </>
   )
 }
 
@@ -272,7 +308,15 @@ export type TrabajoDiarioProps = {
 export function TrabajoDiario({ projectId, data, aviso, pendientes }: TrabajoDiarioProps) {
   const toast = useToast()
   const queryClient = useQueryClient()
-  const [cargando, setCargando] = useState(false)
+  // Desde el Resumen, «Cargar avance» llega con ?cargar=1 y abre la carga directo.
+  const searchParams = useSearchParams()
+  const [cargando, setCargando] = useState(() => searchParams.get("cargar") === "1")
+  useEffect(() => {
+    if (!searchParams.has("cargar")) return
+    const url = new URL(window.location.href)
+    url.searchParams.delete("cargar")
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`)
+  }, [searchParams])
   const [trabajoAbierto, setTrabajoAbierto] = useState<string | null>(null)
   const [detalleAbierto, setDetalleAbierto] = useState(false)
 
@@ -285,24 +329,21 @@ export function TrabajoDiario({ projectId, data, aviso, pendientes }: TrabajoDia
           {aviso}
         </p>
       ) : null}
-      <div className="flex flex-col gap-group sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-compact">
-          <h1 className="text-title">Trabajo Diario</h1>
-          <p className="flex items-center gap-compact text-body text-ink-muted">
-            <Icon icon={Calendar} />
-            {formatArgentinaTodayLabel()}
-          </p>
-        </div>
-        {cargando ? (
-          <Button size="large" variant="outline" className="w-full sm:w-auto" onClick={salirDeCargar}>
-            <Icon icon={X} /> Cancelar
-          </Button>
-        ) : (
-          <Button size="large" className="w-full sm:w-auto" onClick={() => setCargando(true)}>
-            <Icon icon={Plus} size="md" /> Cargar nuevo avance
-          </Button>
-        )}
-      </div>
+      <PageHeader
+        title="Trabajo diario"
+        description={`Lo que cargó el equipo en la obra. Hoy es ${formatArgentinaTodayLabel().toLowerCase()}.`}
+        actions={
+          cargando ? (
+            <Button variant="outline" onClick={salirDeCargar}>
+              <Icon icon={X} /> Cancelar
+            </Button>
+          ) : (
+            <Button onClick={() => setCargando(true)}>
+              <Icon icon={Plus} /> Cargar avance
+            </Button>
+          )
+        }
+      />
 
       {cargando ? (
         <CargarAvance
@@ -350,22 +391,29 @@ export function TrabajoDiarioCargando() {
       <div className="flex flex-col gap-group sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-compact">
           <Skeleton className="h-8 w-50" />
-          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-4 w-[min(100%,360px)]" />
         </div>
-        <Skeleton className="h-control-large w-full rounded-control sm:w-52" />
+        <Skeleton className="h-10 w-full sm:w-40" />
       </div>
-      <div className="flex flex-col gap-group rounded-surface border border-line bg-canvas-raised p-group shadow-hint sm:p-block">
-        <Skeleton className="h-6 w-45" />
-        <div className="grid grid-cols-1 gap-group sm:grid-cols-2 md:grid-cols-4">
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="flex flex-col gap-compact">
-              <Skeleton className="h-3 w-14" />
-              <Skeleton className="h-control rounded-control" />
-            </div>
-          ))}
+      <div className="flex flex-col gap-snug">
+        <Skeleton className="h-10 w-[min(100%,520px)]" />
+        <div className="flex flex-col gap-snug md:flex-row">
+          <Skeleton className="h-10 w-full md:flex-1" />
+          <Skeleton className="h-10 w-full md:w-64" />
+          <Skeleton className="h-10 w-full md:w-56" />
         </div>
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-16 rounded-control" />
+      </div>
+      <div className="rounded-surface border border-line bg-canvas-raised">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="flex items-center gap-group border-b border-line p-group last:border-b-0">
+            <Skeleton className="h-4 w-16" />
+            <div className="flex flex-1 flex-col gap-related">
+              <Skeleton className="h-4 w-[min(100%,240px)]" />
+              <Skeleton className="h-3 w-20" />
+            </div>
+            <Skeleton className="hidden h-4 w-28 md:block" />
+            <Skeleton className="h-6 w-24" />
+          </div>
         ))}
       </div>
     </div>

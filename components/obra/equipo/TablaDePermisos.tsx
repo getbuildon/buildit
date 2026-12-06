@@ -11,6 +11,7 @@ import {
   PROJECT_PERMISSION_DISPLAY_COLUMNS,
   PROJECT_PERMISSION_TABLE,
   PROJECT_ROLE_PERMISSION_TOOLTIPS,
+  PROJECT_USER_TYPE_SHORT_DESCRIPTION,
   type ProjectPermissionValue,
 } from "@/lib/project/projectPermissions"
 
@@ -33,8 +34,11 @@ function Casillero({ valor }: { valor: ProjectPermissionValue }) {
   )
 }
 
-/** Qué puede hacer cada tipo de usuario. El ícono de info de cada columna explica el tipo y sus roles. */
-export function TablaDePermisos() {
+/**
+ * Qué puede hacer cada tipo de usuario. Con `conDescripciones`, lo que hace cada tipo queda a
+ * la vista bajo su nombre; sin eso, en el ícono de info de la columna.
+ */
+export function TablaDePermisos({ conDescripciones = false }: { conDescripciones?: boolean }) {
   return (
     <div role="region" aria-label="Tabla de permisos" tabIndex={0} className="focus-ring overflow-x-auto rounded-control">
       <table className="w-full min-w-160 border-collapse text-body">
@@ -47,9 +51,10 @@ export function TablaDePermisos() {
             {PROJECT_PERMISSION_DISPLAY_COLUMNS.map((columna) => {
               const ayuda = PROJECT_ROLE_PERMISSION_TOOLTIPS[columna]
               return (
-                <th key={columna} scope="col" className="h-10 px-compact text-center text-label">
+                <th key={columna} scope="col" className={cn("px-compact text-center text-label", conDescripciones ? "py-snug align-top" : "h-10")}>
                   <span className="inline-flex items-center gap-1.5">
                     {columna}
+                    {conDescripciones ? null : (
                     <Tooltip
                       content={
                         <span className="flex flex-col gap-related text-center">
@@ -66,7 +71,11 @@ export function TablaDePermisos() {
                         <Icon icon={Info} size="xs" />
                       </button>
                     </Tooltip>
+                    )}
                   </span>
+                  {conDescripciones ? (
+                    <span className="mt-related block text-meta font-regular text-ink-muted">{PROJECT_USER_TYPE_SHORT_DESCRIPTION[columna]}</span>
+                  ) : null}
                 </th>
               )
             })}

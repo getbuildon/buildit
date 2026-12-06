@@ -55,6 +55,14 @@ export const PROJECT_ROLE_PERMISSION_TOOLTIPS: Record<
   },
 }
 
+/** Qué hace cada tipo, en una línea: va a la vista en Equipo y al elegir el rol. */
+export const PROJECT_USER_TYPE_SHORT_DESCRIPTION: Record<ProjectPermissionDisplayColumn, string> = {
+  Admin: "Configura la obra, el equipo y los permisos; certifica y edita tareas.",
+  Supervisor: "Supervisa avances, certifica tareas, edita estados y ve el registro de cambios.",
+  Operador: "Carga avances y edita tareas en la obra, sin configurar ni certificar.",
+  Cliente: "Entra al portal del cliente y ve el avance de su unidad.",
+}
+
 export type ProjectPermissionKey =
   | "addUsers"
   | "editPermissions"

@@ -517,3 +517,13 @@
   box-shadow: none;
 }
 
+
+/* Los campos de búsqueda (type="search") traen una cruz del navegador para borrar. Los
+   nuestros ya tienen su propio botón de borrar: sin esto se veían dos cruces. */
+@layer base {
+  input[type="search"]::-webkit-search-cancel-button,
+  input[type="search"]::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+}

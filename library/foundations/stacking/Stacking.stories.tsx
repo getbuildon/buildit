@@ -5,8 +5,8 @@ const layers = [
   { token: "--z-base · z-(--z-base)", title: "Base · 0", uses: "El contenido de la página." },
   { token: "--z-raised · z-(--z-raised)", title: "Levantado · 10", uses: "Card levantada, encabezado sticky dentro de una tabla." },
   { token: "--z-sticky · z-(--z-sticky)", title: "Fijo · 20", uses: "Header y barras fijas de la pantalla." },
-  { token: "--z-overlay · z-(--z-overlay)", title: "Overlay · 40", uses: "Popover, menú, select, date picker." },
   { token: "--z-modal · z-(--z-modal)", title: "Modal · 50", uses: "Diálogo y su velo." },
+  { token: "--z-overlay · z-(--z-overlay)", title: "Overlay · 55", uses: "Popover, menú, select, date picker. Va arriba del diálogo porque se abren desde adentro." },
   { token: "--z-toast · z-(--z-toast)", title: "Aviso · 60", uses: "Toasts: arriba de todo, también de un diálogo." },
 ] as const
 

@@ -1,7 +1,7 @@
 "use client"
 
 import { useQueryClient } from "@tanstack/react-query"
-import { AlertTriangle, Clock, Info, Link2, Mail, Phone, Plus, RefreshCw, SquarePen, Trash2, Users, X } from "lucide-react"
+import { AlertTriangle, Clock, Home, Link2, Mail, MoreHorizontal, Plus, RefreshCw, Search, SquarePen, Trash2, UserPlus, Users } from "lucide-react"
 import { useMemo, useState, type FormEvent } from "react"
 
 import { Avatar } from "@/library/atoms/avatar/Avatar"
@@ -12,12 +12,19 @@ import { Icon } from "@/library/atoms/icon/Icon"
 import { Input } from "@/library/atoms/input/Input"
 import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
 import { Tag } from "@/library/atoms/tag/Tag"
+import { Link } from "@/library/atoms/link/Link"
 import { Tooltip } from "@/library/atoms/tooltip/Tooltip"
 import { ConfirmDialog } from "@/library/molecules/confirm-dialog/ConfirmDialog"
 import { Dialog, DialogContent } from "@/library/molecules/dialog/Dialog"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { Field } from "@/library/molecules/field/Field"
+import { InputGroup } from "@/library/molecules/input-group/InputGroup"
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/library/molecules/menu/Menu"
 import { Notice } from "@/library/molecules/notice/Notice"
+import { Segmented } from "@/library/molecules/segmented/Segmented"
+import { DataTable, type DataTableColumn } from "@/library/organisms/data-table/DataTable"
+import { MetricCard, MetricStrip } from "@/library/organisms/metric/Metric"
+import { PageHeader } from "@/library/organisms/page-header/PageHeader"
 
 import type {
   ProjectClient,
@@ -26,7 +33,7 @@ import type {
   ProjectClientUnit,
   ProjectUnitOption,
 } from "@/app/project/[projectId]/clientes/actions"
-import { ElegirUnidades } from "@/components/obra/clientes/ElegirUnidades"
+import { ElegirUnidades, nombreDeUnidad } from "@/components/obra/clientes/ElegirUnidades"
 import { useProjectPermission } from "@/components/project-shell/ProjectAccessProvider"
 import { useToast } from "@/components/ui/toast"
 import {
@@ -44,22 +51,22 @@ import type { ClientSeatSummary } from "@/lib/company/subscriptionTypes"
 import { invalidateProjectQueries } from "@/lib/project/invalidateProjectQueries"
 
 /**
- * Clientes armado con la librería BuildOn: es «Pantallas/Obra/Clientes · Como hoy» del
- * catálogo con los datos de verdad. Los compradores de cada unidad (con acceso al portal) y
- * las invitaciones pendientes en la misma lista: agregar, editar datos y unidades, quitar,
- * y para las invitaciones copiar el link, reenviarla o revocarla.
+ * Clientes con la librería BuildOn: es «Pantallas/Obra/Clientes · Propuesta» del catálogo con
+ * los datos de verdad. Arriba, los lugares del plan, las unidades sin cliente y las invitaciones
+ * pendientes. Clientes e invitaciones en una tabla con pestañas y búsqueda; invitar en un
+ * diálogo (también desde una unidad sin cliente), editar, quitar, copiar el link y reenviar.
+ * Mismos datos y pedidos que antes: nada nuevo contra el servidor.
  */
 
 const ENVOLTORIO = "mx-auto flex w-full max-w-255.5 flex-col gap-group py-compact sm:gap-block sm:py-block"
 const PATRON_DE_MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const SIN_CONEXION = "No pudimos conectarnos. Revisá la señal y probá de nuevo."
-// Mismo texto que el resto de los contadores de lugares del plan (lib/company/projectSubscriptionLimits).
-const AYUDA_DE_LUGARES = "Cantidad de usuarios sobre el máximo disponible para cada rol según tu plan."
 
-type Persona = { firstName: string; lastName: string }
-const nombreDe = (p: Persona) => `${p.firstName} ${p.lastName}`
+type Persona = { firstName: string; lastName: string; email: string }
+/** Nombre y apellido; si no los cargó, el mail hace de nombre (así nunca queda vacío ni con «?»). */
+const nombreDe = (p: Persona) => `${p.firstName} ${p.lastName}`.trim() || p.email
+const tieneNombre = (p: Persona) => `${p.firstName} ${p.lastName}`.trim() !== ""
 
-type Fila = { tipo: "cliente"; cliente: ProjectClient } | { tipo: "invitacion"; invitacion: ProjectClientInvitation }
 type Objetivo = { tipo: "cliente"; id: string } | { tipo: "invitacion"; id: string }
 
 type Formulario = { nombre: string; apellido: string; mail: string; telefono: string; unidades: string[] }
@@ -117,114 +124,91 @@ async function intentar<T extends { ok: boolean }>(accion: () => Promise<T>): Pr
   }
 }
 
-/* ------------------------------------------------------------------ Filas */
+/* ------------------------------------------------------------------ Tabla */
 
-function Unidades({ lista }: { lista: ProjectClientUnit[] }) {
-  if (lista.length === 0) return <div aria-hidden className="hidden md:block md:w-50 md:shrink-0" />
+type Fila = { tipo: "cliente"; id: string; cliente: ProjectClient } | { tipo: "invitacion"; id: string; invitacion: ProjectClientInvitation }
+type Vista = "todos" | "activos" | "invitaciones"
+
+const personaDe = (f: Fila) => (f.tipo === "cliente" ? f.cliente : f.invitacion)
+
+function Unidades({ lista, de }: { lista: ProjectClientUnit[]; de: string }) {
+  if (lista.length === 0) return <span className="text-ink-muted">—</span>
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-compact md:w-50 md:shrink-0 md:justify-end md:gap-snug">
-      <span className="text-label whitespace-nowrap">
-        {lista.length} {lista.length === 1 ? "unidad" : "unidades"}
-      </span>
-      <ul className="flex flex-wrap items-center gap-related" aria-label="Unidades">
-        {lista.map((u) => (
-          <li key={u.id}>
-            {/* El código se ve; el nombre completo lo lee el lector de pantalla. */}
-            <span className="sr-only">{u.label}</span>
-            <Tag tone="naranja" title={u.label} aria-hidden>
-              {u.pillLabel}
-            </Tag>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ul className="flex flex-wrap gap-related" aria-label={`Unidades de ${de}`}>
+      {lista.map((u) => (
+        <li key={u.id}>
+          {/* El código se ve; el nombre completo lo lee el lector de pantalla. */}
+          <span className="sr-only">{u.label}</span>
+          <Tag tone="naranja" title={u.label} aria-hidden>
+            {u.pillLabel}
+          </Tag>
+        </li>
+      ))}
+    </ul>
   )
 }
 
-function FilaDeCliente({
-  fila,
-  puedeEditar,
-  ocupada,
-  alEditar,
-  alQuitar,
-  alCopiar,
-  alReenviar,
-}: {
-  fila: Fila
-  puedeEditar: boolean
-  /** Qué acción de esta invitación está en curso (copiar o reenviar). */
-  ocupada: "copiar" | "reenviar" | null
-  alEditar: () => void
-  alQuitar: () => void
-  alCopiar: () => void
-  alReenviar: () => void
-}) {
-  const pendiente = fila.tipo === "invitacion"
-  const persona = fila.tipo === "cliente" ? fila.cliente : fila.invitacion
-  const nombre = nombreDe(persona)
-  const bloqueada = !puedeEditar || ocupada !== null
-
-  const acciones = pendiente ? (
-    <>
-      <IconButton icon={Link2} label={`Copiar link de ${nombre}`} size="compact" disabled={bloqueada} loading={ocupada === "copiar"} onClick={alCopiar} />
-      <IconButton icon={RefreshCw} label={`Reenviar invitación a ${nombre}`} size="compact" disabled={bloqueada} loading={ocupada === "reenviar"} onClick={alReenviar} />
-      <IconButton icon={SquarePen} label={`Editar invitación de ${nombre}`} size="compact" disabled={bloqueada} onClick={alEditar} />
-      <IconButton icon={Trash2} label={`Revocar invitación de ${nombre}`} size="compact" disabled={bloqueada} onClick={alQuitar} />
-    </>
-  ) : (
-    <>
-      <IconButton icon={SquarePen} label={`Editar a ${nombre}`} size="compact" disabled={bloqueada} onClick={alEditar} />
-      <IconButton icon={Trash2} label={`Quitar a ${nombre}`} size="compact" disabled={bloqueada} onClick={alQuitar} />
-    </>
-  )
-
-  return (
-    <li className="border-b border-line p-group last:border-b-0">
-      <div className="flex flex-col gap-snug md:flex-row md:items-center md:gap-group">
-        <div className="flex min-w-0 items-start gap-snug md:flex-1">
+const COLUMNAS: DataTableColumn<Fila>[] = [
+  {
+    key: "cliente",
+    header: "Cliente",
+    sortValue: (f) => nombreDe(personaDe(f)).toLowerCase(),
+    cell: (f) => {
+      const p = personaDe(f)
+      return (
+        <span className="flex min-w-0 items-center gap-snug">
           <Avatar
-            name={nombre}
-            src={fila.tipo === "cliente" ? fila.cliente.avatarUrl : null}
-            size="md"
-            tone={pendiente ? undefined : "naranja"}
-            className={pendiente ? "bg-canvas-track text-ink-muted" : undefined}
+            name={nombreDe(p)}
+            src={f.tipo === "cliente" ? f.cliente.avatarUrl : null}
+            size="sm"
+            tone={f.tipo === "cliente" ? "naranja" : undefined}
           />
-          <div className="flex min-w-0 flex-1 items-start justify-between gap-compact">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-compact">
-                <h3 className="truncate text-label">{nombre}</h3>
-                {pendiente ? (
-                  <Badge tone="caution" size="compact" icon={Clock}>
-                    Pendiente
-                  </Badge>
-                ) : null}
-              </div>
-              <div className="mt-related flex flex-col gap-related text-body text-ink-muted sm:flex-row sm:flex-wrap sm:items-center sm:gap-snug">
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <Icon icon={Mail} size="xs" className="shrink-0" />
-                  <span className="sr-only">Mail: </span>
-                  <span className="truncate">{persona.email}</span>
-                </span>
-                {persona.phone ? (
-                  <span className="flex items-center gap-1.5">
-                    <Icon icon={Phone} size="xs" className="shrink-0" />
-                    <span className="sr-only">Teléfono: </span>
-                    {persona.phone}
-                  </span>
-                ) : null}
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-related md:hidden">{acciones}</div>
-          </div>
-        </div>
-        <div className="flex items-center justify-between gap-snug border-t border-line pt-snug md:border-0 md:pt-0">
-          <Unidades lista={persona.units} />
-          <div className="hidden shrink-0 items-center gap-related md:flex">{acciones}</div>
-        </div>
-      </div>
-    </li>
-  )
-}
+          <span className="flex min-w-0 flex-col">
+            <span id={`${f.id}-primary`} className="truncate text-label">
+              {nombreDe(p)}
+            </span>
+            {tieneNombre(p) ? <span className="truncate text-meta text-ink-muted">{p.email}</span> : null}
+          </span>
+        </span>
+      )
+    },
+  },
+  {
+    key: "celular",
+    header: "Celular",
+    hideBelow: "lg",
+    cell: (f) => {
+      const tel = personaDe(f).phone
+      return tel ? (
+        <Link href={`tel:${tel.replace(/\s/g, "")}`} tone="ink" className="whitespace-nowrap no-underline hover:underline">
+          {tel}
+        </Link>
+      ) : (
+        <span className="text-ink-muted">—</span>
+      )
+    },
+  },
+  {
+    key: "unidades",
+    header: "Unidades",
+    sortValue: (f) => personaDe(f).units[0]?.pillLabel ?? "",
+    cell: (f) => <Unidades lista={personaDe(f).units} de={nombreDe(personaDe(f))} />,
+  },
+  {
+    key: "portal",
+    header: "Portal",
+    hideBelow: "md",
+    sortValue: (f) => (f.tipo === "cliente" ? "1" : "0"),
+    cell: (f) =>
+      f.tipo === "invitacion" ? (
+        <Badge tone="caution" icon={Clock} className="rounded-compact">
+          Invitación pendiente
+        </Badge>
+      ) : (
+        <span className="text-ink-muted">Con acceso</span>
+      ),
+  },
+]
 
 /* ------------------------------------------------------------------ Editar */
 
@@ -302,7 +286,7 @@ function EditarCliente({
     >
       <div className="flex flex-col gap-group">
         <div className="flex items-center gap-snug rounded-control border border-line bg-canvas-sunken px-group py-snug">
-          <Avatar name={nombreDe(persona)} src={fila.tipo === "cliente" ? fila.cliente.avatarUrl : null} size="md" />
+          <Avatar name={nombreDe(persona)} src={fila.tipo === "cliente" ? fila.cliente.avatarUrl : null} size="md" tone={fila.tipo === "cliente" ? "naranja" : undefined} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-compact">
               <p className="truncate text-label">{nombreDe(persona)}</p>
@@ -312,10 +296,12 @@ function EditarCliente({
                 </Badge>
               ) : null}
             </div>
-            <p className="flex items-center gap-1.5 text-meta text-ink-muted">
-              <Icon icon={Mail} size="xs" className="shrink-0" />
-              <span className="truncate">{persona.email}</span>
-            </p>
+            {tieneNombre(persona) ? (
+              <p className="flex items-center gap-1.5 text-meta text-ink-muted">
+                <Icon icon={Mail} size="xs" className="shrink-0" />
+                <span className="truncate">{persona.email}</span>
+              </p>
+            ) : null}
           </div>
         </div>
         {!enLinea ? <Notice tone="caution">{AVISO_SIN_SENAL_PARA_CAMBIOS}</Notice> : null}
@@ -341,7 +327,7 @@ function EditarCliente({
               disabled={fila.tipo === "cliente"}
             />
           </Field>
-          <Field label="Teléfono" optional>
+          <Field label="Celular" optional>
             <Input type="tel" value={form.telefono} onChange={(e) => cambiar("telefono", e.target.value)} placeholder="+54 9 351 123 4567" autoComplete="off" />
           </Field>
           <Field label="Unidades" required error={errorDe("unidades")} className="sm:col-span-2">
@@ -355,6 +341,120 @@ function EditarCliente({
         ) : null}
       </div>
     </DialogContent>
+  )
+}
+
+/* ------------------------------------------------------------------ Invitar */
+
+type Enviar = (datos: { firstName: string; lastName: string; email: string; phone: string | null; unitIds: string[] }) => Promise<string | null>
+
+/** Invitar un cliente. Se monta de nuevo cada vez que se abre: arranca vacío o con la unidad elegida. */
+function InvitarCliente({
+  unidadesIniciales,
+  unidades,
+  ocupadas,
+  mailsTomados,
+  lugares,
+  enLinea,
+  alCerrar,
+  alEnviar,
+}: {
+  unidadesIniciales: string[]
+  unidades: ProjectUnitOption[]
+  ocupadas: Set<string>
+  mailsTomados: Set<string>
+  lugares: ClientSeatSummary | null
+  enLinea: boolean
+  alCerrar: () => void
+  alEnviar: Enviar
+}) {
+  const [form, setForm] = useState<Formulario>({ ...FORMULARIO_VACIO, unidades: unidadesIniciales })
+  const [error, setError] = useState<ErrorDeFormulario>(null)
+  const [enviando, setEnviando] = useState(false)
+  const sinLugar = lugares ? lugares.usage >= lugares.limit : false
+  const libres = unidades.filter((u) => !ocupadas.has(u.id)).length
+  const cambiar = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => {
+    setForm((previo) => ({ ...previo, [campo]: valor }))
+    if (error) setError(null)
+  }
+  const errorDe = (campo: Campo) => (error?.campo === campo ? error.mensaje : undefined)
+
+  const enviar = async (evento: FormEvent) => {
+    evento.preventDefault()
+    if (enviando || sinLugar) return
+    const resultado = validar(form, { conMail: true, mailsUsados: mailsTomados })
+    if ("error" in resultado) return setError(resultado.error)
+    setEnviando(true)
+    setError(null)
+    const falla = await alEnviar(resultado.datos)
+    setEnviando(false)
+    if (falla === null) return alCerrar()
+    setError({ mensaje: falla })
+  }
+
+  const elegidas = form.unidades.map((id) => unidades.find((u) => u.id === id)).filter((u): u is ProjectUnitOption => u != null)
+
+  return (
+    <Dialog open onOpenChange={(abierto) => !abierto && !enviando && alCerrar()}>
+      <DialogContent
+        size="wide"
+        title="Invitar cliente"
+        description="Le llega un mail para entrar al portal y ver el avance de sus unidades."
+        footer={
+          <>
+            <Button variant="outline" disabled={enviando} onClick={alCerrar}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="invitar-cliente" loading={enviando} loadingLabel="Enviando" disabled={!enLinea || sinLugar}>
+              <Icon icon={UserPlus} /> Enviar invitación
+            </Button>
+          </>
+        }
+      >
+        <form id="invitar-cliente" noValidate onSubmit={(e) => void enviar(e)} className="flex flex-col gap-group">
+          {!enLinea ? <Notice tone="caution">{AVISO_SIN_SENAL_PARA_CAMBIOS}</Notice> : null}
+          {sinLugar ? <Notice tone="caution">No quedan lugares para clientes en el plan de la obra.</Notice> : null}
+          <div className="grid gap-snug sm:grid-cols-2">
+            <Field label="Nombre" required error={errorDe("nombre")}>
+              <Input value={form.nombre} onChange={(e) => cambiar("nombre", e.target.value)} autoComplete="off" />
+            </Field>
+            <Field label="Apellido" required error={errorDe("apellido")}>
+              <Input value={form.apellido} onChange={(e) => cambiar("apellido", e.target.value)} autoComplete="off" />
+            </Field>
+          </div>
+          <Field label="Mail" required error={errorDe("mail")}>
+            <Input type="email" value={form.mail} onChange={(e) => cambiar("mail", e.target.value)} placeholder="correo@ejemplo.com" autoComplete="off" />
+          </Field>
+          <Field label="Celular" optional>
+            <Input type="tel" value={form.telefono} onChange={(e) => cambiar("telefono", e.target.value)} placeholder="+54 9 351 123 4567" autoComplete="off" />
+          </Field>
+          <Field
+            label="Unidades"
+            required
+            error={errorDe("unidades")}
+            description={libres === 1 ? "Queda 1 unidad sin cliente." : `Quedan ${libres} unidades sin cliente.`}
+          >
+            <ElegirUnidades opciones={unidades} ocupadas={ocupadas} value={form.unidades} onChange={(ids) => cambiar("unidades", ids)} disabled={enviando} />
+          </Field>
+          {elegidas.length > 0 ? (
+            <ul className="-mt-compact flex flex-wrap gap-related" aria-label="Unidades elegidas">
+              {elegidas.map((u) => (
+                <li key={u.id}>
+                  <Tag tone="naranja" onRemove={enviando ? undefined : () => cambiar("unidades", form.unidades.filter((id) => id !== u.id))}>
+                    {nombreDeUnidad(u)}
+                  </Tag>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {error && !error.campo ? (
+            <p role="alert" className="text-body text-fn-danger">
+              {error.mensaje}
+            </p>
+          ) : null}
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -374,6 +474,9 @@ export type ClientesProps = {
   aviso?: string | null
 }
 
+const cantidad = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
+const sinTildes = (texto: string) => texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+
 export function Clientes({ projectId, data, aviso }: ClientesProps) {
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -386,13 +489,13 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
   const { clients: clientes, pendingInvitations: invitaciones, seatSummary: lugares } = vigente
   const unidades = data.unitOptions
 
-  const [mostrarForm, setMostrarForm] = useState(false)
-  const [form, setForm] = useState<Formulario>(FORMULARIO_VACIO)
-  const [errorForm, setErrorForm] = useState<ErrorDeFormulario>(null)
-  const [agregando, setAgregando] = useState(false)
+  const [vista, setVista] = useState<Vista>("todos")
+  const [busqueda, setBusqueda] = useState("")
+  /** El diálogo de invitar: `vez` cambia en cada apertura para que arranque de cero. */
+  const [invitando, setInvitando] = useState<{ unidades: string[]; vez: number } | null>(null)
   const [editando, setEditando] = useState<Objetivo | null>(null)
   const [quitando, setQuitando] = useState<Fila | null>(null)
-  const [ocupada, setOcupada] = useState<{ id: string; accion: "copiar" | "reenviar" } | null>(null)
+  const [ocupada, setOcupada] = useState<string | null>(null)
 
   /** Aplica un cambio ya guardado sobre lo que se ve, hasta que llegue la versión nueva. */
   const actualizar = (cambio: (actual: Local) => Partial<Local>) =>
@@ -413,50 +516,42 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
   }
 
   const ocupadasTodas = useMemo(() => unidadesOcupadas(clientes, invitaciones), [clientes, invitaciones])
-  const filas: Fila[] = [
-    ...clientes.map((cliente) => ({ tipo: "cliente" as const, cliente })),
-    ...invitaciones.map((invitacion) => ({ tipo: "invitacion" as const, invitacion })),
+  const sinCliente = unidades.filter((u) => !ocupadasTodas.has(u.id))
+
+  const todas: Fila[] = [
+    ...clientes.map((cliente) => ({ tipo: "cliente" as const, id: `c-${cliente.userId}`, cliente })),
+    ...invitaciones.map((invitacion) => ({ tipo: "invitacion" as const, id: `i-${invitacion.invitationId}`, invitacion })),
   ]
+  const consulta = sinTildes(busqueda.trim())
+  const enLaVista = vista === "activos" ? clientes.length : vista === "invitaciones" ? invitaciones.length : todas.length
+  const filas = todas.filter((f) => {
+    if (vista === "activos" && f.tipo !== "cliente") return false
+    if (vista === "invitaciones" && f.tipo !== "invitacion") return false
+    if (!consulta) return true
+    const p = personaDe(f)
+    return sinTildes(`${nombreDe(p)} ${p.email} ${p.units.map((u) => `${u.pillLabel} ${u.label}`).join(" ")}`).includes(consulta)
+  })
+
   const filaEditada =
     editando?.tipo === "cliente"
-      ? filas.find((f) => f.tipo === "cliente" && f.cliente.userId === editando.id)
+      ? todas.find((f) => f.tipo === "cliente" && f.cliente.userId === editando.id)
       : editando
-        ? filas.find((f) => f.tipo === "invitacion" && f.invitacion.invitationId === editando.id)
+        ? todas.find((f) => f.tipo === "invitacion" && f.invitacion.invitationId === editando.id)
         : undefined
 
-  const abrirForm = () => {
-    setForm(FORMULARIO_VACIO)
-    setErrorForm(null)
-    setMostrarForm(true)
-  }
-  const cerrarForm = () => {
-    setForm(FORMULARIO_VACIO)
-    setErrorForm(null)
-    setMostrarForm(false)
-  }
-  const cambiarForm = <K extends keyof Formulario>(campo: K, valor: Formulario[K]) => {
-    setForm((previo) => ({ ...previo, [campo]: valor }))
-    if (errorForm) setErrorForm(null)
-  }
-  const errorDe = (campo: Campo) => (errorForm?.campo === campo ? errorForm.mensaje : undefined)
+  const abrirInvitar = (unidadesIniciales: string[] = []) =>
+    setInvitando((previo) => ({ unidades: unidadesIniciales, vez: (previo?.vez ?? 0) + 1 }))
 
-  const agregar = async (evento: FormEvent) => {
-    evento.preventDefault()
-    if (!puedeEditar || agregando) return
-    const resultado = validar(form, { conMail: true, mailsUsados: mailsUsados(clientes, invitaciones) })
-    if ("error" in resultado) return setErrorForm(resultado.error)
-    setAgregando(true)
-    setErrorForm(null)
-    const respuesta = await intentar(() => invitarCliente(projectId, resultado.datos))
-    setAgregando(false)
-    if (!respuesta.ok) return setErrorForm({ mensaje: "error" in respuesta ? respuesta.error : SIN_CONEXION })
+  const invitar: Enviar = async (datos) => {
+    const respuesta = await intentar(() => invitarCliente(projectId, datos))
+    if (!respuesta.ok) return "error" in respuesta ? respuesta.error : SIN_CONEXION
     const nueva = respuesta.invitation
     actualizar((actual) => ({
       pendingInvitations: [...actual.pendingInvitations.filter((i) => i.invitationId !== nueva.invitationId), nueva],
     }))
     toast.success(`Invitación enviada a ${nueva.email}.`)
-    cerrarForm()
     refrescar()
+    return null
   }
 
   const guardarCliente: GuardarCliente = async (userId, datos) => {
@@ -482,7 +577,7 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
   }
 
   const copiarLink = async (invitationId: string) => {
-    setOcupada({ id: invitationId, accion: "copiar" })
+    setOcupada(invitationId)
     const respuesta = await intentar(() => enlaceDeInvitacionDeCliente(invitationId, projectId))
     setOcupada(null)
     if (!respuesta.ok) return toast.error("error" in respuesta ? respuesta.error : SIN_CONEXION)
@@ -495,11 +590,11 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
   }
 
   const reenviar = async (invitationId: string) => {
-    setOcupada({ id: invitationId, accion: "reenviar" })
+    setOcupada(invitationId)
     const respuesta = await intentar(() => reenviarInvitacionDeCliente(invitationId, projectId))
     setOcupada(null)
     if (!respuesta.ok) return toast.error("error" in respuesta ? respuesta.error : SIN_CONEXION)
-    toast.success("Confirmación reenviada. El enlace anterior deja de funcionar.")
+    toast.success("Invitación reenviada. El enlace anterior deja de funcionar.")
   }
 
   /** Quitar un cliente o revocar una invitación. Si falla, el diálogo queda abierto. */
@@ -527,9 +622,42 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
     refrescar()
   }
 
-  const idDe = (f: Fila) => (f.tipo === "cliente" ? f.cliente.userId : f.invitacion.invitationId)
-  const objetivoDe = (f: Fila): Objetivo => (f.tipo === "cliente" ? { tipo: "cliente", id: f.cliente.userId } : { tipo: "invitacion", id: f.invitacion.invitationId })
-  const nombreQuitando = quitando ? nombreDe(quitando.tipo === "cliente" ? quitando.cliente : quitando.invitacion) : ""
+  const accionesDe = (f: Fila) => {
+    if (!puedeAdministrar) return null
+    const nombre = nombreDe(personaDe(f))
+    const objetivo: Objetivo = f.tipo === "cliente" ? { tipo: "cliente", id: f.cliente.userId } : { tipo: "invitacion", id: f.invitacion.invitationId }
+    const enCurso = f.tipo === "invitacion" && ocupada === f.invitacion.invitationId
+    return (
+      <Menu>
+        <MenuTrigger asChild>
+          <IconButton icon={MoreHorizontal} label={`Acciones de ${nombre}`} size="compact" tooltip={false} loading={enCurso} disabled={ocupada != null} />
+        </MenuTrigger>
+        <MenuContent>
+          <MenuItem icon={SquarePen} disabled={!puedeEditar} onSelect={() => setEditando(objetivo)}>
+            Editar datos y unidades
+          </MenuItem>
+          {f.tipo === "invitacion" ? (
+            <>
+              <MenuItem icon={Link2} disabled={!puedeEditar} onSelect={() => void copiarLink(f.invitacion.invitationId)}>
+                Copiar link de invitación
+              </MenuItem>
+              <MenuItem icon={RefreshCw} disabled={!puedeEditar} onSelect={() => void reenviar(f.invitacion.invitationId)}>
+                Reenviar invitación
+              </MenuItem>
+            </>
+          ) : null}
+          <MenuSeparator />
+          <MenuItem icon={Trash2} tone="danger" disabled={!puedeEditar} onSelect={() => setQuitando(f)}>
+            {f.tipo === "invitacion" ? "Revocar invitación" : "Quitar cliente"}
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    )
+  }
+
+  const nombreQuitando = quitando ? nombreDe(personaDe(quitando)) : ""
+  const sinNadie = todas.length === 0
+  const lleno = lugares ? lugares.usage >= lugares.limit : false
 
   return (
     <div className={ENVOLTORIO}>
@@ -540,118 +668,162 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
       ) : null}
       {!enLinea && puedeAdministrar ? <Notice tone="caution">{AVISO_SIN_SENAL_PARA_CAMBIOS}</Notice> : null}
 
-      <div className="flex flex-col gap-group sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex min-w-0 flex-col gap-compact">
-          <h1 className="text-title">Clientes</h1>
-          {lugares ? (
-            <p className="flex items-center gap-compact text-body text-ink-muted">
-              {lugares.usage}/{lugares.limit} Clientes en este proyecto
-              <Tooltip content={AYUDA_DE_LUGARES}>
-                <button type="button" aria-label="Cómo se cuentan los clientes" className="focus-ring inline-flex cursor-help rounded-pill text-ink-muted">
-                  <Icon icon={Info} />
-                </button>
-              </Tooltip>
-            </p>
-          ) : null}
-        </div>
-        <Button
-          size="large"
-          className="w-full sm:w-auto"
-          disabled={!mostrarForm && !puedeEditar}
-          aria-expanded={mostrarForm}
-          onClick={() => (mostrarForm ? cerrarForm() : abrirForm())}
-        >
-          <Icon icon={mostrarForm ? X : Plus} /> {mostrarForm ? "Cancelar" : "Agregar cliente"}
-        </Button>
-      </div>
+      <PageHeader
+        title="Clientes"
+        description="Los compradores de cada unidad y su acceso al portal."
+        actions={
+          puedeAdministrar ? (
+            <Button disabled={!puedeEditar} onClick={() => abrirInvitar()}>
+              <Icon icon={UserPlus} /> Invitar cliente
+            </Button>
+          ) : null
+        }
+      />
 
-      {mostrarForm && puedeAdministrar ? (
-        <section aria-labelledby="nuevo-cliente" className="flex flex-col gap-group rounded-surface border border-line bg-canvas-raised p-group shadow-hint sm:p-block">
-          <div className="flex items-baseline justify-between gap-snug">
-            <h2 id="nuevo-cliente" className="text-section font-regular">
-              Nuevo cliente
-            </h2>
-            <p className="text-meta text-ink-muted">
-              <span aria-hidden className="text-fn-danger">
-                *
-              </span>{" "}
-              Campos obligatorios
-            </p>
-          </div>
-          <form noValidate onSubmit={(e) => void agregar(e)} className="flex flex-col gap-snug">
-            <div className="grid grid-cols-1 gap-snug sm:grid-cols-2 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto] lg:items-end">
-              <Field label="Nombre" required error={errorDe("nombre")}>
-                <Input value={form.nombre} onChange={(e) => cambiarForm("nombre", e.target.value)} autoComplete="off" />
-              </Field>
-              <Field label="Apellido" required error={errorDe("apellido")}>
-                <Input value={form.apellido} onChange={(e) => cambiarForm("apellido", e.target.value)} autoComplete="off" />
-              </Field>
-              <Field label="Mail" required error={errorDe("mail")}>
-                <Input type="email" value={form.mail} onChange={(e) => cambiarForm("mail", e.target.value)} placeholder="correo@ejemplo.com" autoComplete="off" />
-              </Field>
-              <Field label="Teléfono" optional>
-                <Input type="tel" value={form.telefono} onChange={(e) => cambiarForm("telefono", e.target.value)} placeholder="+54 9 351 123 4567" autoComplete="off" />
-              </Field>
-              <Field label="Unidades" required error={errorDe("unidades")}>
-                <ElegirUnidades opciones={unidades} ocupadas={ocupadasTodas} value={form.unidades} onChange={(ids) => cambiarForm("unidades", ids)} />
-              </Field>
-              <Button type="submit" size="large" loading={agregando} loadingLabel="Agregando" disabled={!enLinea}>
-                <Icon icon={Plus} /> Agregar
-              </Button>
-            </div>
-            {errorForm && !errorForm.campo ? (
-              <p role="alert" className="text-body text-fn-danger">
-                {errorForm.mensaje}
-              </p>
-            ) : null}
-          </form>
-        </section>
-      ) : null}
+      <MetricStrip className="lg:grid-cols-3">
+        {lugares ? (
+          <MetricCard
+            label="Clientes"
+            icon={Users}
+            value={`${lugares.usage} de ${lugares.limit}`}
+            progress={{ value: lugares.limit > 0 ? Math.min(100, (lugares.usage / lugares.limit) * 100) : 100, tone: lleno ? "caution" : "action" }}
+            hint={lleno ? "Sin lugares libres en el plan" : `${cantidad(lugares.limit - lugares.usage, "lugar libre", "lugares libres")} en el plan`}
+          />
+        ) : (
+          <MetricCard label="Clientes" icon={Users} value={String(todas.length)} hint="La obra no tiene un plan con límite" />
+        )}
+        <MetricCard
+          label="Unidades sin cliente"
+          icon={Home}
+          value={String(sinCliente.length)}
+          hint={
+            sinCliente.length === 0 ? (
+              "Todas las unidades tienen cliente"
+            ) : puedeAdministrar ? (
+              <Link href="#sin-cliente" tone="ink">
+                Ver cuáles
+              </Link>
+            ) : (
+              `De ${cantidad(unidades.length, "unidad", "unidades")}`
+            )
+          }
+        />
+        <MetricCard
+          label="Invitaciones pendientes"
+          icon={Clock}
+          value={String(invitaciones.length)}
+          hint={invitaciones.length === 0 ? "Todos entraron al portal" : "Todavía no entraron al portal"}
+        />
+      </MetricStrip>
 
-      {filas.length > 0 ? (
-        <div className="flex flex-col gap-snug">
-          <section aria-labelledby="lista-clientes" className="rounded-surface border border-line bg-canvas-raised shadow-hint">
-            <h2 id="lista-clientes" className="sr-only">
-              Clientes e invitaciones
-            </h2>
-            <ul>
-              {filas.map((fila) => (
-                <FilaDeCliente
-                  key={`${fila.tipo}-${idDe(fila)}`}
-                  fila={fila}
-                  puedeEditar={puedeEditar}
-                  ocupada={ocupada?.id === idDe(fila) ? ocupada.accion : null}
-                  alEditar={() => setEditando(objetivoDe(fila))}
-                  alQuitar={() => {
-                    setQuitando(fila)
-                    setEditando(null)
-                  }}
-                  alCopiar={() => void copiarLink(idDe(fila))}
-                  alReenviar={() => void reenviar(idDe(fila))}
-                />
-              ))}
-            </ul>
-          </section>
-          <p className="text-meta text-ink-muted">
-            Mostrando {filas.length} de {filas.length} clientes
-          </p>
-        </div>
-      ) : (
-        <div className="rounded-surface border border-line bg-canvas-raised shadow-hint">
+      {sinNadie ? (
+        <div className="rounded-surface border border-line bg-canvas-raised">
           <EmptyState
             icon={Users}
-            title="No hay clientes en este proyecto"
-            description="Sumá a los compradores para que sigan el avance de su unidad desde el portal."
+            title="No hay clientes en esta obra"
+            description="Invitá a los compradores para que sigan el avance de su unidad desde el portal."
             action={
-              puedeAdministrar && !mostrarForm ? (
-                <Button disabled={!puedeEditar} onClick={abrirForm}>
-                  <Icon icon={Plus} /> Agregar cliente
+              puedeAdministrar ? (
+                <Button disabled={!puedeEditar} onClick={() => abrirInvitar()}>
+                  <Icon icon={UserPlus} /> Invitar cliente
                 </Button>
               ) : undefined
             }
           />
         </div>
+      ) : (
+        <>
+          {/* Qué ver y buscar en una sola línea (en celular, una debajo de otra), del mismo alto. */}
+          <div className="flex flex-col gap-snug md:flex-row md:items-center">
+            <Segmented
+              label="Qué ver"
+              value={vista}
+              onValueChange={(valor) => setVista(valor as Vista)}
+              className="h-control max-w-full shrink-0 self-start overflow-x-auto md:self-auto"
+              options={[
+                { value: "todos", label: "Todos", count: todas.length },
+                { value: "activos", label: "Activos", count: clientes.length },
+                { value: "invitaciones", label: "Invitaciones", count: invitaciones.length },
+              ]}
+            />
+            <InputGroup
+              type="search"
+              aria-label="Buscar clientes"
+              placeholder="Buscar por nombre, mail o unidad"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              onClear={() => setBusqueda("")}
+              start={<Search />}
+              groupClassName="min-w-0 md:flex-1"
+            />
+          </div>
+          {/* Solo al buscar: sin búsqueda, la cantidad ya está en la pestaña y en el indicador. */}
+          {consulta ? (
+            <p className="-mt-snug text-meta text-ink-muted" aria-live="polite">
+              {filas.length} de {cantidad(enLaVista, "cliente", "clientes")}
+            </p>
+          ) : null}
+
+          <DataTable
+            caption="Clientes e invitaciones"
+            columns={COLUMNAS}
+            rows={filas}
+            getRowId={(f) => f.id}
+            defaultSort={{ key: "cliente", direction: "asc" }}
+            rowActions={puedeAdministrar ? accionesDe : undefined}
+            empty={
+              <EmptyState
+                icon={Users}
+                size="compact"
+                title={consulta ? "No hay clientes con esa búsqueda" : vista === "invitaciones" ? "No hay invitaciones pendientes" : "No hay clientes activos"}
+                description={consulta ? "Probá con otro nombre, mail o unidad." : undefined}
+              />
+            }
+          />
+        </>
       )}
+
+      {puedeAdministrar && sinCliente.length > 0 ? (
+        <section id="sin-cliente" aria-labelledby="sin-cliente-titulo" className="flex scroll-mt-group flex-col gap-snug rounded-surface border border-line bg-canvas-raised p-group">
+          <div className="flex flex-wrap items-center justify-between gap-snug">
+            <h2 id="sin-cliente-titulo" className="text-section">
+              Unidades sin cliente
+            </h2>
+            <p className="text-meta text-ink-muted">Invitá al comprador directo desde la unidad.</p>
+          </div>
+          <ul className="flex flex-wrap gap-compact">
+            {sinCliente.map((u) => (
+              <li key={u.id}>
+                <Tooltip content={`Invitar al cliente de ${nombreDeUnidad(u)}`}>
+                  <Button
+                    variant="outline"
+                    size="compact"
+                    disabled={!puedeEditar || lleno}
+                    onClick={() => abrirInvitar([u.id])}
+                    aria-label={`Invitar cliente a ${nombreDeUnidad(u)}`}
+                  >
+                    {u.pillLabel} <Icon icon={Plus} size="xs" />
+                  </Button>
+                </Tooltip>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {puedeAdministrar && invitando ? (
+        <InvitarCliente
+          key={invitando.vez}
+          unidadesIniciales={invitando.unidades}
+          unidades={unidades}
+          ocupadas={ocupadasTodas}
+          mailsTomados={mailsUsados(clientes, invitaciones)}
+          lugares={lugares}
+          enLinea={enLinea}
+          alCerrar={() => setInvitando(null)}
+          alEnviar={invitar}
+        />
+      ) : null}
 
       <Dialog open={puedeAdministrar && filaEditada !== undefined} onOpenChange={(abierto) => !abierto && setEditando(null)}>
         {filaEditada && editando ? (
@@ -688,7 +860,7 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
 
 /* ------------------------------------------------------------------ Estados */
 
-/** Clientes mientras carga. */
+/** Clientes mientras carga: la misma forma que la pantalla. */
 export function ClientesCargando() {
   return (
     <div role="status" aria-busy className={ENVOLTORIO}>
@@ -696,19 +868,28 @@ export function ClientesCargando() {
       <div className="flex flex-col gap-group sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-compact">
           <Skeleton className="h-8 w-40" />
-          <Skeleton className="h-4 w-56" />
+          <Skeleton className="h-4 w-[min(100%,360px)]" />
         </div>
-        <Skeleton className="h-control-large w-full sm:w-44" />
+        <Skeleton className="h-10 w-full sm:w-40" />
       </div>
-      <div className="rounded-surface border border-line bg-canvas-raised shadow-hint">
+      <div className="grid gap-snug lg:grid-cols-3">
+        {Array.from({ length: 3 }, (_, i) => (
+          <Skeleton key={i} className="h-24 w-full rounded-surface" />
+        ))}
+      </div>
+      <div className="flex flex-col gap-snug md:flex-row">
+        <Skeleton className="h-10 w-72" />
+        <Skeleton className="h-10 w-full md:flex-1" />
+      </div>
+      <div className="rounded-surface border border-line bg-canvas-raised">
         {Array.from({ length: 4 }, (_, i) => (
           <div key={i} className="flex items-center gap-snug border-b border-line p-group last:border-b-0">
-            <Skeleton className="size-avatar-md rounded-pill" />
+            <Skeleton className="size-8 shrink-0 rounded-pill" />
             <div className="flex flex-1 flex-col gap-related">
-              <Skeleton className="h-4 w-[min(100%,200px)]" />
-              <Skeleton className="h-4 w-[min(100%,280px)]" />
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-3 w-56" />
             </div>
-            <Skeleton className="hidden h-6 w-32 md:block" />
+            <Skeleton className="h-5 w-20" />
           </div>
         ))}
       </div>

@@ -1,25 +1,30 @@
 "use client"
 
 import { useQueryClient } from "@tanstack/react-query"
-import { endOfDay, endOfMonth, startOfDay, startOfMonth } from "date-fns"
-import { AlertTriangle, BadgeCheck, Clock, CloudOff, Eye, Info, ListTodo, MessageCircle, ShieldCheck } from "lucide-react"
+import { endOfDay, startOfDay } from "date-fns"
+import { AlertTriangle, ArrowRight, BadgeCheck, ChevronLeft, ChevronRight, Clock, CloudOff, Eye, ListTodo, MessageCircle, Search, ShieldCheck, Timer } from "lucide-react"
 import { useMemo, useState } from "react"
+import type { DateRange } from "react-day-picker"
 
+import { Avatar } from "@/library/atoms/avatar/Avatar"
 import { Badge } from "@/library/atoms/badge/Badge"
 import { Button } from "@/library/atoms/button/Button"
 import { IconButton } from "@/library/atoms/button/IconButton"
-import { Checkbox } from "@/library/atoms/checkbox/Checkbox"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { Textarea } from "@/library/atoms/input/Input"
-import { Label } from "@/library/atoms/label/Label"
 import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
-import { cn } from "@/library/lib/cn"
-import { DatePicker } from "@/library/molecules/date-picker/DatePicker"
+import { formatDate } from "@/library/foundations/format/format"
+import { Combobox } from "@/library/molecules/combobox/Combobox"
+import { DateRangePicker } from "@/library/molecules/date-picker/DateRangePicker"
 import { Dialog, DialogContent } from "@/library/molecules/dialog/Dialog"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { Field } from "@/library/molecules/field/Field"
+import { InputGroup } from "@/library/molecules/input-group/InputGroup"
 import { Segmented } from "@/library/molecules/segmented/Segmented"
-import { Select, SelectItem } from "@/library/molecules/select/Select"
+import { DataTable, type DataTableColumn } from "@/library/organisms/data-table/DataTable"
+import { MetricCard, MetricStrip } from "@/library/organisms/metric/Metric"
+import { PageHeader } from "@/library/organisms/page-header/PageHeader"
+import { Sheet, SheetContent } from "@/library/organisms/sheet/Sheet"
 
 import type { CertificacionesData, CertificacionTask } from "@/app/project/[projectId]/certificaciones/actions"
 import { DetalleDeTrabajo } from "@/components/obra/DetalleDeTrabajo"
@@ -31,228 +36,266 @@ import { certificarAvances } from "@/lib/projects/certificar"
 import type { Pendiente } from "@/lib/projects/colaDeTrabajo"
 
 /**
- * Certificaciones armado con la librería BuildOn: es «Pantallas/Obra/Certificaciones ·
- * Como hoy» del catálogo con los datos de verdad. Pendientes y certificadas, filtros por
- * fecha y miembro, certificar una o varias (con notas) y ver el detalle de cada tarea.
+ * Certificaciones con la librería BuildOn: es «Pantallas/Obra/Certificaciones · Propuesta» del
+ * catálogo con los datos de verdad. Arriba, pendientes, tiempo promedio para certificar y
+ * certificadas en la semana (calculados con los mismos datos: nada nuevo contra el servidor).
+ * Pestañas con la cantidad de cada una, buscar, período y persona en una línea, y una tabla.
+ * «Revisar» abre un panel con la tarea y certifica de a una siguiendo con la próxima; varias
+ * elegidas se certifican juntas. La cantidad total no se repite abajo: ya está en las pestañas.
  */
 
-const TODOS = "todos"
-const POR_PAGINA = 8
 const ENVOLTORIO = "flex flex-col gap-group py-compact sm:gap-block sm:py-block"
+const DIA = 24 * 60 * 60 * 1000
 
-type Estado = "pending" | "certified"
+type Vista = "pendientes" | "urgentes" | "certificadas"
 
 /** De quién es la tarea en el filtro: quien certificó (certificadas) o quien la cargó. */
-const miembroDe = (t: CertificacionTask) => (t.status === "certified" ? (t.certifiedById ?? t.authorId) : t.authorId)
+const personaDe = (t: CertificacionTask) => (t.status === "certified" ? (t.certifiedById ?? t.authorId) : t.authorId)
 const fechaDe = (t: CertificacionTask) => (t.status === "certified" ? (t.certifiedAt ?? t.occurredAt) : t.occurredAt)
+const sinTildes = (texto: string) => texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+const decimal = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 1 })
+const dias = (n: number) => `${decimal(n)} ${n === 1 ? "día" : "días"}`
 
-function espera(t: CertificacionTask) {
-  const dias = t.daysPending
-  if (t.isUrgent) return { tono: "danger" as const, larga: `${dias} d. (urgente)`, corta: `${dias}d urg.` }
-  if (dias >= 4) return { tono: "caution" as const, larga: `${dias} días`, corta: `${dias}d` }
-  return { tono: "neutral" as const, larga: dias === 1 ? "1 día" : `${dias} días`, corta: `${dias}d` }
-}
-
-function Recuadro({ icono, tono, valor, etiqueta }: { icono: typeof ListTodo; tono: "info" | "danger"; valor: number; etiqueta: string }) {
+/** Cuánto espera: rojo si es urgente (más de 7 días), amarillo de 4 a 7, gris menos. */
+function Espera({ tarea }: { tarea: CertificacionTask }) {
+  const d = tarea.daysPending
+  const tono = tarea.isUrgent ? "danger" : d >= 4 ? "caution" : "neutral"
   return (
-    <div className="flex flex-1 flex-col gap-snug rounded-control border border-line bg-canvas-raised px-group py-snug shadow-hint sm:flex-row sm:items-center sm:gap-group sm:py-4.25">
-      <div className="flex items-center gap-snug">
-        <span
-          className={cn(
-            "flex size-7.75 shrink-0 items-center justify-center rounded-control",
-            tono === "info" ? "bg-fn-info-canvas text-fn-info" : "bg-fn-danger-canvas text-fn-danger",
-          )}
-        >
-          <Icon icon={icono} />
-        </span>
-        <span className="text-metric-compact">{valor}</span>
-      </div>
-      <span className="text-body">{etiqueta}</span>
-    </div>
+    <Badge tone={tono} icon={Clock} className="rounded-compact whitespace-nowrap">
+      <span className="sr-only">Espera: </span>
+      {tarea.isUrgent ? `Urgente · ${d} días` : d === 1 ? "1 día" : `${d} días`}
+    </Badge>
   )
 }
 
-function Tarjeta({
-  tarea,
-  marcada,
-  alMarcar,
-  alCertificar,
-  alVer,
-  puedeCertificar,
-  pendiente,
-}: {
-  tarea: CertificacionTask
-  marcada: boolean
-  alMarcar: (valor: boolean) => void
-  alCertificar: () => void
-  alVer: () => void
-  puedeCertificar: boolean
-  pendiente?: Pendiente
-}) {
-  const certificada = tarea.status === "certified"
-  const nivel = espera(tarea)
+/* ------------------------------------------------------------------ Indicadores */
+
+/** Promedio de días entre la carga y la certificación de las certificadas en [desde, hasta). */
+function promedioParaCertificar(tareas: CertificacionTask[], desde: number, hasta: number) {
+  const tiempos = tareas
+    .filter((t) => t.status === "certified" && t.certifiedAt)
+    .map((t) => ({ cuando: new Date(t.certifiedAt!).getTime(), demora: new Date(t.certifiedAt!).getTime() - new Date(t.occurredAt).getTime() }))
+    .filter((t) => t.cuando >= desde && t.cuando < hasta)
+    .map((t) => Math.max(0, t.demora) / DIA)
+  return tiempos.length ? tiempos.reduce((a, b) => a + b, 0) / tiempos.length : null
+}
+
+function certificadasEntre(tareas: CertificacionTask[], desde: number, hasta: number) {
+  return tareas.filter((t) => {
+    if (t.status !== "certified" || !t.certifiedAt) return false
+    const cuando = new Date(t.certifiedAt).getTime()
+    return cuando >= desde && cuando < hasta
+  }).length
+}
+
+function Indicadores({ tareas }: { tareas: CertificacionTask[] }) {
+  // La hora de cuando se abrió la pantalla: alcanza para contar «esta semana».
+  const [ahora] = useState(() => Date.now())
+  const pendientes = tareas.filter((t) => t.status === "pending")
+  const urgentes = pendientes.filter((t) => t.isUrgent).length
+  const promedio = promedioParaCertificar(tareas, ahora - 30 * DIA, ahora)
+  const promedioAntes = promedioParaCertificar(tareas, ahora - 60 * DIA, ahora - 30 * DIA)
+  const semana = certificadasEntre(tareas, ahora - 7 * DIA, ahora)
+  const semanaAntes = certificadasEntre(tareas, ahora - 14 * DIA, ahora - 7 * DIA)
+  const cambioDePromedio = promedio != null && promedioAntes != null ? promedio - promedioAntes : null
+
   return (
-    <li className="flex flex-col gap-compact rounded-control border border-line bg-canvas-raised p-snug sm:p-3.25">
-      <div className="flex flex-col gap-snug sm:flex-row sm:items-center">
-        <div className="flex min-w-0 flex-1 items-start gap-snug">
-          {puedeCertificar && !certificada ? (
-            <Checkbox
-              checked={marcada}
-              onCheckedChange={(v) => alMarcar(v === true)}
-              aria-label={`Elegir ${tarea.taskName}, ${tarea.floorName} ${tarea.unitLabel}`}
-              className="mt-0.5"
-            />
-          ) : null}
-          <div className="flex min-w-0 flex-1 flex-col gap-compact">
-            <div className="flex flex-col gap-related">
-              <div className="flex flex-wrap items-center gap-x-compact gap-y-related">
-                <span className="font-mono text-meta text-ink-muted">{tarea.taskCode}</span>
-                <h3 className="text-body">{tarea.taskName}</h3>
-                <span className="text-meta text-ink-muted">{tarea.rubroName}</span>
-              </div>
-              <p className="flex flex-wrap items-center gap-x-compact text-meta">
-                <span>{tarea.floorName}</span>
-                <span aria-hidden>•</span>
-                <span>{tarea.unitLabel}</span>
-                <span aria-hidden>•</span>
-                <span>{certificada ? `Completado por ${tarea.authorName}` : tarea.authorName}</span>
-                <span aria-hidden>•</span>
-                <span>
-                  {certificada
-                    ? `${formatArgentinaTaskDate(tarea.occurredAt)} · ${formatArgentinaTaskTime(tarea.occurredAt)}`
-                    : `${tarea.formattedDate} · ${tarea.formattedTime}`}
-                </span>
-              </p>
-            </div>
-            {tarea.comment ? (
-              <p className="flex items-center gap-related text-meta text-ink-muted">
-                <Icon icon={MessageCircle} className="shrink-0" />
-                <span className="line-clamp-1">
-                  <span className="sr-only">Comentario: </span>
-                  {tarea.comment}
-                </span>
-              </p>
-            ) : null}
-          </div>
-        </div>
-        <div className={cn("flex items-center gap-compact", certificada ? "w-full sm:w-auto" : "justify-end")}>
-          {pendiente && !pendiente.error ? (
-            <Badge tone="neutral" icon={CloudOff} className="rounded-control">
-              Sin enviar
-            </Badge>
-          ) : null}
-          {certificada ? (
-            <div className="flex min-w-0 flex-1 items-center gap-compact rounded-control bg-fn-info-canvas p-compact text-fn-info sm:w-40 sm:flex-none">
-              <Icon icon={ShieldCheck} />
-              <div className="min-w-0">
-                <p className="truncate text-meta">
-                  <span className="sr-only">Certificó </span>
-                  {tarea.certifiedByName ?? tarea.authorName}
-                </p>
-                <p className="truncate text-micro font-regular">
-                  {tarea.formattedDate} · {tarea.formattedTime}
-                </p>
-              </div>
-            </div>
-          ) : (
+    <MetricStrip className="lg:grid-cols-3">
+      <MetricCard
+        label="Pendientes"
+        icon={ListTodo}
+        value={String(pendientes.length)}
+        hint={
+          pendientes.length === 0
+            ? "Todo certificado"
+            : urgentes === 0
+              ? "Ninguna espera hace más de 7 días"
+              : `${urgentes} ${urgentes === 1 ? "espera" : "esperan"} hace más de 7 días`
+        }
+      />
+      <MetricCard
+        label="Tiempo promedio para certificar"
+        icon={Timer}
+        value={promedio == null ? "—" : dias(Number(promedio.toFixed(1)))}
+        delta={
+          cambioDePromedio != null && Math.abs(cambioDePromedio) >= 0.1
+            ? { value: dias(Number(Math.abs(cambioDePromedio).toFixed(1))), direction: cambioDePromedio < 0 ? "down" : "up", good: cambioDePromedio < 0, label: "vs. el mes anterior" }
+            : undefined
+        }
+        hint={promedio == null ? "No hubo certificaciones en los últimos 30 días" : "Desde que se carga hasta que se certifica, últimos 30 días"}
+      />
+      <MetricCard
+        label="Certificadas esta semana"
+        icon={BadgeCheck}
+        value={String(semana)}
+        delta={
+          semana !== semanaAntes
+            ? { value: String(Math.abs(semana - semanaAntes)), direction: semana > semanaAntes ? "up" : "down", good: semana > semanaAntes, label: "vs. la semana anterior" }
+            : undefined
+        }
+        hint="Últimos 7 días"
+      />
+    </MetricStrip>
+  )
+}
+
+/* ------------------------------------------------------------------ Revisar */
+
+/** El panel para revisar una tarea y certificarla, siguiendo con la próxima de la cola. */
+function Revisar({
+  tarea,
+  posicion,
+  total,
+  alIr,
+  puedeCertificar,
+  alCerrar,
+  alVerDetalle,
+  alCertificar,
+}: {
+  tarea: CertificacionTask | undefined
+  /** Dónde está en la cola de pendientes (desde 0) y cuántas hay; -1 si no está en la cola. */
+  posicion: number
+  total: number
+  /** Ir a otra de la cola sin certificar: -1 la anterior, 1 la siguiente. */
+  alIr: (paso: -1 | 1) => void
+  puedeCertificar: boolean
+  alCerrar: () => void
+  alVerDetalle: (id: string) => void
+  /** Devuelve el error, o null si salió bien. */
+  alCertificar: (id: string, nota: string) => Promise<string | null>
+}) {
+  const [nota, setNota] = useState("")
+  const [enviando, setEnviando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const sigue = posicion >= 0 && posicion < total - 1
+
+  const certificar = async () => {
+    if (!tarea) return
+    setEnviando(true)
+    setError(null)
+    const falla = await alCertificar(tarea.entryId, nota)
+    setEnviando(false)
+    if (falla) return setError(falla)
+    setNota("")
+  }
+
+  return (
+    <Sheet open={tarea !== undefined} onOpenChange={(abierto) => !abierto && !enviando && alCerrar()}>
+      {tarea ? (
+        <SheetContent
+          title={tarea.taskName}
+          description={`${tarea.taskCode} · ${tarea.rubroName} · ${tarea.floorName} · ${tarea.unitLabel}`}
+          footer={
             <>
-              <Badge tone={nivel.tono} icon={Clock} className="rounded-control">
-                <span aria-hidden className="sm:hidden">
-                  {nivel.corta}
-                </span>
-                <span className="max-sm:sr-only">
-                  <span className="sr-only">Espera: </span>
-                  {nivel.larga}
-                </span>
-              </Badge>
-              {puedeCertificar ? (
-                <Button size="compact" onClick={alCertificar}>
-                  <Icon icon={BadgeCheck} size="xs" /> Certificar
-                  <span className="sr-only"> {tarea.taskName}</span>
+              <Button variant="outline" disabled={enviando} onClick={() => alVerDetalle(tarea.entryId)}>
+                <Icon icon={Eye} /> Ver detalle
+              </Button>
+              {puedeCertificar && tarea.status === "pending" ? (
+                <Button loading={enviando} loadingLabel="Certificando" onClick={() => void certificar()}>
+                  <Icon icon={BadgeCheck} /> {sigue ? "Certificar y seguir" : "Certificar"}
+                  {sigue ? <Icon icon={ArrowRight} /> : null}
                 </Button>
               ) : null}
             </>
-          )}
-          <IconButton icon={Eye} label={`Ver detalle de ${tarea.taskName}`} variant="ghost" size="compact" className="bg-canvas-track" onClick={alVer} />
-        </div>
-      </div>
-      {pendiente?.error ? (
-        <p role="alert" className="rounded-compact bg-fn-danger-canvas px-snug py-compact text-meta text-fn-danger">
-          No se pudo certificar: {pendiente.error}
-        </p>
+          }
+        >
+          <div className="flex flex-col gap-block p-group">
+            {posicion >= 0 && total > 1 ? (
+              <nav aria-label="Pendientes para revisar" className="-mb-compact flex items-center justify-between gap-snug">
+                <p className="text-meta text-ink-muted" aria-live="polite">
+                  Pendiente {posicion + 1} de {total}
+                </p>
+                <span className="flex gap-related">
+                  <IconButton icon={ChevronLeft} label="Anterior" size="compact" variant="outline" disabled={enviando || posicion === 0} onClick={() => alIr(-1)} />
+                  <IconButton icon={ChevronRight} label="Siguiente, sin certificar esta" size="compact" variant="outline" disabled={enviando || posicion === total - 1} onClick={() => alIr(1)} />
+                </span>
+              </nav>
+            ) : null}
+            <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-group gap-y-snug text-body">
+              <dt className="text-ink-muted">Cargó</dt>
+              <dd className="flex min-w-0 items-center gap-compact">
+                <Avatar name={tarea.authorName} size="sm" />
+                <span className="truncate">{tarea.authorName}</span>
+              </dd>
+              <dt className="text-ink-muted">Cuándo</dt>
+              <dd>
+                {formatArgentinaTaskDate(tarea.occurredAt)} · {formatArgentinaTaskTime(tarea.occurredAt)}
+              </dd>
+              <dt className="text-ink-muted">Espera</dt>
+              <dd>{tarea.status === "pending" ? <Espera tarea={tarea} /> : "—"}</dd>
+            </dl>
+            {tarea.comment ? (
+              <div className="flex flex-col gap-related">
+                <p className="text-meta text-ink-muted">Comentario del equipo</p>
+                <p className="rounded-control bg-canvas-sunken px-group py-snug text-body">{tarea.comment}</p>
+              </div>
+            ) : null}
+            {puedeCertificar && tarea.status === "pending" ? (
+              <Field label="Notas de certificación" optional description="Quedan en la actividad del trabajo.">
+                <Textarea value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Qué se verificó en la inspección…" disabled={enviando} />
+              </Field>
+            ) : null}
+            {error ? (
+              <p role="alert" className="text-body text-fn-danger">
+                {error}
+              </p>
+            ) : null}
+          </div>
+        </SheetContent>
       ) : null}
-    </li>
+    </Sheet>
   )
 }
 
-function DialogoDeCertificar({
+/** Certificar varias elegidas juntas, con una nota para todas. */
+function CertificarVarias({
   tareas,
   alCerrar,
   alConfirmar,
-  enviando,
-  error,
 }: {
   tareas: CertificacionTask[]
   alCerrar: () => void
-  alConfirmar: (nota: string) => void
-  enviando: boolean
-  error: string | null
+  alConfirmar: (nota: string) => Promise<string | null>
 }) {
   const [nota, setNota] = useState("")
-  const una = tareas.length === 1 ? tareas[0] : undefined
+  const [enviando, setEnviando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const confirmar = async () => {
+    setEnviando(true)
+    setError(null)
+    const falla = await alConfirmar(nota)
+    setEnviando(false)
+    if (falla) setError(falla)
+  }
   return (
     <Dialog open={tareas.length > 0} onOpenChange={(abierto) => !abierto && !enviando && alCerrar()}>
       <DialogContent
-        title={una ? "Certificar Tarea" : "Certificar Tareas"}
-        description="Revisá la información antes de confirmar. Esta acción impacta en el avance de obra y no se puede deshacer."
+        title={tareas.length === 1 ? "Certificar 1 tarea" : `Certificar ${tareas.length} tareas`}
+        description="Impacta en el avance de la obra y no se puede deshacer."
         footer={
           <>
             <Button variant="outline" disabled={enviando} onClick={alCerrar}>
               Cancelar
             </Button>
-            <Button loading={enviando} loadingLabel="Certificando" onClick={() => alConfirmar(nota)}>
-              <Icon icon={BadgeCheck} /> Confirmar Certificación
+            <Button loading={enviando} loadingLabel="Certificando" onClick={() => void confirmar()}>
+              <Icon icon={BadgeCheck} /> Certificar
             </Button>
           </>
         }
       >
-        <div className="flex flex-col gap-snug">
-          <div className="rounded-control bg-canvas-sunken px-group py-snug">
-            {una ? (
-              <>
-                <p className="text-label">{una.taskName}</p>
-                <dl className="mt-related flex flex-wrap gap-x-snug gap-y-related text-meta">
-                  {[
-                    ["Nivel", una.floorName],
-                    ["Unidad", una.unitLabel],
-                    ["Rubro", una.rubroName],
-                    ["Completado por", una.authorName],
-                  ].map(([termino, valor]) => (
-                    <div key={termino} className="flex gap-related">
-                      <dt className="text-ink-muted">{termino}:</dt>
-                      <dd className="font-medium">{valor}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </>
-            ) : (
-              <>
-                <p className="text-label">Tareas seleccionadas</p>
-                <ul className="mt-compact flex max-h-40 flex-col gap-related overflow-y-auto text-body">
-                  {tareas.map((t) => (
-                    <li key={t.entryId} className="flex items-center gap-compact">
-                      <Icon icon={BadgeCheck} size="xs" className="text-action-text" />
-                      <span className="truncate">
-                        {t.taskName} ({t.floorName} - {t.unitLabel})
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-          <Field label={una ? "Notas de Certificación" : "Notas de Certificación (aplica a todas)"} optional>
-            <Textarea value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Observaciones sobre el trabajo verificado…" />
+        <div className="flex flex-col gap-group">
+          <ul className="flex max-h-48 flex-col gap-related overflow-y-auto rounded-control bg-canvas-sunken px-group py-snug text-body">
+            {tareas.map((t) => (
+              <li key={t.entryId} className="flex items-center gap-compact">
+                <Icon icon={BadgeCheck} size="xs" className="shrink-0 text-action-text" />
+                <span className="truncate">
+                  {t.taskName} <span className="text-ink-muted">· {t.floorName} · {t.unitLabel}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <Field label="Notas de certificación" optional description="La misma nota queda en todas.">
+            <Textarea value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Qué se verificó en la inspección…" disabled={enviando} />
           </Field>
           {error ? (
             <p role="alert" className="text-body text-fn-danger">
@@ -264,6 +307,8 @@ function DialogoDeCertificar({
     </Dialog>
   )
 }
+
+/* ------------------------------------------------------------------ Pantalla */
 
 export type CertificacionesProps = {
   projectId: string
@@ -278,267 +323,389 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
   const { user } = useAuth()
   const { tasks, members, canCertify } = data
 
-  const [desde, setDesde] = useState<Date | undefined>(() => startOfMonth(new Date()))
-  const [hasta, setHasta] = useState<Date | undefined>(() => endOfMonth(new Date()))
-  const [miembro, setMiembro] = useState(TODOS)
-  const [estado, setEstado] = useState<Estado>("pending")
+  const [vista, setVista] = useState<Vista>("pendientes")
+  const [busqueda, setBusqueda] = useState("")
+  // Sin período de entrada: lo que falta certificar no se esconde por fecha.
+  const [periodo, setPeriodo] = useState<DateRange | undefined>()
+  const [persona, setPersona] = useState<string | undefined>()
   const [elegidas, setElegidas] = useState<Set<string>>(new Set())
-  const [pagina, setPagina] = useState(1)
-  const [aCertificar, setACertificar] = useState<string[]>([])
-  const [enviando, setEnviando] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [abierta, setAbierta] = useState<string | null>(null)
+  const [varias, setVarias] = useState<string[]>([])
+  const [revisando, setRevisando] = useState<string | null>(null)
+  const [detalle, setDetalle] = useState<string | null>(null)
+  /** Ya certificadas en esta pantalla y todavía no llegaron con `data`: salen de la cola al toque. */
+  const [hechas, setHechas] = useState<Set<string>>(new Set())
 
-  const pendientesDeCertificar = tasks.filter((t) => t.status === "pending")
-  const urgentes = pendientesDeCertificar.filter((t) => t.isUrgent).length
-  const certificadas = tasks.filter((t) => t.status === "certified").length
-
-  const lista = useMemo(
-    () =>
-      tasks
-        .filter((t) => {
-          if (t.status !== estado) return false
-          if (miembro !== TODOS && miembroDe(t) !== miembro) return false
-          const fecha = new Date(fechaDe(t))
-          if (desde && fecha < startOfDay(desde)) return false
-          if (hasta && fecha > endOfDay(hasta)) return false
-          return true
-        })
-        .sort((a, b) => new Date(fechaDe(a)).getTime() - new Date(fechaDe(b)).getTime()),
-    [tasks, estado, miembro, desde, hasta],
+  const tareas = useMemo(
+    () => tasks.map((t) => (hechas.has(t.entryId) && t.status === "pending" ? { ...t, status: "certified" as const } : t)),
+    [tasks, hechas],
   )
-  const paginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA))
-  const actual = Math.min(pagina, paginas)
-  const visibles = lista.slice((actual - 1) * POR_PAGINA, actual * POR_PAGINA)
-  const elegibles = lista.filter((t) => t.status === "pending").map((t) => t.entryId)
-  const todas = elegibles.length > 0 && elegibles.every((id) => elegidas.has(id))
-  const algunas = elegibles.some((id) => elegidas.has(id))
-  const elegidasPendientes = [...elegidas].filter((id) => pendientesDeCertificar.some((t) => t.entryId === id))
-  const tareasACertificar = aCertificar.map((id) => tasks.find((t) => t.entryId === id)).filter((t): t is CertificacionTask => Boolean(t))
 
-  const confirmar = async (nota: string) => {
-    if (!user) return
-    setEnviando(true)
-    setError(null)
-    const resultado = await certificarAvances({ projectId, userId: user.id, avanceIds: aCertificar, nota })
-    setEnviando(false)
+  /** Todo menos la pestaña: así cada pestaña muestra cuántas hay con los demás filtros. */
+  const filtradas = useMemo(() => {
+    const consulta = sinTildes(busqueda.trim())
+    const inicio = periodo?.from ? startOfDay(periodo.from) : null
+    const fin = periodo?.to ? endOfDay(periodo.to) : periodo?.from ? endOfDay(periodo.from) : null
+    return tareas.filter((t) => {
+      if (persona && personaDe(t) !== persona) return false
+      const fecha = new Date(fechaDe(t))
+      if ((inicio && fecha < inicio) || (fin && fecha > fin)) return false
+      return !consulta || sinTildes(`${t.taskCode} ${t.taskName} ${t.rubroName} ${t.floorName} ${t.unitLabel}`).includes(consulta)
+    })
+  }, [tareas, busqueda, periodo, persona])
+
+  const deLaVista = (v: Vista) =>
+    filtradas.filter((t) => (v === "certificadas" ? t.status === "certified" : t.status === "pending" && (v === "pendientes" || t.isUrgent)))
+  const filas = deLaVista(vista)
+  const conSeleccion = canCertify && vista !== "certificadas"
+
+  /** La cola de «Revisar»: las pendientes que se ven, las que más esperan primero. */
+  const cola = filas.filter((t) => t.status === "pending").sort((a, b) => b.daysPending - a.daysPending)
+  const enCola = cola.findIndex((t) => t.entryId === revisando)
+  const tareaRevisada = tareas.find((t) => t.entryId === revisando)
+  const todasLasPendientes = tareas.filter((t) => t.status === "pending").sort((a, b) => b.daysPending - a.daysPending)
+
+  const certificar = async (ids: string[], nota: string): Promise<string | null> => {
+    if (!user) return "Tu sesión se cerró. Volvé a entrar."
+    const resultado = await certificarAvances({ projectId, userId: user.id, avanceIds: ids, nota })
     if (!resultado.ok) {
-      setError(resultado.error)
       toast.error(resultado.error)
-      return
+      return resultado.error
     }
-    void invalidateProjectProgress(queryClient, projectId)
+    setHechas((previas) => new Set([...previas, ...ids]))
     setElegidas((previas) => {
       const siguientes = new Set(previas)
-      aCertificar.forEach((id) => siguientes.delete(id))
+      ids.forEach((id) => siguientes.delete(id))
       return siguientes
     })
-    setACertificar([])
+    void invalidateProjectProgress(queryClient, projectId)
     toast.success(
       resultado.enCola
         ? "Certificación guardada en este dispositivo. Se envía cuando vuelva la señal."
         : resultado.cantidad === 1
-          ? "Tarea certificada exitosamente"
-          : `${resultado.cantidad} tareas certificadas exitosamente`,
+          ? "Tarea certificada."
+          : `${resultado.cantidad} tareas certificadas.`,
     )
+    return null
   }
+
+  const abrirTarea = (t: CertificacionTask) => (t.status === "pending" && canCertify ? setRevisando(t.entryId) : setDetalle(t.entryId))
+
+  const columnas: DataTableColumn<CertificacionTask>[] = [
+    {
+      key: "cargada",
+      header: "Cargada",
+      width: "7rem",
+      sortValue: (t) => t.occurredAt,
+      cell: (t) => (
+        <span className="whitespace-nowrap tabular-nums" title={`${formatArgentinaTaskDate(t.occurredAt)} · ${formatArgentinaTaskTime(t.occurredAt)}`}>
+          {formatDate(t.occurredAt, "compact")}
+        </span>
+      ),
+    },
+    {
+      key: "tarea",
+      header: "Tarea",
+      sortValue: (t) => sinTildes(t.taskName),
+      cell: (t) => {
+        const pendiente = pendientes?.get(t.entryId)
+        return (
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <button
+              id={`${t.entryId}-primary`}
+              type="button"
+              onClick={() => abrirTarea(t)}
+              className="focus-ring cursor-pointer self-start rounded-box text-left text-label text-ink underline-offset-4 hover:underline"
+            >
+              {t.taskName}
+            </button>
+            <span className="flex items-center gap-related text-meta text-ink-muted">
+              <span className="font-mono">{t.taskCode}</span>
+              {t.comment ? (
+                <span className="inline-flex items-center" title={t.comment}>
+                  <Icon icon={MessageCircle} size="xs" />
+                  <span className="sr-only">con comentario</span>
+                </span>
+              ) : null}
+            </span>
+            <span className="text-meta text-ink-muted md:hidden">
+              {t.floorName} · {t.unitLabel}
+            </span>
+            {pendiente?.error ? (
+              <span role="alert" className="mt-related rounded-compact bg-fn-danger-canvas px-snug py-compact text-meta text-fn-danger">
+                No se pudo certificar: {pendiente.error}
+              </span>
+            ) : null}
+          </span>
+        )
+      },
+    },
+    { key: "rubro", header: "Rubro", sortValue: (t) => sinTildes(t.rubroName), cell: (t) => t.rubroName, hideBelow: "lg" },
+    {
+      key: "ubicacion",
+      header: "Ubicación",
+      sortValue: (t) => `${t.floorName} ${t.unitLabel}`,
+      cell: (t) => (
+        <span className="whitespace-nowrap">
+          {t.floorName} · {t.unitLabel}
+        </span>
+      ),
+      hideBelow: "md",
+    },
+    {
+      key: "cargo",
+      header: "Cargó",
+      sortValue: (t) => sinTildes(t.authorName),
+      hideBelow: "lg",
+      cell: (t) => (
+        <span className="flex min-w-0 items-center gap-compact">
+          <Avatar name={t.authorName} size="sm" />
+          <span className="truncate">{t.authorName}</span>
+        </span>
+      ),
+    },
+    vista === "certificadas"
+      ? {
+          key: "certifico",
+          header: "Certificó",
+          sortValue: (t) => t.certifiedAt ?? "",
+          cell: (t) => (
+            <span className="flex flex-col">
+              <span className="inline-flex items-center gap-related text-fn-info">
+                <Icon icon={ShieldCheck} size="xs" /> {t.certifiedByName ?? "—"}
+              </span>
+              <span className="text-meta text-ink-muted">
+                {t.certifiedAt ? `${formatArgentinaTaskDate(t.certifiedAt)} · ${formatArgentinaTaskTime(t.certifiedAt)}` : "Recién"}
+              </span>
+            </span>
+          ),
+        }
+      : {
+          key: "espera",
+          header: "Espera",
+          sortValue: (t) => t.daysPending,
+          cell: (t) => {
+            const pendiente = pendientes?.get(t.entryId)
+            return (
+              <span className="flex flex-wrap items-center gap-compact">
+                {pendiente && !pendiente.error ? (
+                  <Badge tone="neutral" icon={CloudOff} className="rounded-compact">
+                    Sin enviar
+                  </Badge>
+                ) : null}
+                <Espera tarea={t} />
+              </span>
+            )
+          },
+        },
+  ]
 
   return (
     <div className={ENVOLTORIO}>
       {aviso ? <p role="status" className="rounded-control bg-canvas-sunken px-group py-snug text-meta text-ink-muted">{aviso}</p> : null}
-      <div className="flex flex-col gap-compact">
-        <h1 className="text-headline">Certificación de Tareas</h1>
-        <p className="text-body text-ink-muted">
-          {estado === "pending"
-            ? `${pendientesDeCertificar.length} ${pendientesDeCertificar.length === 1 ? "tarea pendiente" : "tareas pendientes"} de certificación`
-            : `${certificadas} ${certificadas === 1 ? "tarea certificada" : "tareas certificadas"}`}
-        </p>
+
+      <PageHeader
+        title="Certificaciones"
+        description="Revisá y certificá lo que cargó el equipo. Las que más esperan, primero."
+        actions={
+          canCertify && todasLasPendientes.length > 0 ? (
+            <Button onClick={() => setRevisando((cola[0] ?? todasLasPendientes[0]).entryId)}>
+              <Icon icon={Eye} /> Revisar pendientes
+            </Button>
+          ) : null
+        }
+      />
+
+      <Indicadores tareas={tareas} />
+
+      <div className="flex flex-col gap-snug">
+        <Segmented
+          label="Qué tareas ver"
+          value={vista}
+          onValueChange={(valor) => {
+            setVista(valor as Vista)
+            setElegidas(new Set())
+          }}
+          className="h-control max-w-full self-start overflow-x-auto"
+          options={[
+            { value: "pendientes", label: "Pendientes", count: deLaVista("pendientes").length },
+            { value: "urgentes", label: "Urgentes", count: deLaVista("urgentes").length },
+            { value: "certificadas", label: "Certificadas", count: deLaVista("certificadas").length },
+          ]}
+        />
+        {/* Buscar, período y persona en una sola línea (en celular, una debajo de otra), del mismo alto. */}
+        <div className="flex flex-col gap-snug md:flex-row md:items-center">
+          <InputGroup
+            type="search"
+            aria-label="Buscar tareas"
+            placeholder="Buscar tarea, código o unidad"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            onClear={() => setBusqueda("")}
+            start={<Search />}
+            groupClassName="min-w-0 md:flex-1"
+          />
+          <DateRangePicker value={periodo} onChange={setPeriodo} aria-label="Período" placeholder="Todas las fechas" className="md:w-64" />
+          <Combobox
+            options={members.map((m) => ({ value: m.userId, label: m.name }))}
+            value={persona}
+            onValueChange={setPersona}
+            placeholder={vista === "certificadas" ? "Cualquiera certificó" : "Cualquiera cargó"}
+            searchPlaceholder="Buscar persona"
+            emptyText="No hay nadie con ese nombre."
+            aria-label={vista === "certificadas" ? "Quién certificó" : "Quién cargó"}
+            className="md:w-56"
+          />
+        </div>
       </div>
 
-      {estado === "pending" ? (
-        <div className="flex flex-col gap-snug sm:flex-row">
-          <Recuadro icono={ListTodo} tono="info" valor={pendientesDeCertificar.length} etiqueta="Pendientes" />
-          <Recuadro icono={Info} tono="danger" valor={urgentes} etiqueta="Urgentes (+7 días)" />
+      {conSeleccion && elegidas.size > 0 ? (
+        <div className="-mb-snug flex flex-wrap items-center gap-snug rounded-control border border-line bg-canvas-raised px-group py-compact" role="region" aria-label="Tareas elegidas">
+          <span className="text-label">{elegidas.size === 1 ? "1 elegida" : `${elegidas.size} elegidas`}</span>
+          <Button size="compact" onClick={() => setVarias([...elegidas])}>
+            <Icon icon={BadgeCheck} size="xs" /> Certificar {elegidas.size}
+          </Button>
+          <Button size="compact" variant="ghost" onClick={() => setElegidas(new Set())}>
+            Quitar selección
+          </Button>
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-snug">
-        <section aria-labelledby="lista-cert" className="flex flex-col gap-group rounded-surface border border-line bg-canvas-raised p-group shadow-hint">
-          <h2 id="lista-cert" className="sr-only">
-            {estado === "pending" ? "Tareas pendientes" : "Tareas certificadas"}
-          </h2>
-          <div className="grid grid-cols-1 gap-snug sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Desde">
-              <DatePicker value={desde} max={hasta} onChange={(f) => (setDesde(f), setPagina(1))} size="compact" />
-            </Field>
-            <Field label="Hasta">
-              <DatePicker value={hasta} min={desde} onChange={(f) => (setHasta(f), setPagina(1))} size="compact" />
-            </Field>
-            <Field label="Miembro">
-              <Select value={miembro} onValueChange={(v) => (setMiembro(v), setPagina(1))} size="compact">
-                <SelectItem value={TODOS}>Todos</SelectItem>
-                {members.map((m) => (
-                  <SelectItem key={m.userId} value={m.userId}>
-                    {m.name}
-                  </SelectItem>
-                ))}
-              </Select>
-            </Field>
-            <div className="flex flex-col gap-compact">
-              <p className="text-label">Estado</p>
-              <Segmented
-                size="compact"
-                label="Estado"
-                value={estado}
-                onValueChange={(v) => {
-                  setEstado(v as Estado)
-                  setElegidas(new Set())
-                  setPagina(1)
-                }}
-                options={[
-                  { value: "pending", label: "Pendientes" },
-                  { value: "certified", label: "Certificadas" },
-                ]}
-                className="w-full [&>*]:flex-1"
-              />
-            </div>
-          </div>
-
-          {estado === "pending" && canCertify ? (
-            <div className="flex flex-col gap-snug sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-compact">
-                <Checkbox
-                  id="elegir-todas"
-                  checked={todas ? true : algunas ? "indeterminate" : false}
-                  disabled={elegibles.length === 0}
-                  onCheckedChange={() =>
-                    setElegidas((previas) => {
-                      const siguientes = new Set(previas)
-                      elegibles.forEach((id) => (todas ? siguientes.delete(id) : siguientes.add(id)))
-                      return siguientes
-                    })
-                  }
-                />
-                <Label htmlFor="elegir-todas" variant="option">
-                  Seleccionar todas
-                </Label>
-              </div>
-              {elegidasPendientes.length > 0 ? (
-                <Button size="compact" className="w-full sm:w-auto" onClick={() => (setError(null), setACertificar(elegidasPendientes))}>
-                  <Icon icon={BadgeCheck} size="xs" /> Certificar ({elegidasPendientes.length})
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-
-          {visibles.length === 0 ? (
-            <p role="status" className="rounded-control border border-dashed border-line px-group py-10 text-center text-body text-ink-muted">
-              {estado === "pending"
-                ? "No hay tareas pendientes de certificación para los filtros seleccionados."
-                : "No hay tareas certificadas para los filtros seleccionados."}
-            </p>
+      <DataTable
+        key={vista}
+        caption={vista === "certificadas" ? "Tareas certificadas" : "Tareas para certificar"}
+        columns={columnas}
+        rows={filas}
+        getRowId={(t) => t.entryId}
+        defaultSort={vista === "certificadas" ? { key: "certifico", direction: "desc" } : { key: "espera", direction: "desc" }}
+        selectedIds={conSeleccion ? elegidas : undefined}
+        onSelectionChange={conSeleccion ? setElegidas : undefined}
+        rowActions={(t) =>
+          t.status === "pending" && canCertify ? (
+            <Button variant="outline" size="compact" onClick={() => setRevisando(t.entryId)}>
+              Revisar<span className="sr-only"> {t.taskName}</span>
+            </Button>
           ) : (
-            <ul className="flex flex-col gap-compact">
-              {visibles.map((t) => (
-                <Tarjeta
-                  key={t.entryId}
-                  tarea={t}
-                  puedeCertificar={canCertify}
-                  pendiente={pendientes?.get(t.entryId)}
-                  marcada={elegidas.has(t.entryId)}
-                  alMarcar={(valor) =>
-                    setElegidas((previas) => {
-                      const siguientes = new Set(previas)
-                      if (valor) siguientes.add(t.entryId)
-                      else siguientes.delete(t.entryId)
-                      return siguientes
-                    })
-                  }
-                  alCertificar={() => (setError(null), setACertificar([t.entryId]))}
-                  alVer={() => setAbierta(t.entryId)}
-                />
-              ))}
-            </ul>
-          )}
-        </section>
-
-        {lista.length > 0 ? (
-          <div className="flex flex-col items-center gap-snug sm:flex-row sm:justify-between">
-            <p role="status" className="text-meta text-ink-muted">
-              Mostrando {visibles.length} de {lista.length} {lista.length === 1 ? "tarea" : "tareas"}
-            </p>
-            {paginas > 1 ? (
-              <nav aria-label="Páginas" className="flex flex-wrap items-center gap-related">
-                <Button variant="outline" size="compact" disabled={actual === 1} onClick={() => setPagina(actual - 1)}>
-                  Anterior
-                </Button>
-                {Array.from({ length: paginas }, (_, i) => i + 1).map((n) => (
+            // Certificadas (o sin permiso para certificar): el detalle. Ahí quien puede certificar
+            // también puede cambiar el estado de una ya certificada.
+            <Button variant="outline" size="compact" onClick={() => setDetalle(t.entryId)}>
+              <Icon icon={Eye} size="xs" /> Ver detalle<span className="sr-only"> de {t.taskName}</span>
+            </Button>
+          )
+        }
+        empty={
+          <EmptyState
+            icon={BadgeCheck}
+            size="compact"
+            title={vista === "certificadas" ? "No hay tareas certificadas" : "Nada para certificar"}
+            description={
+              tasks.length > 0 && (periodo || persona || busqueda.trim()) ? (
+                <>
+                  Probá con otros filtros.{" "}
                   <button
-                    key={n}
                     type="button"
-                    aria-current={n === actual ? "page" : undefined}
-                    aria-label={`Página ${n}`}
-                    onClick={() => setPagina(n)}
-                    className={cn(
-                      "focus-ring motion-color grid size-8 cursor-pointer place-items-center rounded-control text-label",
-                      n === actual ? "bg-action text-action-ink" : "border border-line-strong text-ink hover:bg-surface-hover",
-                    )}
+                    className="focus-ring cursor-pointer rounded-box text-ink underline underline-offset-4"
+                    onClick={() => {
+                      setBusqueda("")
+                      setPersona(undefined)
+                      setPeriodo(undefined)
+                    }}
                   >
-                    {n}
+                    Quitar filtros
                   </button>
-                ))}
-                <Button variant="outline" size="compact" disabled={actual === paginas} onClick={() => setPagina(actual + 1)}>
-                  Siguiente
-                </Button>
-              </nav>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+                </>
+              ) : vista === "certificadas" ? (
+                "Cuando certifiques una tarea, aparece acá."
+              ) : (
+                "Cuando el equipo cargue avances, aparecen acá para certificar."
+              )
+            }
+          />
+        }
+      />
 
-      <DialogoDeCertificar
-        key={aCertificar.join(",")}
-        tareas={tareasACertificar}
-        alCerrar={() => setACertificar([])}
-        alConfirmar={(nota) => void confirmar(nota)}
-        enviando={enviando}
-        error={error}
+      <Revisar
+        key={revisando ?? "nada"}
+        tarea={tareaRevisada}
+        posicion={enCola}
+        total={cola.length}
+        alIr={(paso) => {
+          const otra = cola[enCola + paso]
+          if (otra) setRevisando(otra.entryId)
+        }}
+        puedeCertificar={canCertify}
+        alCerrar={() => setRevisando(null)}
+        alVerDetalle={(id) => {
+          setRevisando(null)
+          setDetalle(id)
+        }}
+        alCertificar={async (id, nota) => {
+          const siguiente = enCola >= 0 && enCola < cola.length - 1 ? cola[enCola + 1].entryId : null
+          const falla = await certificar([id], nota)
+          if (!falla) setRevisando(siguiente)
+          return falla
+        }}
+      />
+
+      <CertificarVarias
+        key={varias.join(",")}
+        tareas={varias.map((id) => tareas.find((t) => t.entryId === id)).filter((t): t is CertificacionTask => t != null)}
+        alCerrar={() => setVarias([])}
+        alConfirmar={async (nota) => {
+          const falla = await certificar(varias, nota)
+          if (!falla) setVarias([])
+          return falla
+        }}
       />
 
       <DetalleDeTrabajo
         // Lo que todavía no llegó al servidor no tiene detalle (salvo una certificación pendiente).
-        open={abierta !== null && !(pendientes?.get(abierta) && !pendientes.get(abierta)?.soloCertificacion)}
-        onOpenChange={(v) => !v && setAbierta(null)}
+        open={detalle !== null && !(pendientes?.get(detalle) && !pendientes.get(detalle)?.soloCertificacion)}
+        onOpenChange={(v) => !v && setDetalle(null)}
         projectId={projectId}
-        entryId={abierta}
-        onEntryIdChange={setAbierta}
+        entryId={detalle}
+        onEntryIdChange={setDetalle}
         onSaved={() => void invalidateProjectProgress(queryClient, projectId)}
       />
     </div>
   )
 }
 
-/** Certificaciones mientras carga. */
+/** Certificaciones mientras carga: la misma forma que la pantalla. */
 export function CertificacionesCargando() {
   return (
     <div role="status" aria-busy className={ENVOLTORIO}>
       <span className="sr-only">Cargando las certificaciones…</span>
-      <div className="flex flex-col gap-compact">
-        <Skeleton className="h-8 w-[min(100%,280px)]" />
-        <Skeleton className="h-4 w-56" />
-      </div>
-      <div className="flex flex-col gap-snug sm:flex-row">
-        <Skeleton className="h-16 flex-1" />
-        <Skeleton className="h-16 flex-1" />
-      </div>
-      <div className="flex flex-col gap-group rounded-surface border border-line bg-canvas-raised p-group shadow-hint">
-        <div className="grid grid-cols-1 gap-snug sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton key={i} className="h-14" />
-          ))}
+      <div className="flex flex-col gap-group sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-compact">
+          <Skeleton className="h-8 w-50" />
+          <Skeleton className="h-4 w-[min(100%,360px)]" />
         </div>
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-20" />
+        <Skeleton className="h-10 w-full sm:w-48" />
+      </div>
+      <div className="grid gap-snug lg:grid-cols-3">
+        {Array.from({ length: 3 }, (_, i) => (
+          <Skeleton key={i} className="h-24 w-full rounded-surface" />
+        ))}
+      </div>
+      <div className="flex flex-col gap-snug">
+        <Skeleton className="h-10 w-[min(100%,420px)]" />
+        <div className="flex flex-col gap-snug md:flex-row">
+          <Skeleton className="h-10 w-full md:flex-1" />
+          <Skeleton className="h-10 w-full md:w-64" />
+          <Skeleton className="h-10 w-full md:w-56" />
+        </div>
+      </div>
+      <div className="rounded-surface border border-line bg-canvas-raised">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="flex items-center gap-group border-b border-line p-group last:border-b-0">
+            <Skeleton className="size-4 rounded-compact" />
+            <div className="flex flex-1 flex-col gap-related">
+              <Skeleton className="h-4 w-[min(100%,240px)]" />
+              <Skeleton className="h-3 w-20" />
+            </div>
+            <Skeleton className="hidden h-4 w-28 md:block" />
+            <Skeleton className="h-6 w-24" />
+          </div>
         ))}
       </div>
     </div>

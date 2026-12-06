@@ -1,22 +1,8 @@
 "use client"
 
 import { useQueryClient } from "@tanstack/react-query"
-import {
-  AlertTriangle,
-  ChevronDown,
-  Clock,
-  Info,
-  Link2,
-  Mail,
-  Plus,
-  RefreshCw,
-  Search,
-  ShieldCheck,
-  SquarePen,
-  Trash2,
-  X,
-} from "lucide-react"
-import { useState, type FormEvent, type ReactNode } from "react"
+import { AlertTriangle, ChevronDown, Link2, Mail, MoreHorizontal, RefreshCw, Search, ShieldCheck, SquarePen, Trash2, UserPlus } from "lucide-react"
+import { useState, type FormEvent } from "react"
 
 import { Avatar } from "@/library/atoms/avatar/Avatar"
 import { Badge } from "@/library/atoms/badge/Badge"
@@ -26,20 +12,26 @@ import { Icon } from "@/library/atoms/icon/Icon"
 import { Input } from "@/library/atoms/input/Input"
 import { Link } from "@/library/atoms/link/Link"
 import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
-import { Tooltip } from "@/library/atoms/tooltip/Tooltip"
 import { cn } from "@/library/lib/cn"
 import { ConfirmDialog } from "@/library/molecules/confirm-dialog/ConfirmDialog"
 import { Dialog, DialogContent } from "@/library/molecules/dialog/Dialog"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { Field } from "@/library/molecules/field/Field"
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/library/molecules/menu/Menu"
 import { InputGroup } from "@/library/molecules/input-group/InputGroup"
 import { Notice } from "@/library/molecules/notice/Notice"
-import { Select, SelectGroup, SelectItem } from "@/library/molecules/select/Select"
+import { Segmented } from "@/library/molecules/segmented/Segmented"
+import { Select, SelectItem } from "@/library/molecules/select/Select"
+import { CascadeSelect, type CascadeSelectGroup } from "@/library/molecules/cascade-select/CascadeSelect"
+import { DataTable, type DataTableColumn } from "@/library/organisms/data-table/DataTable"
+import { MetricCard, MetricStrip } from "@/library/organisms/metric/Metric"
+import { PageHeader } from "@/library/organisms/page-header/PageHeader"
 
 import type { ProjectTeamData, ProjectTeamInvitation, ProjectTeamMember } from "@/app/project/[projectId]/equipo/actions"
 import { PedirMejoraDePlan } from "@/components/obra/equipo/PedirMejoraDePlan"
 import { TablaDePermisos } from "@/components/obra/equipo/TablaDePermisos"
 import { useProjectPermission } from "@/components/project-shell/ProjectAccessProvider"
+import { useProjectMeta } from "@/components/project-shell/ProjectMetaProvider"
 import { useToast } from "@/components/ui/toast"
 import {
   editarMiembroDelEquipo,
@@ -50,14 +42,10 @@ import {
   sumarAlEquipo,
 } from "@/lib/api/equipo"
 import { AVISO_SIN_SENAL_PARA_CAMBIOS, useEnLinea } from "@/lib/api/useEnLinea"
-import {
-  formatTeamSeatSummarySubtitle,
-  getUserTypeLimitDisplayLabel,
-  isUserTypeAtSeatLimit,
-  TEAM_SEAT_SUMMARY_TOOLTIP,
-} from "@/lib/company/projectSubscriptionLimits"
+import { getUserTypeLimitDisplayLabel, isUserTypeAtSeatLimit } from "@/lib/company/projectSubscriptionLimits"
 import type { TeamSeatSummary } from "@/lib/company/subscriptionTypes"
 import { invalidateProjectQueries } from "@/lib/project/invalidateProjectQueries"
+import { PROJECT_USER_TYPE_SHORT_DESCRIPTION } from "@/lib/project/projectPermissions"
 import { USER_TYPE_ROLES, type ProjectTeamRole, type ProjectUserType } from "@/lib/projects/createProjectDraft"
 import {
   decodeTeamRoleSelection,
@@ -69,10 +57,12 @@ import {
 } from "@/lib/projects/projectUserTypeDisplay"
 
 /**
- * Equipo armado con la librería BuildOn: es «Pantallas/Obra/Equipo · Como hoy» del
- * catálogo con los datos de verdad. Miembros con búsqueda, alta (o «unirme» para quien
- * administra la empresa), cambio de rol, baja, invitaciones pendientes, cupos del plan
- * con pedido de mejora y la tabla de permisos. Los cambios necesitan señal.
+ * Equipo con la librería BuildOn: es «Pantallas/Obra/Equipo · Propuesta» del catálogo con los
+ * datos de verdad. Cupos del plan a la vista, miembros e invitaciones en una tabla con
+ * búsqueda y filtro por tipo, acciones en el menú de cada fila, alta en un diálogo (o
+ * «unirme» para quien administra la empresa) y la tabla de permisos con lo que hace cada
+ * tipo. Lee lo mismo que antes (una lectura, con copia en el dispositivo); los cambios
+ * necesitan señal y se ven al instante mientras vuelve la copia nueva.
  */
 
 const ENVOLTORIO = "mx-auto flex w-full max-w-252.75 flex-col gap-group py-compact pb-10 sm:gap-block sm:py-block"
@@ -81,12 +71,19 @@ const ERROR_DE_RED = "No pudimos guardar el cambio. Revisá la conexión y prob�
 
 const nombreDe = (persona: { firstName: string; lastName: string }) => `${persona.firstName} ${persona.lastName}`.trim()
 
+/** Los cupos del plan por tipo, en el orden en que se muestran. */
+const CUPOS = [
+  { tipo: "Admin", clave: "admins", titulo: "Admins" },
+  { tipo: "Supervisor", clave: "supervisors", titulo: "Supervisores" },
+  { tipo: "Operador", clave: "operators", titulo: "Operadores" },
+] as const satisfies readonly { tipo: ProjectUserType; clave: keyof TeamSeatSummary["usage"]; titulo: string }[]
+
 /* ------------------------------------------------------------------ Roles */
 
-const GRUPOS_DE_ROLES = PROJECT_TEAM_SELECTABLE_USER_TYPES.map((tipo) => ({
-  tipo,
-  etiqueta: getProjectUserTypeDisplayLabel(tipo) ?? tipo,
-  roles: USER_TYPE_ROLES[tipo],
+const GRUPOS_DE_ROLES: CascadeSelectGroup[] = PROJECT_TEAM_SELECTABLE_USER_TYPES.map((tipo) => ({
+  id: tipo,
+  label: getProjectUserTypeDisplayLabel(tipo) ?? tipo,
+  options: USER_TYPE_ROLES[tipo].map((rol) => ({ value: encodeTeamRoleSelection(tipo, rol), label: rol })),
 }))
 
 /** El rol que corresponde al miembro en el selector (el Owner se muestra como Admin). */
@@ -114,17 +111,15 @@ function SelectorDeRol({
   "aria-required"?: boolean
 }) {
   return (
-    <Select {...aria} value={value || undefined} onValueChange={onChange} placeholder="Elegí un rol" invalid={invalid} disabled={disabled}>
-      {GRUPOS_DE_ROLES.map((grupo) => (
-        <SelectGroup key={grupo.tipo} label={grupo.etiqueta}>
-          {grupo.roles.map((rol) => (
-            <SelectItem key={rol} value={encodeTeamRoleSelection(grupo.tipo, rol)}>
-              {rol}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      ))}
-    </Select>
+    <CascadeSelect
+      {...aria}
+      groups={GRUPOS_DE_ROLES}
+      value={value || undefined}
+      onValueChange={(valor) => onChange(valor)}
+      placeholder="Elegí un rol"
+      invalid={invalid}
+      disabled={disabled}
+    />
   )
 }
 
@@ -132,79 +127,31 @@ function SelectorDeRol({
 function AvisoDeLimite({ tipo, alMejorar, sinSenal }: { tipo: ProjectUserType; alMejorar: () => void; sinSenal: boolean }) {
   return (
     <Notice
-      tone="info"
-      title={`Alcanzaste el límite de usuarios tipo «${getUserTypeLimitDisplayLabel(tipo)}».`}
+      tone="caution"
+      title={`No quedan lugares de ${getUserTypeLimitDisplayLabel(tipo)}`}
       action={
         <Link asChild tone="ink">
           <button type="button" onClick={alMejorar} disabled={sinSenal} className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-(--state-disabled-opacity)">
-            Mejorar plan
+            Pedir más lugares
           </button>
         </Link>
       }
     >
-      Para sumar más usuarios de este tipo, pedile una mejora del plan al administrador de la organización.
+      Elegí otro rol o pedile una mejora del plan al administrador de la organización.
     </Notice>
   )
 }
 
-/* ------------------------------------------------------------------ Filas */
-
-function FilaDePersona({
-  persona,
-  avatar,
-  pendiente,
-  esVos,
-  tipo,
-  acciones,
-}: {
-  persona: { firstName: string; lastName: string; email: string; roleLabel: string }
-  avatar?: string | null
-  pendiente?: boolean
-  esVos?: boolean
-  tipo: { userType: ProjectUserType | null; userTypeLabel: string | null }
-  acciones: ReactNode
-}) {
-  const nombre = nombreDe(persona)
-  const etiquetaDeTipo = tipo.userType === "Owner" ? "Owner" : tipo.userTypeLabel
-  return (
-    <li className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] gap-x-snug gap-y-compact border-b border-line p-group last:border-b-0 hover:bg-canvas md:grid-cols-[2.5rem_minmax(0,1fr)_18.75rem_auto] md:items-center md:gap-x-group">
-      <Avatar
-        name={nombre || persona.email}
-        src={pendiente ? undefined : avatar}
-        size="md"
-        tone={pendiente ? undefined : "naranja"}
-        className={cn("row-span-2 self-start md:row-span-1 md:self-center", pendiente && "bg-canvas-track text-ink-muted")}
-      />
-      <div className="col-start-2 row-start-1 flex min-w-0 flex-col gap-related">
-        <div className="flex flex-wrap items-center gap-compact">
-          <h3 className="truncate text-label">{nombre}</h3>
-          {esVos ? (
-            <Badge tone="action" size="compact" className="bg-action text-action-ink">
-              Vos
-            </Badge>
-          ) : null}
-          {pendiente ? (
-            <Badge tone="caution" size="compact" icon={Clock}>
-              Pendiente
-            </Badge>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {etiquetaDeTipo ? (
-            <Badge tone="action" size="compact" className={tipo.userType === "Owner" ? "bg-action text-action-ink" : undefined}>
-              {etiquetaDeTipo}
-            </Badge>
-          ) : null}
-          {persona.roleLabel ? <span className="text-meta">{persona.roleLabel}</span> : null}
-        </div>
-      </div>
-      <p className="col-span-2 col-start-2 row-start-2 flex min-w-0 items-center gap-compact text-meta text-ink-muted md:col-span-1 md:col-start-3 md:row-start-1">
-        <Icon icon={Mail} size="xs" className="shrink-0" />
-        <span className="truncate">{persona.email}</span>
-      </p>
-      <div className="col-start-3 row-start-1 flex items-center justify-end gap-related md:col-start-4">{acciones}</div>
-    </li>
-  )
+/** Qué hace el tipo elegido y cuántos lugares le quedan: se lee al elegir el rol. */
+function ayudaDelRol(cupos: TeamSeatSummary | null, tipo: ProjectUserType | ""): string {
+  if (!tipo) return "El tipo de usuario define qué puede hacer en la obra."
+  const columna = getProjectUserTypeForTeamSelect(tipo)
+  const descripcion = PROJECT_USER_TYPE_SHORT_DESCRIPTION[columna as keyof typeof PROJECT_USER_TYPE_SHORT_DESCRIPTION] ?? ""
+  const cupo = cupos ? CUPOS.find((c) => c.tipo === columna) : undefined
+  if (!cupos || !cupo) return `${columna}: ${descripcion}`
+  const usados = cupos.usage[cupo.clave]
+  const limite = cupos.limits[cupo.clave]
+  return `${columna}: ${descripcion} Quedan ${Math.max(0, limite - usados)} de ${limite} lugares.`
 }
 
 /* ------------------------------------------------------------------ Editar miembro */
@@ -252,7 +199,7 @@ function EditarMiembro({
   return (
     <Dialog open onOpenChange={(abierto) => !abierto && !guardando && alCerrar()}>
       <DialogContent
-        title="Editar miembro"
+        title="Cambiar rol"
         description={`Actualizá el rol de ${nombreDe(miembro)}.`}
         footer={
           <>
@@ -276,7 +223,7 @@ function EditarMiembro({
               </p>
             </div>
           </div>
-          <Field label="Rol" required>
+          <Field label="Rol" required description={ayudaDelRol(cupos, elegido?.userType ?? "")}>
             <SelectorDeRol
               value={seleccion}
               invalid={sinLugar}
@@ -295,18 +242,123 @@ function EditarMiembro({
   )
 }
 
-/* ------------------------------------------------------------------ Pantalla */
+/* ------------------------------------------------------------------ Invitar */
 
 type CampoDelAlta = "nombre" | "apellido" | "rol" | "mail"
 type ErrorDelAlta = { campo: CampoDelAlta | null; mensaje: string }
+type DatosDelAlta = { nombre: string; apellido: string; mail: string; rol: string }
+
+/** Invitar a alguien (o sumarte, si administrás la empresa). `inicial` viene armado para «unirme». */
+function Invitar({
+  inicial,
+  unirmeMail,
+  cupos,
+  sinSenal,
+  yaEstan,
+  alCerrar,
+  alEnviar,
+  alPedirMejora,
+}: {
+  inicial: DatosDelAlta
+  unirmeMail: string | null
+  cupos: TeamSeatSummary | null
+  sinSenal: boolean
+  yaEstan: string[]
+  alCerrar: () => void
+  alEnviar: (datos: { firstName: string; lastName: string; email: string; userType: ProjectUserType; role: ProjectTeamRole }) => Promise<string | null>
+  alPedirMejora: (tipo: ProjectUserType) => void
+}) {
+  const [datos, setDatos] = useState(inicial)
+  const [error, setError] = useState<ErrorDelAlta | null>(null)
+  const [enviando, setEnviando] = useState(false)
+
+  const elegido = decodeTeamRoleSelection(datos.rol)
+  const tipo = elegido?.userType ?? ""
+  const sinLugar = isUserTypeAtSeatLimit(cupos, tipo)
+  const esUnirme = unirmeMail != null && datos.mail.trim().toLowerCase() === unirmeMail.toLowerCase()
+  const cambiar = (campo: keyof DatosDelAlta, valor: string) => {
+    setDatos((previos) => ({ ...previos, [campo]: valor }))
+    if (error) setError(null)
+  }
+  const errorDe = (campo: CampoDelAlta) => (error?.campo === campo ? error.mensaje : undefined)
+
+  const enviar = async (evento?: FormEvent) => {
+    evento?.preventDefault()
+    if (enviando) return
+    if (sinSenal) return setError({ campo: null, mensaje: AVISO_SIN_SENAL_PARA_CAMBIOS })
+    const firstName = datos.nombre.trim()
+    const lastName = datos.apellido.trim()
+    const email = datos.mail.trim().toLowerCase()
+    if (!email || !PATRON_DE_MAIL.test(email)) return setError({ campo: "mail", mensaje: "Ingresá un mail válido." })
+    if (yaEstan.includes(email)) return setError({ campo: "mail", mensaje: "Ese mail ya está en el equipo." })
+    if (!firstName) return setError({ campo: "nombre", mensaje: "Ingresá el nombre." })
+    if (!lastName) return setError({ campo: "apellido", mensaje: "Ingresá el apellido." })
+    if (!elegido) return setError({ campo: "rol", mensaje: "Elegí el rol." })
+    if (sinLugar) return
+    setEnviando(true)
+    const problema = await alEnviar({ firstName, lastName, email, userType: elegido.userType, role: elegido.role })
+    setEnviando(false)
+    if (problema) setError({ campo: null, mensaje: problema })
+    else alCerrar()
+  }
+
+  return (
+    <Dialog open onOpenChange={(abierto) => !abierto && !enviando && alCerrar()}>
+      <DialogContent
+        size="wide"
+        title={esUnirme ? "Unirme al equipo" : "Invitar al equipo"}
+        description={esUnirme ? "Te sumás al equipo de esta obra con el rol que elijas." : "Le llega un mail para crear su cuenta y entrar a la obra."}
+        footer={
+          <>
+            <Button variant="outline" onClick={alCerrar} disabled={enviando}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="invitar-al-equipo" loading={enviando} loadingLabel={esUnirme ? "Sumándote…" : "Invitando…"} disabled={sinLugar || sinSenal}>
+              <Icon icon={UserPlus} /> {esUnirme ? "Unirme" : "Enviar invitación"}
+            </Button>
+          </>
+        }
+      >
+        <form id="invitar-al-equipo" noValidate onSubmit={(evento) => void enviar(evento)} className="flex flex-col gap-group">
+          <Field label="Mail" required error={errorDe("mail")}>
+            <Input type="email" value={datos.mail} onChange={(e) => cambiar("mail", e.target.value)} placeholder="correo@ejemplo.com" autoComplete="email" />
+          </Field>
+          <div className="grid gap-snug sm:grid-cols-2">
+            <Field label="Nombre" required error={errorDe("nombre")}>
+              <Input value={datos.nombre} onChange={(e) => cambiar("nombre", e.target.value)} autoComplete="given-name" />
+            </Field>
+            <Field label="Apellido" required error={errorDe("apellido")}>
+              <Input value={datos.apellido} onChange={(e) => cambiar("apellido", e.target.value)} autoComplete="family-name" />
+            </Field>
+          </div>
+          <Field label="Rol" required error={errorDe("rol")} description={ayudaDelRol(cupos, tipo)}>
+            <SelectorDeRol value={datos.rol} invalid={sinLugar} onChange={(valor) => cambiar("rol", valor)} />
+          </Field>
+          {sinLugar && tipo ? <AvisoDeLimite tipo={tipo} alMejorar={() => alPedirMejora(tipo)} sinSenal={sinSenal} /> : null}
+          {sinSenal ? <Notice tone="caution">{AVISO_SIN_SENAL_PARA_CAMBIOS}</Notice> : null}
+          {error && error.campo === null ? <Notice tone="danger">{error.mensaje}</Notice> : null}
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/* ------------------------------------------------------------------ Pantalla */
+
 type AccionDeInvitacion = "copiar" | "reenviar" | "revocar"
+type Vista = "miembros" | "invitaciones"
+type Fila = { id: string; persona: ProjectTeamMember | ProjectTeamInvitation; miembro: ProjectTeamMember | null }
 
 /** Cambios hechos acá mientras vuelve la copia nueva del servidor. Valen solo sobre los datos que los originaron. */
 type CambiosLocales = { base: ProjectTeamData; valor: ProjectTeamData }
 
+/** El tipo para mostrar y filtrar: el Owner cuenta como Admin en el filtro. */
+const tipoDe = (p: { userType: ProjectUserType | null; userTypeLabel: string | null }) => (p.userType === "Owner" ? "Owner" : (p.userTypeLabel ?? p.userType ?? ""))
+
 export function Equipo({ projectId, data, aviso }: { projectId: string; data: ProjectTeamData; aviso?: string | null }) {
   const toast = useToast()
   const queryClient = useQueryClient()
+  const obra = useProjectMeta()
   const enLinea = useEnLinea()
   const sinSenal = !enLinea
   const puedeAgregar = useProjectPermission("addUsers")
@@ -321,70 +373,35 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
 
   const { members: miembros, pendingInvitations: invitaciones, seatSummary: cupos, selfJoin: unirme } = equipo
 
-  // Alta
-  const [mostrarAlta, setMostrarAlta] = useState(false)
-  const [nombre, setNombre] = useState("")
-  const [apellido, setApellido] = useState("")
-  const [rol, setRol] = useState("")
-  const [mail, setMail] = useState("")
-  const [errorDelAlta, setErrorDelAlta] = useState<ErrorDelAlta | null>(null)
-  const [agregando, setAgregando] = useState(false)
-
-  // Lista, diálogos y acciones
+  const [vista, setVista] = useState<Vista>("miembros")
   const [busqueda, setBusqueda] = useState("")
-  const [permisosAbiertos, setPermisosAbiertos] = useState(true)
+  const [filtroDeTipo, setFiltroDeTipo] = useState("todos")
+  const [alta, setAlta] = useState<{ vez: number; inicial: DatosDelAlta } | null>(null)
+  const [permisosAbiertos, setPermisosAbiertos] = useState(false)
   const [editandoId, setEditandoId] = useState<string | null>(null)
   const [quitandoId, setQuitandoId] = useState<string | null>(null)
+  const [revocandoId, setRevocandoId] = useState<string | null>(null)
   const [enCurso, setEnCurso] = useState<{ id: string; accion: AccionDeInvitacion } | null>(null)
   const [mejora, setMejora] = useState<{ tipo: ProjectUserType; vez: number; abierto: boolean } | null>(null)
 
-  const rolElegido = decodeTeamRoleSelection(rol)
-  const tipoElegido = rolElegido?.userType ?? ""
-  const altaSinLugar = isUserTypeAtSeatLimit(cupos, tipoElegido)
-  const esUnirme = unirme != null && mail.trim().toLowerCase() === unirme.email.toLowerCase()
-
-  const limpiarError = () => {
-    if (errorDelAlta) setErrorDelAlta(null)
-  }
-
   const pedirMejora = (tipo: ProjectUserType) => setMejora((previa) => ({ tipo, vez: (previa?.vez ?? 0) + 1, abierto: true }))
+  const avisarSinSenal = () => toast.error(AVISO_SIN_SENAL_PARA_CAMBIOS)
 
-  const avisarSinSenal = () => {
-    toast.error(AVISO_SIN_SENAL_PARA_CAMBIOS)
-  }
+  const abrirAlta = (desdeUnirme: boolean) =>
+    setAlta((previa) => ({
+      vez: (previa?.vez ?? 0) + 1,
+      inicial:
+        desdeUnirme && unirme
+          ? { nombre: unirme.firstName, apellido: unirme.lastName, mail: unirme.email, rol: "" }
+          : { nombre: "", apellido: "", mail: "", rol: "" },
+    }))
 
   /* ---------- Alta */
 
-  const agregar = async (evento?: FormEvent) => {
-    evento?.preventDefault()
-    if (agregando) return
-    if (sinSenal) return avisarSinSenal()
-    const nombreLimpio = nombre.trim()
-    const apellidoLimpio = apellido.trim()
-    const mailLimpio = mail.trim().toLowerCase()
-
-    if (!nombreLimpio) return setErrorDelAlta({ campo: "nombre", mensaje: "Ingresá el nombre." })
-    if (!apellidoLimpio) return setErrorDelAlta({ campo: "apellido", mensaje: "Ingresá el apellido." })
-    if (!rolElegido) return setErrorDelAlta({ campo: "rol", mensaje: "Elegí el rol." })
-    if (!mailLimpio || !PATRON_DE_MAIL.test(mailLimpio)) return setErrorDelAlta({ campo: "mail", mensaje: "Ingresá un mail válido." })
-    const yaEsta = [...miembros.map((m) => m.email), ...invitaciones.map((i) => i.email)].some((m) => m.toLowerCase() === mailLimpio)
-    if (yaEsta) return setErrorDelAlta({ campo: "mail", mensaje: "Ese mail ya está en el equipo." })
-    if (altaSinLugar) return
-
-    setAgregando(true)
-    setErrorDelAlta(null)
+  const agregar = async (datos: { firstName: string; lastName: string; email: string; userType: ProjectUserType; role: ProjectTeamRole }) => {
     try {
-      const resultado = await sumarAlEquipo(projectId, {
-        firstName: nombreLimpio,
-        lastName: apellidoLimpio,
-        email: mailLimpio,
-        userType: rolElegido.userType,
-        role: rolElegido.role,
-      })
-      if (!resultado.ok) {
-        setErrorDelAlta({ campo: null, mensaje: resultado.error })
-        return
-      }
+      const resultado = await sumarAlEquipo(projectId, datos)
+      if (!resultado.ok) return resultado.error
       if (resultado.kind === "member") {
         const nuevo = resultado.member
         cambiar((actual) => ({
@@ -392,6 +409,7 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
           members: [...actual.members, nuevo],
           selfJoin: actual.selfJoin && actual.selfJoin.email.toLowerCase() === nuevo.email.toLowerCase() ? null : actual.selfJoin,
         }))
+        setVista("miembros")
         toast.success(nuevo.isYou ? "Te sumaste al equipo." : `${nombreDe(nuevo)} se sumó al equipo.`)
       } else {
         const nueva = resultado.invitation
@@ -399,18 +417,13 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
           ...actual,
           pendingInvitations: [...actual.pendingInvitations.filter((i) => i.invitationId !== nueva.invitationId), nueva],
         }))
+        setVista("invitaciones")
         toast.success(`Invitación enviada a ${nueva.email}.`)
       }
       refrescar()
-      setNombre("")
-      setApellido("")
-      setMail("")
-      setRol("")
-      setMostrarAlta(false)
+      return null
     } catch {
-      setErrorDelAlta({ campo: null, mensaje: ERROR_DE_RED })
-    } finally {
-      setAgregando(false)
+      return ERROR_DE_RED
     }
   }
 
@@ -472,12 +485,16 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
 
   const enInvitacion = async (invitationId: string, accion: AccionDeInvitacion) => {
     if (enCurso) return
-    if (sinSenal) return avisarSinSenal()
+    if (sinSenal) {
+      avisarSinSenal()
+      if (accion === "revocar") throw new Error("sin señal")
+      return
+    }
     setEnCurso({ id: invitationId, accion })
     try {
       if (accion === "copiar") {
         const resultado = await enlaceDeInvitacionDelEquipo(invitationId, projectId)
-        if (!resultado.ok) return toast.error(resultado.error)
+        if (!resultado.ok) return void toast.error(resultado.error)
         try {
           await navigator.clipboard.writeText(resultado.url)
           toast.success("Link copiado. El enlace anterior deja de funcionar.")
@@ -486,11 +503,14 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
         }
       } else if (accion === "reenviar") {
         const resultado = await reenviarInvitacionDelEquipo(invitationId, projectId)
-        if (!resultado.ok) return toast.error(resultado.error)
+        if (!resultado.ok) return void toast.error(resultado.error)
         toast.success("Invitación reenviada. El enlace anterior deja de funcionar.")
       } else {
         const resultado = await revocarInvitacionDelEquipo(invitationId, projectId)
-        if (!resultado.ok) return toast.error(resultado.error)
+        if (!resultado.ok) {
+          toast.error(resultado.error)
+          throw new Error(resultado.error)
+        }
         cambiar((actual) => ({
           ...actual,
           pendingInvitations: actual.pendingInvitations.filter((i) => i.invitationId !== invitationId),
@@ -498,7 +518,8 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
         toast.success("Invitación revocada.")
         refrescar()
       }
-    } catch {
+    } catch (error) {
+      if (accion === "revocar") throw error
       toast.error(ERROR_DE_RED)
     } finally {
       setEnCurso(null)
@@ -508,276 +529,260 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
   /* ---------- Lo que se ve */
 
   const consulta = busqueda.trim().toLowerCase()
-  const coincide = (p: { firstName: string; lastName: string; email: string; roleLabel: string }) =>
-    `${nombreDe(p)} ${p.email} ${p.roleLabel}`.toLowerCase().includes(consulta)
-  const miembrosVisibles = consulta ? miembros.filter(coincide) : miembros
-  const invitacionesVisibles = consulta ? invitaciones.filter(coincide) : invitaciones
+  const pasaFiltros = (p: ProjectTeamMember | ProjectTeamInvitation) => {
+    const tipo = tipoDe(p)
+    if (filtroDeTipo !== "todos" && tipo !== filtroDeTipo && !(filtroDeTipo === "Admin" && tipo === "Owner")) return false
+    return !consulta || `${nombreDe(p)} ${p.email} ${p.roleLabel}`.toLowerCase().includes(consulta)
+  }
+  const filas: Fila[] =
+    vista === "miembros"
+      ? miembros.filter(pasaFiltros).map((m) => ({ id: m.memberId, persona: m, miembro: m }))
+      : invitaciones.filter(pasaFiltros).map((i) => ({ id: i.invitationId, persona: i, miembro: null }))
+  const tiposDelFiltro = PROJECT_TEAM_SELECTABLE_USER_TYPES.map((tipo) => getProjectUserTypeDisplayLabel(tipo) ?? tipo)
 
   const editando = editandoId != null && puedeEditarPermisos ? (miembros.find((m) => m.memberId === editandoId) ?? null) : null
   const quitando = quitandoId != null && puedeEditarPermisos ? (miembros.find((m) => m.memberId === quitandoId) ?? null) : null
+  const revocando = revocandoId != null ? (invitaciones.find((i) => i.invitationId === revocandoId) ?? null) : null
 
-  const abrirAlta = (desdeUnirme: boolean) => {
-    if (desdeUnirme && unirme) {
-      setNombre(unirme.firstName)
-      setApellido(unirme.lastName)
-      setMail(unirme.email)
-      setRol("")
+  const columnas: DataTableColumn<Fila>[] = [
+    {
+      key: "persona",
+      header: "Persona",
+      sortValue: (fila) => nombreDe(fila.persona) || fila.persona.email,
+      cell: ({ persona, miembro }) => (
+        <span className="flex min-w-0 items-center gap-snug">
+          <Avatar name={nombreDe(persona) || persona.email} src={miembro?.avatarUrl ?? undefined} size="sm" tone={miembro ? "naranja" : undefined} />
+          <span className="flex min-w-0 flex-col">
+            <span className="flex min-w-0 items-center gap-compact text-label">
+              <span className="truncate">{nombreDe(persona) || persona.email}</span>
+              {miembro?.isYou ? (
+                <Badge size="compact" tone="action">
+                  Vos
+                </Badge>
+              ) : null}
+            </span>
+            <span className="truncate text-meta text-ink-muted">{persona.email}</span>
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: "tipo",
+      header: "Tipo",
+      sortValue: (fila) => tipoDe(fila.persona),
+      cell: ({ persona }) =>
+        tipoDe(persona) ? (
+          <Badge tone={persona.userType === "Owner" ? "action" : "neutral"} className="rounded-compact">
+            {tipoDe(persona)}
+          </Badge>
+        ) : null,
+    },
+    { key: "rol", header: "Rol", sortValue: (fila) => fila.persona.roleLabel, cell: (fila) => fila.persona.roleLabel, hideBelow: "md" },
+  ]
+
+  const accionesDe = ({ persona, miembro }: Fila) => {
+    const nombre = nombreDe(persona) || persona.email
+    if (miembro) {
+      if (isProtectedProjectOwnerMember(miembro.userType)) return <span className="text-meta text-ink-muted">Owner</span>
+      if (!puedeEditarPermisos) return null
+      return (
+        <Menu>
+          <MenuTrigger asChild>
+            <IconButton icon={MoreHorizontal} label={`Acciones de ${nombre}`} size="compact" tooltip={false} />
+          </MenuTrigger>
+          <MenuContent>
+            <MenuItem icon={SquarePen} disabled={sinSenal} onSelect={() => setEditandoId(miembro.memberId)}>
+              Cambiar rol
+            </MenuItem>
+            <MenuSeparator />
+            <MenuItem icon={Trash2} tone="danger" disabled={sinSenal} onSelect={() => setQuitandoId(miembro.memberId)}>
+              {miembro.isYou ? "Salir del equipo" : "Quitar del equipo"}
+            </MenuItem>
+          </MenuContent>
+        </Menu>
+      )
     }
-    setErrorDelAlta(null)
-    setMostrarAlta(true)
+    if (!puedeAgregar) return null
+    const invitacion = persona as ProjectTeamInvitation
+    const ocupada = enCurso?.id === invitacion.invitationId
+    return (
+      <Menu>
+        <MenuTrigger asChild>
+          <IconButton icon={MoreHorizontal} label={`Acciones de ${nombre}`} size="compact" tooltip={false} loading={ocupada} disabled={enCurso != null} />
+        </MenuTrigger>
+        <MenuContent>
+          <MenuItem icon={Link2} disabled={sinSenal} onSelect={() => void enInvitacion(invitacion.invitationId, "copiar")}>
+            Copiar link de invitación
+          </MenuItem>
+          <MenuItem icon={RefreshCw} disabled={sinSenal} onSelect={() => void enInvitacion(invitacion.invitationId, "reenviar")}>
+            Reenviar invitación
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem icon={Trash2} tone="danger" disabled={sinSenal} onSelect={() => setRevocandoId(invitacion.invitationId)}>
+            Revocar invitación
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    )
   }
 
-  const errorDe = (campo: CampoDelAlta) => (errorDelAlta?.campo === campo ? errorDelAlta.mensaje : undefined)
+  const cantidad = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
 
   return (
     <div className={ENVOLTORIO}>
       {aviso ? <p role="status" className="rounded-control bg-canvas-sunken px-group py-snug text-meta text-ink-muted">{aviso}</p> : null}
       {sinSenal ? <Notice tone="caution">{AVISO_SIN_SENAL_PARA_CAMBIOS}</Notice> : null}
 
-      <div className="flex flex-col gap-group sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex min-w-0 flex-col gap-compact">
-          <h1 className="text-title">Equipo de trabajo</h1>
-          {cupos ? (
-            <div className="flex items-center gap-compact">
-              <p className="text-body text-ink-muted">{formatTeamSeatSummarySubtitle(cupos)}</p>
-              <Tooltip content={TEAM_SEAT_SUMMARY_TOOLTIP}>
-                <button type="button" aria-label={TEAM_SEAT_SUMMARY_TOOLTIP} className="focus-ring grid size-6 cursor-help place-items-center rounded-pill text-ink-muted">
-                  <Icon icon={Info} size="xs" />
-                </button>
-              </Tooltip>
-            </div>
-          ) : null}
-        </div>
-        <div className="flex w-full flex-col gap-compact sm:w-auto sm:flex-row">
-          {unirme && puedeAgregar && !mostrarAlta ? (
-            <Button variant="outline" size="large" className="w-full sm:w-auto" disabled={sinSenal} onClick={() => abrirAlta(true)}>
-              Unirme al equipo
-            </Button>
-          ) : null}
-          <Button
-            size="large"
-            className="w-full sm:w-auto"
-            disabled={!puedeAgregar || (sinSenal && !mostrarAlta)}
-            aria-expanded={mostrarAlta}
-            onClick={() => (mostrarAlta ? (setMostrarAlta(false), setErrorDelAlta(null)) : abrirAlta(false))}
-          >
-            <Icon icon={mostrarAlta ? X : Plus} /> {mostrarAlta ? "Cancelar" : "Agregar miembro"}
-          </Button>
-        </div>
-      </div>
-
-      {mostrarAlta && puedeAgregar ? (
-        <section aria-labelledby="nuevo-miembro" className="rounded-surface border border-line bg-canvas-raised p-group shadow-hint sm:p-block">
-          <form noValidate onSubmit={(evento) => void agregar(evento)} className="flex flex-col gap-group">
-            <div className="flex items-baseline justify-between gap-snug">
-              <h2 id="nuevo-miembro" className="text-section font-regular">
-                Nuevo miembro
-              </h2>
-              <p className="text-meta text-ink-muted">
-                <span aria-hidden className="text-fn-danger">
-                  *
-                </span>{" "}
-                Campos obligatorios
-              </p>
-            </div>
-            <div className="grid grid-cols-1 gap-snug sm:grid-cols-2 lg:grid-cols-3">
-              <Field label="Nombre" required error={errorDe("nombre")}>
-                <Input value={nombre} onChange={(e) => (setNombre(e.target.value), limpiarError())} autoComplete="given-name" />
-              </Field>
-              <Field label="Apellido" required error={errorDe("apellido")}>
-                <Input value={apellido} onChange={(e) => (setApellido(e.target.value), limpiarError())} autoComplete="family-name" />
-              </Field>
-              <Field label="Rol" required error={errorDe("rol")}>
-                <SelectorDeRol value={rol} invalid={altaSinLugar} onChange={(valor) => (setRol(valor), limpiarError())} />
-              </Field>
-            </div>
-            <div className="flex flex-col gap-snug sm:flex-row sm:items-start">
-              <Field label="Mail" required error={errorDe("mail")} className="min-w-0 flex-1">
-                <Input
-                  type="email"
-                  value={mail}
-                  onChange={(e) => (setMail(e.target.value), limpiarError())}
-                  placeholder="correo@ejemplo.com"
-                  autoComplete="email"
-                />
-              </Field>
-              {/* Un título invisible del mismo alto que el del campo: el botón queda a la altura del mail aunque aparezca un error. */}
-              <div className="flex shrink-0 flex-col gap-compact">
-                <span aria-hidden className="invisible hidden text-label sm:block">
-                  Mail
-                </span>
-                <Button
-                  type="submit"
-                  className="w-full sm:w-auto"
-                  loading={agregando}
-                  loadingLabel={esUnirme ? "Sumándote…" : "Invitando…"}
-                  disabled={altaSinLugar || sinSenal}
-                >
-                  <Icon icon={Plus} /> {esUnirme ? "Unirme" : "Agregar miembro"}
+      <PageHeader
+        title="Equipo"
+        description={`Quiénes trabajan en ${obra.name || "la obra"} y qué puede hacer cada uno.`}
+        actions={
+          puedeAgregar ? (
+            <>
+              {unirme ? (
+                <Button variant="outline" disabled={sinSenal} onClick={() => abrirAlta(true)}>
+                  Unirme al equipo
                 </Button>
-              </div>
-            </div>
-            {altaSinLugar && tipoElegido ? <AvisoDeLimite tipo={tipoElegido} alMejorar={() => pedirMejora(tipoElegido)} sinSenal={sinSenal} /> : null}
-            {errorDelAlta && errorDelAlta.campo === null ? <Notice tone="danger">{errorDelAlta.mensaje}</Notice> : null}
-          </form>
-        </section>
-      ) : null}
+              ) : null}
+              <Button disabled={sinSenal} onClick={() => abrirAlta(false)}>
+                <Icon icon={UserPlus} /> Invitar
+              </Button>
+            </>
+          ) : null
+        }
+      />
 
-      <div className="flex flex-col gap-group">
+      {/* Los cupos del plan a la vista, con barra. Sin plan con límite, cuántos hay de cada tipo. */}
+      <MetricStrip className="lg:grid-cols-3">
+        {CUPOS.map(({ tipo, clave, titulo }) => {
+          if (!cupos) {
+            const n = [...miembros, ...invitaciones].filter((p) => p.userType === tipo).length
+            return <MetricCard key={clave} label={titulo} value={String(n)} hint="La obra no tiene un plan con límite" />
+          }
+          const usados = cupos.usage[clave]
+          const limite = cupos.limits[clave]
+          const lleno = usados >= limite
+          return (
+            <MetricCard
+              key={clave}
+              label={titulo}
+              value={`${usados} de ${limite}`}
+              progress={{ value: limite > 0 ? Math.min(100, (usados / limite) * 100) : 100, tone: lleno ? "caution" : "action" }}
+              hint={
+                lleno ? (
+                  <span className="flex flex-wrap items-center gap-x-compact">
+                    Sin lugares libres
+                    {puedeAgregar ? (
+                      <>
+                        {" · "}
+                        <Link asChild tone="ink">
+                          <button type="button" disabled={sinSenal} onClick={() => pedirMejora(tipo)} className="cursor-pointer disabled:cursor-not-allowed">
+                            Pedir más
+                          </button>
+                        </Link>
+                      </>
+                    ) : null}
+                  </span>
+                ) : (
+                  cantidad(limite - usados, "lugar libre", "lugares libres")
+                )
+              }
+            />
+          )
+        })}
+      </MetricStrip>
+
+      {/* Qué ver, buscar y filtrar en una sola línea (en celular, una debajo de otra), todo del mismo alto. */}
+      <div className="flex flex-col gap-snug md:flex-row md:items-center">
+        <Segmented
+          label="Qué ver"
+          value={vista}
+          onValueChange={(valor) => setVista(valor as Vista)}
+          className="h-control shrink-0 self-start md:self-auto"
+          options={[
+            { value: "miembros", label: "Miembros", count: miembros.length },
+            { value: "invitaciones", label: "Invitaciones", count: invitaciones.length },
+          ]}
+        />
         <InputGroup
-          start={<Icon icon={Search} />}
+          type="search"
+          aria-label="Buscar en el equipo"
+          placeholder="Buscar por nombre, mail o rol"
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
           onClear={() => setBusqueda("")}
-          placeholder="Buscar miembros del equipo…"
-          aria-label="Buscar miembros del equipo"
-          groupClassName="shadow-hint"
+          start={<Search />}
+          groupClassName="min-w-0 md:flex-1"
         />
-        <section aria-labelledby="miembros-titulo" className="rounded-surface border border-line bg-canvas-raised shadow-hint">
-          <h2 id="miembros-titulo" className="sr-only">
-            Miembros
-          </h2>
-          {miembrosVisibles.length === 0 ? (
-            <p className="px-group py-8 text-center text-body text-ink-muted">
-              {consulta ? "Sin resultados para esa búsqueda." : "No hay miembros activos."}
-            </p>
-          ) : (
-            <ul>
-              {miembrosVisibles.map((miembro) => {
-                const esOwner = isProtectedProjectOwnerMember(miembro.userType)
-                const habilitado = puedeEditarPermisos && !esOwner && !sinSenal
-                const nombreCompleto = nombreDe(miembro)
-                const botones = (
-                  <>
-                    <IconButton
-                      icon={SquarePen}
-                      label={`Editar a ${nombreCompleto}`}
-                      size="compact"
-                      tooltip={!esOwner}
-                      disabled={!habilitado}
-                      onClick={() => setEditandoId(miembro.memberId)}
-                    />
-                    <IconButton
-                      icon={Trash2}
-                      label={miembro.isYou ? "Salir del equipo" : `Quitar a ${nombreCompleto}`}
-                      size="compact"
-                      tooltip={!esOwner}
-                      disabled={!habilitado}
-                      onClick={() => {
-                        setQuitandoId(miembro.memberId)
-                        if (editandoId === miembro.memberId) setEditandoId(null)
-                      }}
-                    />
-                  </>
-                )
-                return (
-                  <FilaDePersona
-                    key={miembro.memberId}
-                    persona={miembro}
-                    avatar={miembro.avatarUrl}
-                    esVos={miembro.isYou}
-                    tipo={miembro}
-                    acciones={
-                      esOwner ? (
-                        // Un botón desactivado no recibe foco: el motivo va en un tooltip del contenedor.
-                        <Tooltip content="El owner no se puede editar ni quitar">
-                          <span role="group" tabIndex={0} className="focus-ring flex gap-related rounded-control" aria-label="El owner no se puede editar ni quitar">
-                            {botones}
-                          </span>
-                        </Tooltip>
-                      ) : (
-                        botones
-                      )
-                    }
-                  />
-                )
-              })}
-            </ul>
-          )}
-        </section>
-        <p role="status" className="text-meta text-ink-muted">
-          Mostrando {miembrosVisibles.length} de {miembros.length} miembros
-        </p>
+        <Select value={filtroDeTipo} onValueChange={setFiltroDeTipo} aria-label="Tipo de usuario" className="min-w-0 md:flex-1">
+          <SelectItem value="todos">Todos los tipos</SelectItem>
+          {tiposDelFiltro.map((tipo) => (
+            <SelectItem key={tipo} value={tipo}>
+              {tipo}
+            </SelectItem>
+          ))}
+        </Select>
       </div>
-
-      {invitaciones.length > 0 ? (
-        <section aria-labelledby="pendientes" className="flex flex-col gap-group">
-          <h2 id="pendientes" className="text-reading">
-            Usuarios pendientes de activación
-          </h2>
-          <div className="rounded-surface border border-line bg-canvas-raised">
-            {invitacionesVisibles.length === 0 ? (
-              <p className="px-group py-6 text-center text-body text-ink-muted">Sin resultados para esa búsqueda.</p>
-            ) : (
-              <ul>
-                {invitacionesVisibles.map((invitacion: ProjectTeamInvitation) => {
-                  const nombreCompleto = nombreDe(invitacion)
-                  const ocupada = enCurso?.id === invitacion.invitationId
-                  const deshabilitado = !puedeAgregar || sinSenal || enCurso != null
-                  const cargando = (accion: AccionDeInvitacion) => ocupada && enCurso?.accion === accion
-                  return (
-                    <FilaDePersona
-                      key={invitacion.invitationId}
-                      persona={invitacion}
-                      pendiente
-                      tipo={invitacion}
-                      acciones={
-                        <>
-                          <IconButton
-                            icon={Link2}
-                            label={`Copiar link de ${nombreCompleto}`}
-                            size="compact"
-                            disabled={deshabilitado}
-                            loading={cargando("copiar")}
-                            onClick={() => void enInvitacion(invitacion.invitationId, "copiar")}
-                          />
-                          <IconButton
-                            icon={RefreshCw}
-                            label={`Reenviar invitación a ${nombreCompleto}`}
-                            size="compact"
-                            disabled={deshabilitado}
-                            loading={cargando("reenviar")}
-                            onClick={() => void enInvitacion(invitacion.invitationId, "reenviar")}
-                          />
-                          <IconButton
-                            icon={Trash2}
-                            label={`Revocar invitación de ${nombreCompleto}`}
-                            size="compact"
-                            disabled={deshabilitado}
-                            loading={cargando("revocar")}
-                            onClick={() => void enInvitacion(invitacion.invitationId, "revocar")}
-                          />
-                        </>
-                      }
-                    />
-                  )
-                })}
-              </ul>
-            )}
-          </div>
-        </section>
+      {/* Solo al buscar o filtrar: sin eso, la cantidad ya está en la pestaña. */}
+      {consulta || filtroDeTipo !== "todos" ? (
+        <p className="-mt-snug text-meta text-ink-muted" aria-live="polite">
+          {filas.length} de{" "}
+          {vista === "miembros" ? cantidad(miembros.length, "persona", "personas") : cantidad(invitaciones.length, "invitación", "invitaciones")}
+        </p>
       ) : null}
 
-      <section aria-labelledby="permisos" className="rounded-surface border border-line bg-canvas-raised p-group shadow-hint sm:p-block">
+      <DataTable
+        caption={vista === "miembros" ? "Miembros del equipo" : "Invitaciones pendientes"}
+        columns={columnas}
+        rows={filas}
+        getRowId={(fila) => fila.id}
+        defaultSort={{ key: "persona", direction: "asc" }}
+        rowActions={accionesDe}
+        empty={
+          <p className="px-group py-8 text-center text-body text-ink-muted">
+            {consulta || filtroDeTipo !== "todos"
+              ? "Sin resultados para esa búsqueda."
+              : vista === "miembros"
+                ? "No hay miembros activos."
+                : "No hay invitaciones pendientes."}
+          </p>
+        }
+      />
+
+      <section aria-labelledby="permisos" className="rounded-surface border border-line bg-canvas-raised p-group">
         <h2 id="permisos">
           <button
             type="button"
             aria-expanded={permisosAbiertos}
             aria-controls="tabla-permisos"
             onClick={() => setPermisosAbiertos((valor) => !valor)}
-            className="focus-ring flex w-full max-w-none! cursor-pointer items-center gap-compact rounded-box text-left text-reading"
+            className="focus-ring flex w-full max-w-none! cursor-pointer items-center gap-compact rounded-box text-left text-section"
           >
             <Icon icon={ShieldCheck} className="text-ink-muted" />
-            <span className="flex-1">Permisos de usuarios</span>
+            <span className="flex-1">Qué puede hacer cada tipo</span>
             <Icon icon={ChevronDown} className={cn("text-ink-muted transition-transform duration-(--duration-base)", permisosAbiertos && "rotate-180")} />
           </button>
         </h2>
         {permisosAbiertos ? (
           <div id="tabla-permisos" className="mt-group">
-            <TablaDePermisos />
+            <TablaDePermisos conDescripciones />
           </div>
         ) : null}
       </section>
+
+      {alta ? (
+        <Invitar
+          key={alta.vez}
+          inicial={alta.inicial}
+          unirmeMail={unirme?.email ?? null}
+          cupos={cupos}
+          sinSenal={sinSenal}
+          yaEstan={[...miembros.map((m) => m.email), ...invitaciones.map((i) => i.email)].map((m) => m.toLowerCase())}
+          alCerrar={() => setAlta(null)}
+          alEnviar={agregar}
+          alPedirMejora={pedirMejora}
+        />
+      ) : null}
 
       <EditarMiembro
         key={editando?.memberId ?? "nadie"}
@@ -798,11 +803,21 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
         description={
           quitando?.isYou
             ? "Vas a salir del equipo de esta obra. Vas a poder seguir administrándola desde la empresa."
-            : "Deja de tener acceso a esta obra."
+            : "Deja de tener acceso a esta obra. Lo que cargó se mantiene."
         }
         confirmLabel={quitando?.isYou ? "Salir del equipo" : "Quitar del equipo"}
         tone="danger"
         onConfirm={() => (quitando ? quitar(quitando.memberId) : undefined)}
+      />
+
+      <ConfirmDialog
+        open={revocando != null}
+        onOpenChange={(abierto) => !abierto && setRevocandoId(null)}
+        title={`¿Revocar la invitación de ${revocando ? nombreDe(revocando) || revocando.email : ""}?`}
+        description="El link que recibió deja de funcionar. Podés volver a invitarla cuando quieras."
+        confirmLabel="Revocar invitación"
+        tone="danger"
+        onConfirm={() => (revocando ? enInvitacion(revocando.invitationId, "revocar") : undefined)}
       />
 
       <PedirMejoraDePlan
@@ -817,32 +832,37 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
   )
 }
 
-/** Equipo mientras carga. */
+/** Equipo mientras carga: la misma forma que la pantalla, para que no salte al llegar. */
 export function EquipoCargando() {
   return (
     <div role="status" aria-busy className={ENVOLTORIO}>
       <span className="sr-only">Cargando el equipo…</span>
       <div className="flex flex-col gap-group sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-compact">
-          <Skeleton className="h-8 w-[min(100%,280px)]" />
-          <Skeleton className="h-4 w-64" />
+          <Skeleton className="h-8 w-40" />
+          <Skeleton className="h-4 w-[min(100%,360px)]" />
         </div>
-        <Skeleton className="h-12 w-full sm:w-44" />
+        <Skeleton className="h-10 w-full sm:w-32" />
       </div>
+      <div className="grid gap-snug lg:grid-cols-3">
+        {Array.from({ length: 3 }, (_, i) => (
+          <Skeleton key={i} className="h-24 w-full rounded-surface" />
+        ))}
+      </div>
+      <Skeleton className="h-9 w-64" />
       <Skeleton className="h-10 w-full" />
-      <div className="rounded-surface border border-line bg-canvas-raised shadow-hint">
+      <div className="rounded-surface border border-line bg-canvas-raised">
         {Array.from({ length: 4 }, (_, i) => (
           <div key={i} className="flex items-center gap-snug border-b border-line p-group last:border-b-0">
-            <Skeleton className="size-10 shrink-0 rounded-pill" />
+            <Skeleton className="size-8 shrink-0 rounded-pill" />
             <div className="flex flex-1 flex-col gap-related">
               <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-3 w-28" />
+              <Skeleton className="h-3 w-56" />
             </div>
-            <Skeleton className="hidden h-3 w-56 md:block" />
+            <Skeleton className="h-5 w-20" />
           </div>
         ))}
       </div>
-      <Skeleton className="h-16 w-full" />
     </div>
   )
 }

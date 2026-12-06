@@ -173,7 +173,7 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
   const { detalle, crudos, error: falloLaLectura, reintentar, releer } = useDetalle(projectId, entryId, open)
 
   const [modo, setModo] = useState<"ver" | "editar">("ver")
-  const [historialAbierto, setHistorialAbierto] = useState(true)
+  const [historialAbierto, setHistorialAbierto] = useState(false)
   const [estado, setEstado] = useState<EstadoDeTarea>("in_progress")
   const [comentario, setComentario] = useState("")
   const [fotos, setFotos] = useState<FotoNueva[]>([])

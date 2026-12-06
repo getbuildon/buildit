@@ -1,7 +1,7 @@
 import { endOfMonth, format, startOfMonth, subDays, subMonths } from "date-fns"
 import { es } from "date-fns/locale"
 import { CalendarDays } from "lucide-react"
-import { useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 import type { DateRange } from "react-day-picker"
 import { cn } from "../../lib/cn"
 import { Button } from "../../atoms/button/Button"
@@ -49,6 +49,20 @@ export type DateRangePickerProps = {
   className?: string
 }
 
+/** Dos meses solo si entran: pantalla ancha y con alto suficiente. Si no, uno. */
+const DOS_MESES = "(min-width: 768px) and (min-height: 640px)"
+function useEntranDosMeses() {
+  return useSyncExternalStore(
+    (avisar) => {
+      const consulta = window.matchMedia(DOS_MESES)
+      consulta.addEventListener("change", avisar)
+      return () => consulta.removeEventListener("change", avisar)
+    },
+    () => window.matchMedia(DOS_MESES).matches,
+    () => true,
+  )
+}
+
 /**
  * Rango de fechas: un período de reporte o de facturación. Dos meses a la vista en
  * pantallas grandes, uno en el celular. Con atajos (últimos 30 días, este mes).
@@ -68,6 +82,7 @@ export function DateRangePicker({
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<DateRange | undefined>(value)
   const text = label(value)
+  const dosMeses = useEntranDosMeses()
 
   return (
     <Popover
@@ -103,13 +118,15 @@ export function DateRangePicker({
             mode="range"
             selected={draft}
             onSelect={setDraft}
-            numberOfMonths={2}
+            numberOfMonths={dosMeses ? 2 : 1}
             // Sin días del mes vecino: con dos meses a la vista, aparecían pintados dos veces dentro del rango.
             showOutsideDays={false}
-            defaultMonth={draft?.from ?? subMonths(new Date(), 1)}
+            // Con dos meses, el anterior y el actual; con uno, el actual.
+            defaultMonth={draft?.from ?? (dosMeses ? subMonths(new Date(), 1) : new Date())}
             classNames={{ months: "flex flex-col gap-group md:flex-row" }}
           />
-          <div className="flex items-center justify-between gap-snug border-t border-line p-snug">
+          {/* Siempre a la vista, aunque el panel se desplace en una pantalla baja. */}
+          <div className="sticky bottom-0 flex items-center justify-between gap-snug border-t border-line bg-canvas-overlay p-snug">
             <p className="text-meta text-ink-muted" aria-live="polite">
               {label(draft) ?? "Elegí el primer día"}
             </p>

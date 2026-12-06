@@ -67,6 +67,8 @@ export type ResumenDeObraApi = {
     certificadasEstaSemana: number
     bloqueadas: number
   }
+  /** Planificado contra real, mes a mes. null sin fechas; falta en servidores viejos. */
+  curva?: { puntos: { mes: string; planificado: number; real: number | null }[]; planificadoHoy: number } | null
 }
 
 /**

@@ -20,6 +20,8 @@ export function PopoverContent({ className, sideOffset = 6, ...props }: Componen
         collisionPadding={8}
         className={cn(
           "z-(--z-overlay) w-72 max-w-[calc(100vw-2*var(--space-group))] rounded-control border border-line bg-canvas-overlay p-group text-ink shadow-overlay outline-none",
+          // Nunca más alto que el lugar que queda en pantalla: si no entra, se desplaza adentro.
+          "max-h-(--radix-popover-content-available-height) overflow-y-auto",
           "data-[state=open]:animate-enter [--motion-rise-from:-4px]",
           className,
         )}

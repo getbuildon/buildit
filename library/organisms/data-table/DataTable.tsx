@@ -166,10 +166,10 @@ export function DataTable<Row>({
             ) : null}
           </tr>
         </thead>
-        <tbody className="divide-y divide-line">
+        <tbody>
           {loading
             ? Array.from({ length: 5 }, (_, index) => (
-                <tr key={`skeleton-${index}`}>
+                <tr key={`skeleton-${index}`} className="border-b border-line last:border-b-0">
                   <td colSpan={span} className={cellPad}>
                     <Skeleton shape="text" className="w-full" />
                   </td>
@@ -179,7 +179,7 @@ export function DataTable<Row>({
                 const id = getRowId(row)
                 const isSelected = selected.has(id)
                 return (
-                  <tr key={id} data-selected={isSelected || undefined} className="motion-color hover:bg-surface-hover data-selected:bg-surface-selected">
+                  <tr key={id} data-selected={isSelected || undefined} className="border-b border-line motion-color last:border-b-0 hover:bg-surface-hover data-selected:bg-surface-selected">
                     {selectable ? (
                       <td className="w-10 pl-group">
                         <Checkbox

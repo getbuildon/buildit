@@ -2,7 +2,13 @@ import * as ToggleGroupPrimitive from "@radix-ui/react-toggle-group"
 import { useLayoutEffect, useRef, type ReactNode } from "react"
 import { cn } from "../../lib/cn"
 
-export type SegmentedOption = { value: string; label: ReactNode; disabled?: boolean }
+export type SegmentedOption = {
+  value: string
+  label: ReactNode
+  disabled?: boolean
+  /** Cantidad que acompaña a la opción (Miembros 5): va en una pastilla aparte. */
+  count?: number
+}
 
 export type SegmentedProps = {
   value: string
@@ -87,13 +93,23 @@ export function Segmented({ value, onValueChange, options, label, size = "defaul
           value={option.value}
           disabled={option.disabled}
           className={cn(
-            "focus-ring motion-color inline-flex cursor-pointer items-center justify-center rounded-compact px-group text-meta font-medium whitespace-nowrap text-ink",
+            "group/opcion focus-ring motion-color inline-flex cursor-pointer items-center justify-center gap-compact rounded-compact px-group text-meta font-medium whitespace-nowrap text-ink",
             "state-veil data-[state=on]:bg-canvas-raised data-[state=on]:text-ink data-[state=on]:shadow-thumb",
             "group-data-[pulgar]/segmented:bg-transparent! group-data-[pulgar]/segmented:shadow-none!",
             "disabled:cursor-not-allowed disabled:opacity-(--state-disabled-opacity)",
           )}
         >
           {option.label}
+          {option.count != null ? (
+            <span
+              className={cn(
+                "motion-color inline-flex h-5 min-w-5 items-center justify-center rounded-pill px-related text-micro leading-none font-medium tabular-nums",
+                "bg-canvas-sunken text-ink-muted group-data-[state=on]/opcion:bg-action-soft group-data-[state=on]/opcion:text-action-text",
+              )}
+            >
+              {option.count}
+            </span>
+          ) : null}
         </ToggleGroupPrimitive.Item>
       ))}
     </ToggleGroupPrimitive.Root>

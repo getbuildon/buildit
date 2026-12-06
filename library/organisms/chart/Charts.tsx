@@ -13,8 +13,11 @@ import { ChartTooltip } from "./ChartTooltip"
  * importa son los números, y la tabla los da completos.
  */
 function DataTableForScreenReaders({ caption, headers, rows }: { caption: string; headers: string[]; rows: (string | number)[][] }) {
+  // El sr-only va en un div: una tabla no respeta el alto de 1px y, con muchas filas,
+  // agrandaba la página con espacio vacío abajo.
   return (
-    <table className="sr-only">
+    <div className="sr-only">
+    <table>
       <caption>{caption}</caption>
       <thead>
         <tr>
@@ -33,6 +36,7 @@ function DataTableForScreenReaders({ caption, headers, rows }: { caption: string
         ))}
       </tbody>
     </table>
+    </div>
   )
 }
 

@@ -3,35 +3,34 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import {
-  ArrowRightLeft,
   BadgeCheck,
   Building2,
-  ChevronDown,
+  CheckCircle2,
+  ChevronsUpDown,
   ClipboardList,
   Contact,
   Globe,
   House,
   LayoutDashboard,
+  LayoutGrid,
   LogOut,
   Menu as IconoMenu,
   Settings,
   UserCircle,
   Users,
-  X,
   type LucideIcon,
 } from "lucide-react"
 import { useEffect, type MouseEvent, type ReactNode } from "react"
 
 import { Avatar } from "@/library/atoms/avatar/Avatar"
-import { Badge } from "@/library/atoms/badge/Badge"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Icon } from "@/library/atoms/icon/Icon"
-import { Tooltip } from "@/library/atoms/tooltip/Tooltip"
 import { installFocusModality } from "@/library/foundations/focus/modality"
 import { WorkspaceLayout } from "@/library/layouts/workspace/WorkspaceLayout"
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/library/molecules/menu/Menu"
-import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@/library/organisms/sheet/Sheet"
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/library/molecules/menu/Menu"
+import { Sheet, SheetContent, SheetTrigger } from "@/library/organisms/sheet/Sheet"
 import { Sidebar, SidebarItem, SidebarSection } from "@/library/organisms/sidebar/Sidebar"
+import { Topbar } from "@/library/organisms/topbar/Topbar"
 
 import { useAppRouteNavigation } from "@/components/navigation/AppRouteLoadingProvider"
 import { useProjectAccess } from "@/components/project-shell/ProjectAccessProvider"
@@ -45,7 +44,7 @@ import {
   useProjectNavigation,
 } from "@/components/project-shell/ProjectNavigationContext"
 import type { ProjectNavIconId } from "@/components/project-shell/ProjectNavIcons"
-import { OpcionesDeTema, SegmentadoDeTema } from "@/components/tema/ModoDeColor"
+import { OpcionesDeTema } from "@/components/tema/ModoDeColor"
 import { useAuth } from "@/context/AuthContextSupabase"
 import { postLogoutPath } from "@/lib/auth/postLogout"
 import { getAllowedProjectNavItems, isProjectNavActive } from "@/lib/project/navigation"
@@ -54,9 +53,11 @@ import type { SidebarUserProfile } from "@/lib/profile/sidebarUserProfile"
 import type { UserProjectListItem } from "@/lib/projects/types"
 
 /**
- * El marco de todas las pantallas de una obra, armado con la librería BuildOn: menú
- * lateral flotante desde 1024 px y, abajo de eso, la barra con la obra y el menú que baja
- * desde arriba. Es «Pantallas/Obra» (como hoy) del catálogo con los datos de verdad.
+ * El marco de todas las pantallas de una obra, armado con la librería BuildOn: es
+ * «Pantallas/Obra · Propuesta» del catálogo con los datos de verdad. Menú lateral desde
+ * 1024 px con la obra arriba (y el cambio de obra en su menú), las secciones agrupadas y la
+ * persona abajo; en celular y tablet, una barra con el botón que abre el mismo menú de costado.
+ * No pide nada: la obra, las otras obras y la persona vienen del arranque que ya está guardado.
  */
 
 const ICONOS: Record<ProjectNavIconId, LucideIcon> = {
@@ -70,9 +71,23 @@ const ICONOS: Record<ProjectNavIconId, LucideIcon> = {
   "portal-clientes": Globe,
 }
 
+/** Cómo se llama cada sección en el menú (la propuesta renombra dos). */
+const ETIQUETAS: Partial<Record<string, string>> = { "": "Resumen", "trabajo-diario": "Trabajo diario", "portal-clientes": "Portal de clientes", "mi-unidad": "Mi unidad" }
+
+/** Los grupos del menú, en orden. Lo que no figura va al primero. */
+const GRUPOS: { titulo?: string; secciones: string[] }[] = [
+  { secciones: ["", "mi-unidad", "trabajo-diario", "certificaciones"] },
+  { titulo: "Personas", secciones: ["equipo", "clientes"] },
+  { titulo: "Obra", secciones: ["portal-clientes", "configuracion"] },
+]
+
+export type OtraObra = { id: string; nombre: string }
+
 type DatosDelMarco = {
   project: UserProjectListItem
   userProfile: SidebarUserProfile
+  /** Las otras obras de la misma empresa, para cambiar desde el menú. Sin la lista, solo «Ver todas». */
+  otrasObras?: OtraObra[]
 }
 
 /* ------------------------------------------------------------------ Piezas */
@@ -92,36 +107,59 @@ function MarcaDeLaEmpresa({ logoUrl }: { logoUrl: string | null | undefined }) {
 
 function IdentidadDeLaObra({ project }: { project: UserProjectListItem }) {
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-snug">
+    <>
       <MarcaDeLaEmpresa logoUrl={project.companyLogoUrl} />
-      <div className="flex min-w-0 flex-col">
-        <p className="truncate text-label font-semibold">{project.organizationName || "Organización"}</p>
-        <p className="truncate text-meta">{project.name}</p>
-      </div>
-    </div>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-label">{project.name}</span>
+        <span className="truncate text-meta text-ink-muted">{project.organizationName || "Organización"}</span>
+      </span>
+    </>
   )
 }
 
-/** Volver al inicio para elegir otra obra. Los clientes no lo tienen. */
-function CambiarDeObra() {
+/** La obra arriba del menú. Para el equipo abre el cambio de obra; los clientes no lo tienen. */
+function SelectorDeObra({ project, otrasObras, alNavegar }: Pick<DatosDelMarco, "project" | "otrasObras"> & { alNavegar?: () => void }) {
   const { navigate } = useAppRouteNavigation()
   const { loginAudience } = useProjectAccess()
-  if (loginAudience === "cliente") return null
+  if (loginAudience === "cliente") {
+    return (
+      <div className="flex w-full min-w-0 items-center gap-snug p-related">
+        <IdentidadDeLaObra project={project} />
+      </div>
+    )
+  }
+  const ir = (href: string) => {
+    alNavegar?.()
+    navigate(href)
+  }
   return (
-    <Tooltip content="Cambiar de obra">
-      <Link
-        href="/home"
-        aria-label="Cambiar de obra"
-        onClick={(event) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey) return
-          event.preventDefault()
-          navigate("/home")
-        }}
-        className="focus-ring motion-color grid size-6 shrink-0 place-items-center rounded-compact bg-canvas-track text-ink-subtle hover:text-ink-muted"
-      >
-        <Icon icon={ArrowRightLeft} size="xs" />
-      </Link>
-    </Tooltip>
+    <Menu>
+      <MenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Obra: ${project.name}${project.organizationName ? `, de ${project.organizationName}` : ""}. Cambiar de obra`}
+          className="focus-ring state-veil motion-color flex w-full min-w-0 cursor-pointer items-center gap-snug rounded-control p-related text-left"
+        >
+          <IdentidadDeLaObra project={project} />
+          <Icon icon={ChevronsUpDown} size="xs" className="shrink-0 text-ink-muted" />
+        </button>
+      </MenuTrigger>
+      <MenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
+        <MenuLabel>{project.organizationName ? `Obras de ${project.organizationName}` : "Obras"}</MenuLabel>
+        <MenuItem icon={CheckCircle2} className="font-medium">
+          {project.name}
+        </MenuItem>
+        {(otrasObras ?? []).map((otra) => (
+          <MenuItem key={otra.id} icon={Building2} onSelect={() => ir(projectHref(otra.id))}>
+            {otra.nombre}
+          </MenuItem>
+        ))}
+        <MenuSeparator />
+        <MenuItem icon={LayoutGrid} onSelect={() => ir("/home")}>
+          Ver todas las obras
+        </MenuItem>
+      </MenuContent>
+    </Menu>
   )
 }
 
@@ -136,61 +174,62 @@ function useSalir() {
   }
 }
 
-function MenuDelUsuario({ project, userProfile }: DatosDelMarco) {
+/** La persona abajo del menú: su perfil, el modo de color y cerrar sesión. */
+function MenuDelUsuario({ project, userProfile, alNavegar }: DatosDelMarco & { alNavegar?: () => void }) {
   const { navigate } = useAppRouteNavigation()
   const salir = useSalir()
   return (
-    <div className="flex items-center gap-snug rounded-control bg-canvas-sunken p-snug">
-      <Avatar name={userProfile.fullName} src={userProfile.avatarUrl} size="sm" tone="naranja" />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <p className="truncate text-label font-semibold">{userProfile.fullName}</p>
-        <p className="truncate text-meta">{userProfile.roleLabel}</p>
-      </div>
-      <Menu>
-        <MenuTrigger asChild>
-          <button
-            type="button"
-            aria-label="Menú de usuario"
-            className="focus-ring motion-color motion-press group/trigger grid size-6 shrink-0 cursor-pointer place-items-center rounded-compact bg-canvas-track text-ink hover:bg-surface-pressed data-[state=open]:bg-canvas-inverse data-[state=open]:text-ink-inverse"
-          >
-            <Icon
-              icon={ChevronDown}
-              size="xs"
-              className="transition-transform duration-(--duration-base) group-data-[state=open]/trigger:rotate-180"
-            />
-          </button>
-        </MenuTrigger>
-        <MenuContent side="top" className="w-56">
-          <div className="flex flex-col border-b border-line px-compact pt-compact pb-snug">
-            <p className="truncate text-label">{userProfile.fullName}</p>
-            {userProfile.email ? <p className="truncate text-meta text-ink-muted">{userProfile.email}</p> : null}
-            {userProfile.roleLabel ? <Badge className="mt-compact self-start">{userProfile.roleLabel}</Badge> : null}
-          </div>
-          <MenuItem icon={UserCircle} className="mt-related" onSelect={() => navigate(projectHref(project.projectId, "perfil"))}>
-            Mi Perfil
-          </MenuItem>
-          <MenuSeparator />
-          <OpcionesDeTema mantenerAbierto />
-          <MenuSeparator />
-          <MenuItem icon={LogOut} tone="danger" onSelect={() => void salir()}>
-            Cerrar sesión
-          </MenuItem>
-        </MenuContent>
-      </Menu>
-    </div>
+    <Menu>
+      <MenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Menú de ${userProfile.fullName}`}
+          className="focus-ring state-veil motion-color flex w-full min-w-0 cursor-pointer items-center gap-snug rounded-control p-related text-left"
+        >
+          <Avatar name={userProfile.fullName} src={userProfile.avatarUrl} size="sm" tone="naranja" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-label">{userProfile.fullName}</span>
+            <span className="truncate text-meta text-ink-muted">{userProfile.roleLabel}</span>
+          </span>
+          <Icon icon={ChevronsUpDown} size="xs" className="shrink-0 text-ink-muted" />
+        </button>
+      </MenuTrigger>
+      <MenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
+        {userProfile.email ? <MenuLabel className="normal-case">{userProfile.email}</MenuLabel> : null}
+        <MenuItem
+          icon={UserCircle}
+          onSelect={() => {
+            alNavegar?.()
+            navigate(projectHref(project.projectId, "perfil"))
+          }}
+        >
+          Mi perfil
+        </MenuItem>
+        <MenuSeparator />
+        <OpcionesDeTema mantenerAbierto />
+        <MenuSeparator />
+        <MenuItem icon={LogOut} tone="danger" onSelect={() => void salir()}>
+          Cerrar sesión
+        </MenuItem>
+      </MenuContent>
+    </Menu>
   )
 }
 
-/** Las secciones a las que la persona tiene acceso. Marca la actual (o a la que se está yendo). */
+/** Las secciones a las que la persona tiene acceso, agrupadas. Marca la actual (o a la que se está yendo). */
 function Secciones({ projectId, alNavegar }: { projectId: string; alNavegar?: () => void }) {
   const pathname = usePathname()
   const { permissions, loginAudience } = useProjectAccess()
   const { navigate, pendingHref } = useProjectNavigation()
   const items = getAllowedProjectNavItems(permissions, loginAudience)
+  const grupos = GRUPOS.map((grupo, indice) => ({
+    titulo: grupo.titulo,
+    items: items.filter((item) => (indice === 0 ? !GRUPOS.slice(1).some((g) => g.secciones.includes(item.segment)) : grupo.secciones.includes(item.segment))),
+  })).filter((grupo) => grupo.items.length > 0)
 
-  return (
-    <SidebarSection>
-      {items.map((item) => {
+  return grupos.map((grupo, indice) => (
+    <SidebarSection key={grupo.titulo ?? indice} title={grupo.titulo}>
+      {grupo.items.map((item) => {
         const href = projectHref(projectId, item.segment || undefined)
         const activa = pendingHref ? matchesProjectNavHref(pendingHref, href) : isProjectNavActive(pathname, projectId, item.segment)
         const ir = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -202,38 +241,31 @@ function Secciones({ projectId, alNavegar }: { projectId: string; alNavegar?: ()
         return (
           <SidebarItem key={item.segment || "dashboard"} asChild icon={ICONOS[item.icon]} active={activa}>
             <Link href={href} onClick={ir}>
-              {item.label}
+              {ETIQUETAS[item.segment] ?? item.label}
             </Link>
           </SidebarItem>
         )
       })}
     </SidebarSection>
-  )
+  ))
 }
 
-function MenuLateral(datos: DatosDelMarco) {
+function MenuLateral({ alNavegar, ...datos }: DatosDelMarco & { alNavegar?: () => void }) {
   return (
     <Sidebar
-      variant="floating"
       label="Secciones de la obra"
-      header={
-        <>
-          <IdentidadDeLaObra project={datos.project} />
-          <CambiarDeObra />
-        </>
-      }
-      footer={<MenuDelUsuario {...datos} />}
+      header={<SelectorDeObra project={datos.project} otrasObras={datos.otrasObras} alNavegar={alNavegar} />}
+      footer={<MenuDelUsuario {...datos} alNavegar={alNavegar} />}
+      className="h-full"
     >
-      <Secciones projectId={datos.project.projectId} />
+      <Secciones projectId={datos.project.projectId} alNavegar={alNavegar} />
     </Sidebar>
   )
 }
 
-/** Celular y tablet: barra de 80 con la obra; el menú baja desde arriba. */
-function BarraDelCelular({ project, userProfile }: DatosDelMarco) {
+/** Celular y tablet: barra con el nombre de la obra; el mismo menú se abre de costado. */
+function BarraDelCelular(datos: DatosDelMarco) {
   const { isOpen, setOpen } = useProjectMobileMenu()
-  const { navigate } = useAppRouteNavigation()
-  const salir = useSalir()
   const pathname = usePathname()
 
   // Al cambiar de sección o pasar a pantalla grande, el menú se cierra.
@@ -245,75 +277,26 @@ function BarraDelCelular({ project, userProfile }: DatosDelMarco) {
     return () => grande.removeEventListener("change", cerrar)
   }, [setOpen])
 
-  const fila = (boton: ReactNode) => (
-    <div className="flex h-20 items-center justify-between gap-snug px-block">
-      <IdentidadDeLaObra project={project} />
-      <div className="flex shrink-0 items-center gap-compact">
-        <CambiarDeObra />
-        {boton}
-      </div>
-    </div>
-  )
-
   return (
-    <div className="relative bg-canvas-raised">
-      <Sheet open={isOpen} onOpenChange={setOpen}>
-        {fila(
+    <Topbar
+      start={
+        <Sheet open={isOpen} onOpenChange={setOpen}>
           <SheetTrigger asChild>
-            <IconButton icon={IconoMenu} label="Abrir menú" tooltip={false} size="large" />
-          </SheetTrigger>,
-        )}
-        <SheetContent side="top" title="Menú de la obra" hideHeader className="bg-canvas-raised shadow-near">
-          {fila(
-            <SheetClose asChild>
-              <IconButton icon={X} label="Cerrar menú" tooltip={false} size="large" />
-            </SheetClose>,
-          )}
-          <nav aria-label="Secciones de la obra" className="flex flex-col px-block pt-group pb-block">
-            <Secciones projectId={project.projectId} alNavegar={() => setOpen(false)} />
-            <div className="mt-group flex flex-col gap-related border-t border-line pt-group">
-              <div className="mb-compact flex items-center gap-snug rounded-control bg-canvas-sunken p-snug">
-                <Avatar name={userProfile.fullName} src={userProfile.avatarUrl} size="sm" tone="naranja" />
-                <div className="flex min-w-0 flex-col">
-                  <p className="truncate text-label font-semibold">{userProfile.fullName}</p>
-                  <p className="truncate text-meta">{userProfile.roleLabel}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false)
-                  navigate(projectHref(project.projectId, "perfil"))
-                }}
-                className="focus-ring state-veil flex min-h-10 cursor-pointer items-center gap-snug rounded-control px-snug text-label text-ink"
-              >
-                <Icon icon={UserCircle} className="text-ink-muted" /> Mi Perfil
-              </button>
-              <div className="flex flex-col gap-compact px-snug py-compact">
-                <p className="text-meta text-ink-muted">Modo de color</p>
-                <SegmentadoDeTema />
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false)
-                  void salir()
-                }}
-                className="focus-ring flex min-h-10 cursor-pointer items-center gap-snug rounded-control px-snug text-label text-fn-danger hover:bg-fn-danger-canvas"
-              >
-                <Icon icon={LogOut} /> Cerrar sesión
-              </button>
-            </div>
-          </nav>
-        </SheetContent>
-      </Sheet>
-    </div>
+            <IconButton icon={IconoMenu} label="Abrir menú" tooltip={false} />
+          </SheetTrigger>
+          <SheetContent title="Menú de la obra" side="left" hideHeader className="w-(--layout-sidebar)">
+            <MenuLateral {...datos} alNavegar={() => setOpen(false)} />
+          </SheetContent>
+        </Sheet>
+      }
+      title={datos.project.name}
+    />
   )
 }
 
 /* ------------------------------------------------------------------ Marco */
 
-export function MarcoDeObra({ project, userProfile, children }: DatosDelMarco & { children: ReactNode }) {
+export function MarcoDeObra({ project, userProfile, otrasObras, children }: DatosDelMarco & { children: ReactNode }) {
   useEffect(() => installFocusModality(), [])
   // Precarga el inicio (Next lo guarda 5 minutos): volver a «Cambiar de obra» no espera al servidor.
   const router = useRouter()
@@ -322,7 +305,7 @@ export function MarcoDeObra({ project, userProfile, children }: DatosDelMarco & 
     // Los clientes no tienen inicio.
     if (loginAudience !== "cliente") router.prefetch("/home")
   }, [router, loginAudience])
-  const datos = { project, userProfile }
+  const datos = { project, userProfile, otrasObras }
   return (
     <ProjectMobileMenuProvider>
       <WorkspaceLayout className="w-full" sidebar={<MenuLateral {...datos} />} topbar={<BarraDelCelular {...datos} />}>

@@ -55,7 +55,10 @@ export function SheetContent({ title, description, side = "right", footer, hideH
           </header>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
-        {footer ? <footer className="flex flex-col-reverse gap-snug border-t border-line p-group sm:flex-row sm:justify-end">{footer}</footer> : null}
+        {/* El panel es angosto: los botones se reparten el ancho y, si no entran, bajan de línea. */}
+        {footer ? (
+          <footer className="flex flex-col-reverse gap-snug border-t border-line p-group sm:flex-row sm:flex-wrap sm:justify-end sm:[&>*]:flex-auto">{footer}</footer>
+        ) : null}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   )

@@ -123,7 +123,19 @@ export function ObraEnElNavegador({ children }: { children: ReactNode }) {
   const obra = datos?.obras.find((o) => o.id === projectId) ?? null
 
   const valores = useMemo(
-    () => (datos && obra ? { acceso: accesoDesde(obra), proyecto: obraDesde(obra), perfil: perfilDesde(datos, obra) } : null),
+    () =>
+      datos && obra
+        ? {
+            acceso: accesoDesde(obra),
+            proyecto: obraDesde(obra),
+            perfil: perfilDesde(datos, obra),
+            // Para cambiar de obra desde el menú: las otras de la misma empresa (ya están en el arranque).
+            otras: datos.obras
+              .filter((o) => o.id !== obra.id && o.estado !== "draft" && (o.empresa?.id ?? null) === (obra.empresa?.id ?? null))
+              .map((o) => ({ id: o.id, nombre: o.nombre }))
+              .sort((x, y) => x.nombre.localeCompare(y.nombre, "es")),
+          }
+        : null,
     [datos, obra],
   )
 
@@ -190,7 +202,7 @@ export function ObraEnElNavegador({ children }: { children: ReactNode }) {
 
   return (
     <ProjectAccessProvider value={valores.acceso}>
-      <MarcoDeObra project={valores.proyecto} userProfile={valores.perfil}>
+      <MarcoDeObra project={valores.proyecto} userProfile={valores.perfil} otrasObras={valores.otras}>
         {children}
       </MarcoDeObra>
     </ProjectAccessProvider>
