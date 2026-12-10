@@ -106,27 +106,55 @@ export async function leerCola(userId: string, obraId?: string): Promise<Escritu
   }
 }
 
-/** Guarda el avance en el dispositivo y, si hay señal, lo manda enseguida. */
+/**
+ * Qué pasó con lo que se acaba de guardar: llegó al servidor, quedó en el dispositivo para
+ * mandarse después (sin señal, o el servidor tardó), o el servidor lo rechazó (con el motivo).
+ * Así la pantalla no dice «guardado» antes de saberlo.
+ */
+export type ResultadoDelEnvio = { estado: "enviado" } | { estado: "pendiente" } | { estado: "rechazado"; error: string }
+
+/** Cuánto se espera la respuesta del servidor antes de dejarlo en el dispositivo y seguir. */
+const ESPERA_DEL_ENVIO_MS = 10_000
+
+const sinSenal = () => typeof navigator !== "undefined" && navigator.onLine === false
+
+async function resultadoDe(id: string, userId: string): Promise<ResultadoDelEnvio> {
+  if (sinSenal()) return { estado: "pendiente" }
+  const plazo = new Promise<void>((listo) => setTimeout(listo, ESPERA_DEL_ENVIO_MS))
+  const enCola = async () => (await leerCola(userId)).find((i) => i.id === id)
+  await Promise.race([vaciarCola(userId), plazo])
+  // Si ya había un envío en curso cuando se guardó, este quedó para la vuelta siguiente.
+  let item = await enCola()
+  if (item && !item.error && !sinSenal()) {
+    await Promise.race([vaciarCola(userId), plazo])
+    item = await enCola()
+  }
+  if (!item) return { estado: "enviado" }
+  if (item.error) return { estado: "rechazado", error: item.error }
+  return { estado: "pendiente" }
+}
+
+/** Guarda el avance en el dispositivo y, si hay señal, lo manda y espera la respuesta. */
 export async function encolarAvance(
   item: Omit<AvanceEnCola, "tipo" | "intentos"> & { tipo?: AvanceEnCola["tipo"] },
-): Promise<void> {
+): Promise<ResultadoDelEnvio> {
   await guardar({ ...item, tipo: item.tipo ?? "avance", intentos: 0 })
   avisar()
-  void vaciarCola(item.userId)
+  return resultadoDe(item.id, item.userId)
 }
 
-/** Guarda la certificación en el dispositivo y, si hay señal, la manda enseguida. */
-export async function encolarCertificacion(item: Omit<CertificacionEnCola, "tipo" | "intentos">): Promise<void> {
+/** Guarda la certificación en el dispositivo y, si hay señal, la manda y espera la respuesta. */
+export async function encolarCertificacion(item: Omit<CertificacionEnCola, "tipo" | "intentos">): Promise<ResultadoDelEnvio> {
   await guardar({ ...item, tipo: "certificacion", intentos: 0 })
   avisar()
-  void vaciarCola(item.userId)
+  return resultadoDe(item.id, item.userId)
 }
 
-/** Guarda los tildes en el dispositivo y, si hay señal, los manda enseguida. */
-export async function encolarSubtareas(item: Omit<SubtareasEnCola, "tipo" | "intentos">): Promise<void> {
+/** Guarda los tildes en el dispositivo y, si hay señal, los manda y espera la respuesta. */
+export async function encolarSubtareas(item: Omit<SubtareasEnCola, "tipo" | "intentos">): Promise<ResultadoDelEnvio> {
   await guardar({ ...item, tipo: "subtareas", intentos: 0 })
   avisar()
-  void vaciarCola(item.userId)
+  return resultadoDe(item.id, item.userId)
 }
 
 /** La persona descarta algo que no se pudo enviar (por ejemplo, la tarea ya estaba terminada). */
@@ -261,4 +289,10 @@ export function vaciarCola(userId: string): Promise<void> {
     }
   })()
   return vaciando
+}
+
+/** La cuenta fue eliminada: lo que tenía pendiente ya no se puede mandar nunca. */
+export async function borrarColaDe(userId: string): Promise<void> {
+  for (const item of await leerCola(userId)) await borrar(item.id).catch(() => undefined)
+  avisar()
 }

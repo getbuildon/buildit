@@ -1,7 +1,7 @@
 "use client"
 
 import { certifyProgressEntries } from "@/app/project/[projectId]/certificaciones/actions"
-import { encolarCertificacion } from "@/lib/api/cola"
+import { descartarDeLaCola, encolarCertificacion, type ResultadoDelEnvio } from "@/lib/api/cola"
 import { apiDisponible } from "@/lib/api/navegador"
 
 export type ResultadoDeCertificar = { ok: true; enCola: boolean; cantidad: number } | { ok: false; error: string }
@@ -21,9 +21,11 @@ export async function certificarAvances(input: {
   if (ids.length === 0) return { ok: false, error: "Seleccioná al menos una tarea." }
   const nota = input.nota.trim()
   if (apiDisponible()) {
+    const envioId = crypto.randomUUID()
+    let resultado: ResultadoDelEnvio
     try {
-      await encolarCertificacion({
-        id: crypto.randomUUID(),
+      resultado = await encolarCertificacion({
+        id: envioId,
         userId: input.userId,
         obraId: input.projectId,
         hechoEn: new Date().toISOString(),
@@ -32,7 +34,11 @@ export async function certificarAvances(input: {
     } catch {
       return { ok: false, error: "No pudimos guardar la certificación en este dispositivo. Probá de nuevo." }
     }
-    return { ok: true, enCola: typeof navigator !== "undefined" && navigator.onLine === false, cantidad: ids.length }
+    if (resultado.estado === "rechazado") {
+      await descartarDeLaCola(envioId)
+      return { ok: false, error: resultado.error }
+    }
+    return { ok: true, enCola: resultado.estado === "pendiente", cantidad: ids.length }
   }
   const resultado = await certifyProgressEntries(
     input.projectId,

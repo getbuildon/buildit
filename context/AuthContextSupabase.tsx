@@ -78,6 +78,8 @@ export function AuthProvider({ children, supabasePublicConfig }: AuthProviderPro
     }
 
     void init()
+    // Una vez por apertura y sin frenar nada: si la cuenta fue eliminada, se sale con aviso.
+    void import("@/lib/auth/cuentaEliminada").then((m) => m.revisarQueLaCuentaExista()).catch(() => undefined)
 
     const {
       data: { subscription },

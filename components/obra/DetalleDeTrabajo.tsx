@@ -38,7 +38,7 @@ import { useStrictProjectPermission } from "@/components/project-shell/ProjectAc
 import { useToast } from "@/components/ui/toast"
 import { useAuth } from "@/context/AuthContextSupabase"
 import { claves, FRESCO_MS } from "@/lib/api/claves"
-import { encolarAvance, type EstadoDeTarea } from "@/lib/api/cola"
+import { descartarDeLaCola, encolarAvance, type EstadoDeTarea, type ResultadoDelEnvio } from "@/lib/api/cola"
 import { apiDisponible } from "@/lib/api/navegador"
 import { useLectura } from "@/lib/api/useLectura"
 import { armarDetalleDeTrabajo, type CrudosDelDetalle } from "@/lib/projects/armarDetalleDeTrabajo"
@@ -266,9 +266,11 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
     }
     setGuardando(true)
     setEstadoDelGuardado("Guardando cambio…")
+    const envioId = crypto.randomUUID()
+    let resultado: ResultadoDelEnvio
     try {
-      await encolarAvance({
-        id: crypto.randomUUID(),
+      resultado = await encolarAvance({
+        id: envioId,
         tipo: "cambio",
         avanceBaseId: entryId,
         userId: user.id,
@@ -293,8 +295,14 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
       return
     }
     setGuardando(false)
-    const sinSenal = typeof navigator !== "undefined" && navigator.onLine === false
-    toast.success(sinSenal ? "Cambio guardado en este dispositivo. Se envía cuando vuelva la señal." : "Cambio guardado")
+    setEstadoDelGuardado(null)
+    if (resultado.estado === "rechazado") {
+      await descartarDeLaCola(envioId)
+      setError(resultado.error)
+      toast.error(resultado.error)
+      return
+    }
+    toast.success(resultado.estado === "pendiente" ? "Cambio guardado en este dispositivo. Se envía en cuanto haya señal." : "Cambio guardado")
     onSaved()
     cerrar(false)
   }

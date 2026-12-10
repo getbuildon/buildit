@@ -14,7 +14,7 @@ import { cn } from "@/library/lib/cn"
 import { getSubtareasDelLocal, saveSubtareasDelLocal } from "@/app/project/[projectId]/trabajo-diario/subtareas"
 import { useAuth } from "@/context/AuthContextSupabase"
 import { claves, FRESCO_MS } from "@/lib/api/claves"
-import { encolarSubtareas, type SubtareasEnCola } from "@/lib/api/cola"
+import { descartarDeLaCola, encolarSubtareas, type SubtareasEnCola } from "@/lib/api/cola"
 import { apiDisponible } from "@/lib/api/navegador"
 import { useColaDeObra } from "@/lib/api/useColaDeObra"
 import { useLectura } from "@/lib/api/useLectura"
@@ -95,7 +95,12 @@ export function SubtareasDelLocal({
     setError(null)
     const tilde: TildeDeSubtarea = { id: crypto.randomUUID(), unidadId: unitId, tareaId: taskId, subtareaId, hecha }
     if (conApi) {
-      await encolarSubtareas({ id: crypto.randomUUID(), userId: user.id, obraId: projectId, hechoEn: new Date().toISOString(), tildes: [tilde] })
+      const envioId = crypto.randomUUID()
+      const resultado = await encolarSubtareas({ id: envioId, userId: user.id, obraId: projectId, hechoEn: new Date().toISOString(), tildes: [tilde] })
+      if (resultado.estado === "rechazado") {
+        await descartarDeLaCola(envioId)
+        setError(resultado.error)
+      }
       return
     }
     setLocales((actuales) => [...actuales, tilde])

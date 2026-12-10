@@ -43,6 +43,11 @@ export class ErrorDeApi extends Error {
   }
 }
 
+/** La cuenta ya no existe: cerrar la sesión (import tardío para no cruzar módulos). */
+function avisarCuentaEliminada() {
+  void import("@/lib/auth/cuentaEliminada").then((m) => m.salirPorCuentaEliminada())
+}
+
 const SIN_SENAL = new ErrorDeApi(0, "red", "No pudimos conectarnos. Revisá tu conexión.")
 
 /**
@@ -113,6 +118,7 @@ export async function pedirALaApi<T>(
     | (T & { code?: string; message?: string })
     | null
   if (!respuesta.ok) {
+    if (cuerpo?.code === "cuenta_eliminada") avisarCuentaEliminada()
     throw new ErrorDeApi(
       respuesta.status,
       cuerpo?.code ?? "error",
@@ -152,6 +158,7 @@ export async function enviarALaApi<T>(ruta: string, cuerpo: unknown): Promise<T>
   }
   const datos = (await respuesta.json().catch(() => null)) as (T & { code?: string; message?: string }) | null
   if (!respuesta.ok) {
+    if (datos?.code === "cuenta_eliminada") avisarCuentaEliminada()
     throw new ErrorDeApi(respuesta.status, datos?.code ?? "error", datos?.message ?? "Algo salió mal. Probá de nuevo.")
   }
   if (datos == null) throw new ErrorDeApi(502, "respuesta", "Algo salió mal. Probá de nuevo.")

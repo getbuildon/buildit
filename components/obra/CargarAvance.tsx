@@ -37,7 +37,7 @@ import {
   type TrabajoDiarioRubroGroup,
 } from "@/app/project/[projectId]/trabajo-diario/actions"
 import { useAuth } from "@/context/AuthContextSupabase"
-import { encolarAvance, type EstadoDeTarea } from "@/lib/api/cola"
+import { descartarDeLaCola, encolarAvance, type EstadoDeTarea, type ResultadoDelEnvio } from "@/lib/api/cola"
 import { apiDisponible } from "@/lib/api/navegador"
 import { invalidateProjectProgress } from "@/lib/project/invalidateProjectQueries"
 import {
@@ -381,9 +381,11 @@ export function CargarAvance({
     if (conEstado.some(({ b }) => b.targetUnitIds.length === 0)) return setError("Seleccioná al menos una unidad por tarea.")
     setGuardando(true)
     setEstadoDelGuardado("Guardando avance…")
+    const envioId = crypto.randomUUID()
+    let resultado: ResultadoDelEnvio
     try {
-      await encolarAvance({
-        id: crypto.randomUUID(),
+      resultado = await encolarAvance({
+        id: envioId,
         userId: user.id,
         obraId: projectId,
         hechoEn: new Date().toISOString(),
@@ -411,7 +413,14 @@ export function CargarAvance({
       setEstadoDelGuardado(null)
       return setError("No pudimos guardar el avance en este dispositivo. Probá de nuevo.")
     }
-    terminar({ enCola: typeof navigator !== "undefined" && navigator.onLine === false })
+    if (resultado.estado === "rechazado") {
+      // No se guardó: se saca del dispositivo y el formulario queda como estaba, con el motivo.
+      await descartarDeLaCola(envioId)
+      setGuardando(false)
+      setEstadoDelGuardado(null)
+      return setError(resultado.error)
+    }
+    terminar({ enCola: resultado.estado === "pendiente" })
   }
 
   /** Sin servidor de datos: las server actions de siempre (avance y después fotos). */

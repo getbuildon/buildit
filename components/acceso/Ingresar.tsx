@@ -57,6 +57,8 @@ export function Ingresar({ audience }: { audience: LoginAudience }) {
       ? "No pudimos completar el inicio de sesión. Intentá de nuevo."
       : callbackError === "config"
         ? "Supabase no está configurado en el servidor."
+        : callbackError === "cuenta-eliminada"
+          ? "Tu cuenta fue eliminada. Si creés que es un error, hablá con quien te invitó."
         : callbackError === "sin-unidades"
           ? "Este acceso es solo para clientes con unidades asignadas."
           : "")

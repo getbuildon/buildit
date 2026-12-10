@@ -22,6 +22,7 @@ import { PasswordInput } from "@/library/molecules/password-input/PasswordInput"
 import { guardarPerfil as updateProfileData, leerPerfil as getProfileData } from "@/lib/api/perfil"
 import { useAppRouteNavigation } from "@/components/navigation/AppRouteLoadingProvider"
 import { useAuth } from "@/context/AuthContextSupabase"
+import { salirPorCuentaEliminada } from "@/lib/auth/cuentaEliminada"
 import { AVISO_SIN_SENAL_PARA_CAMBIOS, useEnLinea } from "@/lib/api/useEnLinea"
 import { updateEmailClient, updatePasswordClient, verifyCurrentPasswordClient } from "@/lib/auth/clientAuth"
 import { PASSWORD_REQUIREMENTS_HINT, validateNewPasswordFields } from "@/lib/auth/passwordValidation"
@@ -260,6 +261,7 @@ export function MiPerfil({ projectId, showBackButton = false }: { projectId?: st
       refrescarArranque()
     } else {
       setAvisoPerfil({ tipo: "error", mensaje: resultado.error })
+      if (resultado.cuentaEliminada) void salirPorCuentaEliminada()
     }
   }
 

@@ -1,5 +1,6 @@
 "use server"
 
+import { createAdminClient } from "@/utils/supabase/admin"
 import { createClient } from "@/utils/supabase/server"
 import { requireAuthenticatedUser } from "@/lib/authHelpers"
 
@@ -13,7 +14,7 @@ export type ProfileData = {
   role_label: string | null
 }
 
-export type UpdateProfileResult = { ok: true } | { ok: false; error: string }
+export type UpdateProfileResult = { ok: true } | { ok: false; error: string; cuentaEliminada?: boolean }
 
 export async function getProfileData(projectId?: string): Promise<ProfileData | null> {
   const user = await requireAuthenticatedUser()
@@ -78,7 +79,7 @@ export async function updateProfileData(
     return { ok: false, error: "El nombre y apellido son obligatorios." }
   }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("profiles")
     .update({
       first_name: trimmedFirst,
@@ -86,9 +87,18 @@ export async function updateProfileData(
       phone: trimmedPhone,
     })
     .eq("id", user.id)
+    .select("id")
 
   if (error) {
     return { ok: false, error: error.message }
+  }
+
+  // Ninguna fila: el perfil ya no existe. Si la cuenta se eliminó, se avisa para cerrar la sesión.
+  if ((data ?? []).length === 0) {
+    const { data: cuenta } = await createAdminClient().auth.admin.getUserById(user.id)
+    return cuenta?.user
+      ? { ok: false, error: "No pudimos guardar tu perfil. Probá de nuevo." }
+      : { ok: false, error: "Tu cuenta fue eliminada.", cuentaEliminada: true }
   }
 
   return { ok: true }
