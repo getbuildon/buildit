@@ -5,15 +5,11 @@ import { revalidatePath } from "next/cache"
 import { requireBackofficeUser } from "@/lib/auth/backofficeAccess"
 import { BACKOFFICE_PROYECTOS_PAGE_SIZE } from "@/lib/backoffice/proyectosQuery"
 import type { BackofficeProjectStatusKind } from "@/lib/backoffice/proyectosQuery"
-import {
-  type ProjectSubscriptionSnapshot,
-} from "@/lib/backoffice/proyectosSubscriptionStatus"
 import { loadProjectCatalogIds } from "@/lib/projects/projectCatalogServer"
 import { loadFichaSnapshotsFromProfiles } from "@/lib/projects/projectMemberFicha"
 import {
   buildCustomPlanPriceLabel,
   normalizeProjectSubscriptionInput,
-  resolvePlanGroupId,
   type BackofficeProjectSubscriptionDetails,
   type BackofficeProjectSubscriptionInput,
   type BackofficeSubscriptionPlanOption,
@@ -42,24 +38,32 @@ import {
 } from "@/lib/backoffice/subscriptionProration"
 import { formatDashboardInputDate } from "@/lib/backoffice/dashboardPeriodClient"
 import { getBackofficePlanFilterLabel } from "@/lib/backoffice/proyectosFilters"
-import { getSubscriptionMonthlyUsd } from "@/lib/backoffice/clientesBilling"
 import {
-  computeProjectOverdueDebtUsd,
 } from "@/lib/backoffice/dashboardBilling"
 import type {
   ManualPaymentMethod,
-  SubscriptionBillingEntry,
   SubscriptionBillingSummary,
 } from "@/lib/backoffice/subscriptionBilling"
 import {
   computeBillingEntryNetUsd,
   parseOptionalUsdAmount,
-  summarizeBillingEntries,
 } from "@/lib/backoffice/subscriptionBilling"
 import { errorDeFecha, errorDeNumero, leerNumero } from "@/lib/backoffice/validaciones"
 import { ORDENES_DE_OBRAS, ordenParaLaBase, type OrdenDeLista } from "@/lib/backoffice/ordenDeLista"
 import { seedDefaultPortalMilestonesIfEmpty } from "@/lib/projects/defaultPortalMilestones"
 import { createAdminClient } from "@/utils/supabase/admin"
+import { columnasDeUbicacion, type UbicacionElegida } from "@/lib/projects/ubicacion"
+import {
+  armarFacturacion,
+  armarPlanes,
+  armarSuscripcion,
+  COLUMNAS_DE_CARGO,
+  COLUMNAS_DE_PLAN,
+  COLUMNAS_DE_SUSCRIPCION,
+  type FilaDeCargo,
+  type FilaDeSuscripcion,
+  type SubscriptionPlanRow,
+} from "@/lib/backoffice/armadoDeObra"
 
 export type { BackofficeProjectSubscriptionInput } from "@/lib/backoffice/projectSubscriptionForm"
 export type { BackofficeSubscriptionPlanOption } from "@/lib/backoffice/projectSubscriptionForm"
@@ -99,6 +103,8 @@ export type BackofficeProjectInput = {
   name: string
   companyId: string
   location?: string
+  /** Si la dirección se eligió de las sugerencias; null = escrita a mano; sin el campo = no se tocó. */
+  ubicacion?: UbicacionElegida | null
   status?: string
   totalSurfaceM2?: string
 }
@@ -184,6 +190,7 @@ function normalizeProjectInput(input: BackofficeProjectInput) {
       name,
       company_id: companyId,
       location: input.location?.trim() || null,
+      ...columnasDeUbicacion(input.ubicacion),
       status,
       total_surface_m2: leerNumero(input.totalSurfaceM2),
     },
@@ -196,16 +203,6 @@ function toNumber(value: number | string | null | undefined): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-type SubscriptionPlanRow = {
-  id: string
-  slug: string
-  name: string
-  surface_label: string
-  surface_max_m2: number | null
-  monthly_price_usd: number | null
-  annual_monthly_price_usd: number | null
-  price_label: string
-}
 
 async function resolveSubscriptionPlanId(
   admin: ReturnType<typeof createAdminClient>,
@@ -951,200 +948,37 @@ async function cancelProjectSubscriptionByProjectId(
   return { ok: true }
 }
 
-function mapSubscriptionPlanRow(plan: SubscriptionPlanRow): BackofficeSubscriptionPlanOption & {
-  isCustom: boolean
-} {
-  return {
-    id: plan.id,
-    slug: plan.slug,
-    name: plan.name,
-    surfaceLabel: plan.surface_label,
-    surfaceMaxM2: toNumber(plan.surface_max_m2),
-    monthlyPriceUsd: toNumber(plan.monthly_price_usd),
-    annualMonthlyPriceUsd: toNumber(plan.annual_monthly_price_usd),
-    priceLabel: plan.price_label,
-    groupId: resolvePlanGroupId(plan.slug),
-    isCustom: plan.slug.startsWith("custom-"),
-  }
-}
 
 export async function getBackofficeProjectSubscription(
   projectId: string,
 ): Promise<BackofficeProjectSubscriptionDetails | null> {
   await requireBackofficeUser()
-  const admin = createAdminClient()
-
-  const { data, error } = await admin
+  const { data, error } = await createAdminClient()
     .from("project_subscriptions")
-    .select(
-      `
-      id,
-      status,
-      billing_interval,
-      started_at,
-      renews_at,
-      plan:subscription_plans (
-        id,
-        slug,
-        name,
-        surface_label,
-        surface_max_m2,
-        monthly_price_usd,
-        annual_monthly_price_usd,
-        price_label
-      )
-    `,
-    )
+    .select(COLUMNAS_DE_SUSCRIPCION)
     .eq("project_id", projectId)
     .maybeSingle()
-
   if (error) throw new Error(error.message)
-  if (!data) return null
-
-  const planRow = firstRelation(
-    data.plan as SubscriptionPlanRow | SubscriptionPlanRow[] | null,
-  )
-  if (!planRow) return null
-
-  const billingInterval = data.billing_interval === "annual" ? "annual" : "monthly"
-
-  return {
-    subscriptionId: data.id as string,
-    status: data.status as BackofficeProjectSubscriptionDetails["status"],
-    billingInterval,
-    startedAt: data.started_at as string,
-    renewsAt: (data.renews_at as string | null) ?? null,
-    plan: mapSubscriptionPlanRow(planRow),
-  }
+  return armarSuscripcion(data as FilaDeSuscripcion | null)
 }
 
 export async function listBackofficeSubscriptionPlans(): Promise<
   BackofficeSubscriptionPlanOption[]
 > {
   await requireBackofficeUser()
-  const admin = createAdminClient()
-
-  const { data, error } = await admin
+  const { data, error } = await createAdminClient()
     .from("subscription_plans")
-    .select(
-      "id, slug, name, surface_label, surface_max_m2, monthly_price_usd, annual_monthly_price_usd, price_label",
-    )
+    .select(COLUMNAS_DE_PLAN)
     .eq("is_active", true)
     .not("slug", "like", "custom-%")
     .order("sort_order", { ascending: true })
-
   if (error) throw new Error(error.message)
-
-  return ((data ?? []) as SubscriptionPlanRow[]).map((plan) => ({
-    id: plan.id,
-    slug: plan.slug,
-    name: plan.name,
-    surfaceLabel: plan.surface_label,
-    surfaceMaxM2: toNumber(plan.surface_max_m2),
-    monthlyPriceUsd: toNumber(plan.monthly_price_usd),
-    annualMonthlyPriceUsd: toNumber(plan.annual_monthly_price_usd),
-    priceLabel: plan.price_label,
-    groupId: resolvePlanGroupId(plan.slug),
-  }))
+  return armarPlanes((data ?? []) as SubscriptionPlanRow[])
 }
 
-type SubscriptionRow = {
-  project_id: string
-  status: string
-  renews_at: string | null
-  billing_interval: string
-  plan:
-    | {
-        name: string
-        slug: string
-        monthly_price_usd: number | null
-        annual_monthly_price_usd: number | null
-      }
-    | {
-        name: string
-        slug: string
-        monthly_price_usd: number | null
-        annual_monthly_price_usd: number | null
-      }[]
-    | null
-}
 
-type ProjectSubscriptionInfo = {
-  planName: string | null
-  planLabel: string | null
-  billingInterval: "monthly" | "annual" | null
-  amountUsd: number | null
-  snapshot: ProjectSubscriptionSnapshot
-}
 
-function toSubscriptionPriceNumber(
-  value: number | string | null | undefined,
-): number | null {
-  if (value == null) return null
-  const parsed = typeof value === "number" ? value : Number(value)
-  return Number.isFinite(parsed) ? parsed : null
-}
 
-async function getSubscriptionInfoByProject(
-  admin: ReturnType<typeof createAdminClient>,
-  projectIds: string[],
-): Promise<Map<string, ProjectSubscriptionInfo>> {
-  if (projectIds.length === 0) return new Map()
-
-  const { data, error } = await admin
-    .from("project_subscriptions")
-    .select(
-      `
-      project_id,
-      status,
-      renews_at,
-      billing_interval,
-      plan:subscription_plans (
-        name,
-        slug,
-        monthly_price_usd,
-        annual_monthly_price_usd
-      )
-    `,
-    )
-    .in("project_id", projectIds)
-
-  if (error) {
-    throw new Error(error.message)
-  }
-
-  const subscriptionsByProject = new Map<string, ProjectSubscriptionInfo>()
-
-  for (const row of (data ?? []) as SubscriptionRow[]) {
-    const plan = firstRelation(row.plan)
-    const billingInterval = row.billing_interval === "annual" ? "annual" : "monthly"
-    const monthlyUsd =
-      plan != null
-        ? getSubscriptionMonthlyUsd({
-            status: row.status,
-            renewsAt: row.renews_at,
-            billingInterval,
-            planSlug: plan.slug,
-            monthlyPriceUsd: toSubscriptionPriceNumber(plan.monthly_price_usd),
-            annualMonthlyPriceUsd: toSubscriptionPriceNumber(
-              plan.annual_monthly_price_usd,
-            ),
-          })
-        : 0
-
-    subscriptionsByProject.set(row.project_id, {
-      planName: plan?.name ?? null,
-      planLabel: plan?.slug ? getBackofficePlanFilterLabel(plan.slug) : null,
-      billingInterval,
-      amountUsd: monthlyUsd > 0 ? monthlyUsd : null,
-      snapshot: {
-        status: row.status,
-      },
-    })
-  }
-
-  return subscriptionsByProject
-}
 
 async function getCompanyOwnerUserId(
   admin: ReturnType<typeof createAdminClient>,
@@ -1593,79 +1427,24 @@ async function insertManualBillingEntry(
   return { ok: true }
 }
 
-function mapBillingEntryRow(row: {
-  id: string
-  project_id: string
-  entry_type: string
-  amount_usd: number | string
-  discount_usd?: number | string | null
-  interest_usd?: number | string | null
-  description: string | null
-  effective_at: string
-  payment_method: string | null
-  created_at: string
-}): SubscriptionBillingEntry {
-  return {
-    id: row.id,
-    projectId: row.project_id,
-    entryType: row.entry_type as SubscriptionBillingEntry["entryType"],
-    amountUsd: Number(row.amount_usd),
-    discountUsd: Number(row.discount_usd ?? 0),
-    interestUsd: Number(row.interest_usd ?? 0),
-    description: row.description,
-    effectiveAt: row.effective_at,
-    paymentMethod: row.payment_method,
-    createdAt: row.created_at,
-  }
-}
 
 export async function getBackofficeProjectBilling(
   projectId: string,
 ): Promise<SubscriptionBillingSummary> {
   await requireBackofficeUser()
   const admin = createAdminClient()
-
-  const { data, error } = await admin
-    .from("subscription_billing_entries")
-    .select(
-      "id, project_id, entry_type, amount_usd, discount_usd, interest_usd, description, effective_at, payment_method, created_at",
-    )
-    .eq("project_id", projectId)
-    .order("effective_at", { ascending: false })
-    .order("created_at", { ascending: false })
-
-  if (error) {
-    throw new Error(error.message)
-  }
-
-  const entries = (data ?? []).map(mapBillingEntryRow)
-  const summary = summarizeBillingEntries(entries)
-
-  const subscriptionsByProject = await getSubscriptionInfoByProject(admin, [projectId])
-  const subscription = subscriptionsByProject.get(projectId)
-
-  const ledgerEntries = entries.map((entry) => ({
-    amountUsd: entry.amountUsd,
-    effectiveAt: entry.effectiveAt,
-  }))
-
-  const debtUsd =
-    subscription?.billingInterval != null
-      ? computeProjectOverdueDebtUsd(
-          ledgerEntries,
-          { billingInterval: subscription.billingInterval },
-          new Date(),
-        )
-      : 0
-
-  const receivableUsd = Math.max(0, summary.balanceUsd - debtUsd)
-
-  return {
-    ...summary,
-    debtUsd: Math.round(debtUsd * 100) / 100,
-    receivableUsd: Math.round(receivableUsd * 100) / 100,
-    entries,
-  }
+  const [cargos, suscripcion] = await Promise.all([
+    admin
+      .from("subscription_billing_entries")
+      .select(COLUMNAS_DE_CARGO)
+      .eq("project_id", projectId)
+      .order("effective_at", { ascending: false })
+      .order("created_at", { ascending: false }),
+    admin.from("project_subscriptions").select("billing_interval").eq("project_id", projectId).maybeSingle(),
+  ])
+  const error = cargos.error ?? suscripcion.error
+  if (error) throw new Error(error.message)
+  return armarFacturacion((cargos.data ?? []) as FilaDeCargo[], (suscripcion.data?.billing_interval as string | undefined) ?? null)
 }
 
 export async function recordBackofficeManualPayment(

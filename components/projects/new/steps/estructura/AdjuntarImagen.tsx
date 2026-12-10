@@ -1,10 +1,13 @@
 "use client"
 
-import { useRef, useState, type ChangeEvent } from "react"
-import { Upload, X } from "lucide-react"
-import { Button } from "@/library/atoms/button/Button"
-import { IconButton } from "@/library/atoms/button/IconButton"
+import { useRef, useState, type ChangeEvent, type DragEvent } from "react"
+import { Eye, ImagePlus, ImageUp, Trash2 } from "lucide-react"
 import { Icon } from "@/library/atoms/icon/Icon"
+import { Spinner } from "@/library/atoms/spinner/Spinner"
+import { Tooltip } from "@/library/atoms/tooltip/Tooltip"
+import { cn } from "@/library/lib/cn"
+import { Dialog, DialogContent } from "@/library/molecules/dialog/Dialog"
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/library/molecules/menu/Menu"
 import {
   compressUnitPlanPhoto,
   revokeUnitRenderPreview,
@@ -16,26 +19,32 @@ type AdjuntarImagenProps = {
   existingUrl?: string | null
   onChange: (value: UnitRenderImageDraft | null) => void
   onRemoveExisting?: () => void
+  /** «Planta» o «Render»: lo que dice el tooltip. */
+  titulo: string
   /** Para el lector de pantalla: «planta del local 101». */
   descripcion: string
   disabled?: boolean
 }
 
 /**
- * Adjuntar una imagen al local (planta o render). Comprime la foto antes de guardarla
- * y muestra una miniatura con el botón para quitarla. Misma lógica que el adjunto anterior.
+ * Casillero chico para la imagen de un local (planta o render). Vacío: un cuadrado punteado
+ * que abre el selector (o recibe la imagen arrastrada). Con imagen: la miniatura, que abre
+ * «Ver», «Reemplazar» y «Quitar». Comprime la foto antes de guardarla.
  */
 export function AdjuntarImagen({
   value,
   existingUrl = null,
   onChange,
   onRemoveExisting,
+  titulo,
   descripcion,
   disabled = false,
 }: AdjuntarImagenProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [viendo, setViendo] = useState(false)
+  const [encima, setEncima] = useState(false)
 
   const previewUrl = value?.previewUrl ?? existingUrl
 
@@ -86,8 +95,28 @@ export function AdjuntarImagen({
     setError(null)
   }
 
+  const soltar = (event: DragEvent) => {
+    event.preventDefault()
+    setEncima(false)
+    void handleFile(event.dataTransfer.files?.[0] ?? null)
+  }
+  const arrastre = {
+    onDragOver: (event: DragEvent) => {
+      if (disabled) return
+      event.preventDefault()
+      setEncima(true)
+    },
+    onDragLeave: () => setEncima(false),
+    onDrop: soltar,
+  }
+  const casillero = cn(
+    "focus-ring motion-color relative grid size-8 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-control",
+    error && "ring-2 ring-fn-danger-solid",
+    encima && "ring-2 ring-action",
+  )
+
   return (
-    <div className="flex flex-col gap-related">
+    <>
       <input
         ref={inputRef}
         type="file"
@@ -99,41 +128,70 @@ export function AdjuntarImagen({
         onChange={handleSelectFiles}
       />
 
-      {previewUrl ? (
-        <div className="flex items-center gap-related">
-          <div className="h-control-compact min-w-0 flex-1 overflow-hidden rounded-control border border-line bg-canvas-raised">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={previewUrl} alt={descripcion} className="size-full object-cover" />
-          </div>
-          {!disabled ? (
-            <IconButton
-              icon={X}
-              label={`Quitar ${descripcion}`}
-              size="compact"
-              onClick={handleRemove}
-            />
-          ) : null}
-        </div>
+      {processing ? (
+        <span className={cn(casillero, "cursor-default border border-line")}>
+          <Spinner size="xs" label="Procesando imagen" />
+        </span>
+      ) : previewUrl ? (
+        <Menu>
+          <Tooltip content={error ?? titulo}>
+            <MenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={`${descripcion}: ver, reemplazar o quitar`}
+                disabled={disabled}
+                className={cn(casillero, "border border-line hover:border-line-strong")}
+                {...arrastre}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={previewUrl} alt="" className="size-full object-cover" />
+              </button>
+            </MenuTrigger>
+          </Tooltip>
+          <MenuContent align="start">
+            <MenuItem icon={Eye} onSelect={() => setViendo(true)}>
+              Ver
+            </MenuItem>
+            <MenuItem icon={ImageUp} onSelect={() => inputRef.current?.click()}>
+              Reemplazar
+            </MenuItem>
+            <MenuItem icon={Trash2} tone="danger" onSelect={handleRemove}>
+              Quitar
+            </MenuItem>
+          </MenuContent>
+        </Menu>
       ) : (
-        <Button
-          variant="outline"
-          size="compact"
-          disabled={disabled}
-          loading={processing}
-          loadingLabel="Procesando imagen"
-          onClick={() => inputRef.current?.click()}
-        >
-          {processing ? null : <Icon icon={Upload} size="xs" />}
-          {processing ? "..." : "Adjuntar"}
-          <span className="sr-only"> {descripcion}</span>
-        </Button>
+        <Tooltip content={error ?? `Adjuntar ${titulo.toLowerCase()}`}>
+          <button
+            type="button"
+            aria-label={`Adjuntar ${descripcion}`}
+            disabled={disabled}
+            onClick={() => inputRef.current?.click()}
+            className={cn(
+              casillero,
+              "border border-dashed border-line-strong text-ink-subtle hover:border-action hover:text-action-text",
+            )}
+            {...arrastre}
+          >
+            <Icon icon={ImagePlus} size="sm" />
+          </button>
+        </Tooltip>
       )}
 
       {error ? (
-        <p role="alert" className="max-w-30 text-meta text-fn-danger">
+        <span role="alert" className="sr-only">
           {error}
-        </p>
+        </span>
       ) : null}
-    </div>
+
+      {previewUrl ? (
+        <Dialog open={viendo} onOpenChange={setViendo}>
+          <DialogContent title={titulo} description={descripcion} size="wide">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={previewUrl} alt={descripcion} className="max-h-[70vh] w-full rounded-control object-contain" />
+          </DialogContent>
+        </Dialog>
+      ) : null}
+    </>
   )
 }

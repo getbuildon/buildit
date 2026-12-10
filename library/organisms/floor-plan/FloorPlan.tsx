@@ -20,6 +20,8 @@ export type Floor = {
   id: string
   /** «Piso 4», «PB», «Subsuelo 1». */
   label: string
+  /** Segunda línea opcional bajo el nombre: la cota («+24.00»). */
+  detail?: string
   units: readonly FloorUnit[]
 }
 
@@ -32,6 +34,8 @@ export type FloorPlanProps = {
   selectedId?: string
   /** Qué muestra el plano. Lo lee el lector de pantalla. */
   label: string
+  /** Mostrar las referencias de colores arriba (no aportan si todas las unidades están igual). */
+  legend?: boolean
   className?: string
 }
 
@@ -53,12 +57,13 @@ const statusStyle: Record<FloorUnitStatus, { label: string; cell: string; bar: s
  * Cada celda es un link a su unidad, con nombre completo para el lector de pantalla:
  * «Unidad 4B, 45% de avance, a tiempo». En pantallas chicas, los pisos scrollean de costado.
  */
-export function FloorPlan({ floors, renderLink, selectedId, label, className }: FloorPlanProps) {
+export function FloorPlan({ floors, renderLink, selectedId, label, legend = true, className }: FloorPlanProps) {
   // Las referencias muestran solo los estados que aparecen en el plano.
   const present = new Set(floors.flatMap((floor) => floor.units.map((unit) => unit.status)))
   const statuses = (Object.keys(statusStyle) as FloorUnitStatus[]).filter((status) => present.has(status))
   return (
     <section aria-label={label} className={cn("flex flex-col gap-group", className)}>
+      {legend ? (
       <ul aria-label="Referencias" className="flex flex-wrap gap-x-group gap-y-related text-meta text-ink-muted">
         {statuses.map((status) => (
           <li key={status} className="flex items-center gap-compact">
@@ -67,11 +72,15 @@ export function FloorPlan({ floors, renderLink, selectedId, label, className }: 
           </li>
         ))}
       </ul>
+      ) : null}
       <div className="overflow-x-auto rounded-surface border border-line bg-canvas-raised p-group">
         <ol className="flex min-w-max flex-col gap-compact">
           {floors.map((floor) => (
             <li key={floor.id} className="flex items-stretch gap-snug">
-              <p className="flex w-20 shrink-0 items-center text-meta font-medium text-ink-muted">{floor.label}</p>
+              <p className="flex w-20 shrink-0 flex-col justify-center text-meta font-medium text-ink-muted">
+                {floor.label}
+                {floor.detail ? <span className="font-regular tabular-nums text-ink-subtle">{floor.detail}</span> : null}
+              </p>
               <ul className="flex gap-compact" aria-label={floor.label}>
                 {floor.units.map((unit) => {
                   const style = statusStyle[unit.status]

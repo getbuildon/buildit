@@ -73,7 +73,7 @@ function DatosDeTarjeta({ unidad, entrega }: { unidad: MiUnidadAssignedUnit; ent
       </span>
       {datos ? <span className="truncate text-body text-ink-muted">{datos}</span> : null}
       {/* En el celular la entrega no entra al costado: va como una línea más. */}
-      {entrega ? <span className="text-meta text-ink-muted sm:hidden">Entrega estimada: {entrega}</span> : null}
+      {entrega ? <span className="text-meta text-ink-muted @xl:hidden">Entrega estimada: {entrega}</span> : null}
     </span>
   )
 }
@@ -175,9 +175,7 @@ export function MisUnidades({ unidades, proyecto, entrega }: MisUnidadesProps) {
   }
 
   const codigoAbierta = abierta ? getUnitDisplayCode(abierta) : ""
-  const descripcionAbierta = abierta
-    ? [tipoDeUnidad(abierta), datosDeUnidad(abierta)].filter(Boolean).join(" · ")
-    : ""
+  const descripcionAbierta = abierta ? [tipoDeUnidad(abierta), datosDeUnidad(abierta)].filter(Boolean).join(" · ") : ""
 
   return (
     <section aria-labelledby="mi-unidad-titulo" className="flex flex-col gap-snug">
@@ -196,7 +194,11 @@ export function MisUnidades({ unidades, proyecto, entrega }: MisUnidadesProps) {
             <ul className="flex w-max gap-compact p-compact">
               {unidades.map((unidad) => (
                 <li key={unidad.id}>
-                  <button type="button" onClick={() => setAbiertaId(unidad.id)} className={cn(TARJETA, "h-20.5 shrink-0")}>
+                  <button
+                    type="button"
+                    onClick={() => setAbiertaId(unidad.id)}
+                    className={cn(TARJETA, "h-20.5 shrink-0")}
+                  >
                     <span className="h-full w-20 shrink-0 overflow-hidden">
                       <Render unidad={unidad} />
                     </span>
@@ -229,7 +231,7 @@ export function MisUnidades({ unidades, proyecto, entrega }: MisUnidadesProps) {
           <span className="flex min-w-0 flex-1 items-center justify-between gap-snug px-4.5 py-snug">
             <DatosDeTarjeta unidad={unidades[0]} entrega={entrega} />
             {entrega ? (
-              <span className="hidden shrink-0 items-center gap-compact rounded-control border border-line bg-canvas px-3.25 py-2.25 sm:flex">
+              <span className="hidden shrink-0 items-center gap-compact rounded-control border border-line bg-canvas px-3.25 py-2.25 @xl:flex">
                 <Icon icon={CalendarDays} size="xs" className="text-ink-muted" />
                 <span className="flex flex-col">
                   <span className="text-micro font-regular text-ink-muted">Entrega estimada</span>

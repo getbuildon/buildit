@@ -1,12 +1,13 @@
 "use client"
 
+import type { ReactNode } from "react"
 import { ConfirmDialog } from "@/library/molecules"
 
 type ConfigConfirmDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
-  description: string
+  description: ReactNode
   confirmLabel: string
   cancelLabel?: string
   /** "danger" para lo que no se puede deshacer (descartar cambios). */

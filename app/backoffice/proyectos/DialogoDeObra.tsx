@@ -33,6 +33,7 @@ export function DialogoDeObra({ obra, onClose }: { obra: BackofficeProjectRow; o
       name: valor.name,
       companyId: valor.company!.id,
       location: valor.location,
+      ubicacion: valor.ubicacion,
       status: valor.status,
       totalSurfaceM2: valor.totalSurfaceM2,
     }).catch(() => ({ ok: false as const, error: "No pudimos guardar la obra. Probá de nuevo." }))

@@ -1,3 +1,4 @@
+// Diseño anterior, guardado mientras el cliente valida la propuesta. Se borra cuando se elija uno.
 import {
   Building2,
   Check,
@@ -14,7 +15,7 @@ import { cn } from "@/library/lib/cn"
 import type {
   CreateProjectStepConfig,
   CreateProjectStepId,
-} from "@/lib/projects/createProjectSteps"
+} from "@/components/disenio-anterior/createProjectSteps"
 
 export type CreateProjectStep = CreateProjectStepConfig
 

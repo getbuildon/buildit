@@ -3,7 +3,8 @@
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 
-import { getBackofficeProjectSubscription, saveBackofficeProjectSubscription } from "@/app/backoffice/proyectos/actions"
+import { saveBackofficeProjectSubscription } from "@/app/backoffice/proyectos/actions"
+import { leerSuscripcionDeObra } from "@/lib/api/backoffice"
 import { CamposDeSuscripcion, suscripcionVacia, type ValorDeSuscripcion } from "@/app/backoffice/proyectos/CamposDeSuscripcion"
 import { usePlanes } from "@/app/backoffice/proyectos/NuevaObra"
 import { Prorrateo } from "@/app/backoffice/proyectos/Prorrateo"
@@ -25,7 +26,7 @@ export function SuscripcionDeObra({ obraId }: { obraId: string }) {
   const planes = usePlanes()
   const query = useQuery({
     queryKey: [...backofficeQueryKeys.all, "suscripcion", obraId],
-    queryFn: () => getBackofficeProjectSubscription(obraId),
+    queryFn: () => leerSuscripcionDeObra(obraId),
   })
 
   if (planes.isError || query.isError) {

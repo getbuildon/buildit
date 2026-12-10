@@ -1,9 +1,9 @@
 "use client"
 
+import { buscarParecidas } from "@/lib/api/backoffice"
 import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 
-import { buscarEmpresasParecidas } from "@/app/backoffice/empresas/actions"
 import { Button } from "@/library/atoms/button/Button"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { backofficeQueryKeys } from "@/lib/backoffice/backofficeQueryKeys"
@@ -26,7 +26,7 @@ export function AvisoDeParecidas({ nombre, excluir, onElegir }: Props) {
   }, [nombre])
   const query = useQuery({
     queryKey: [...backofficeQueryKeys.all, "parecidas", estable, excluir ?? null],
-    queryFn: () => buscarEmpresasParecidas(estable, excluir),
+    queryFn: () => buscarParecidas(estable, excluir),
     enabled: estable.length >= 2,
   })
   const parecidas = estable.length >= 2 ? (query.data ?? []) : []

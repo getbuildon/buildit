@@ -32,6 +32,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/library/organisms/sheet/She
 import { Sidebar, SidebarItem, SidebarSection } from "@/library/organisms/sidebar/Sidebar"
 import { Topbar } from "@/library/organisms/topbar/Topbar"
 
+import { InvitacionesPendientes } from "@/components/invite/InvitacionesPendientes"
 import { useAppRouteNavigation } from "@/components/navigation/AppRouteLoadingProvider"
 import { useProjectAccess } from "@/components/project-shell/ProjectAccessProvider"
 import { ProjectMetaProvider } from "@/components/project-shell/ProjectMetaProvider"
@@ -46,6 +47,7 @@ import {
 import type { ProjectNavIconId } from "@/components/project-shell/ProjectNavIcons"
 import { OpcionesDeTema } from "@/components/tema/ModoDeColor"
 import { useAuth } from "@/context/AuthContextSupabase"
+import { useHayBorrador } from "@/lib/borradores"
 import { postLogoutPath } from "@/lib/auth/postLogout"
 import { getAllowedProjectNavItems, isProjectNavActive } from "@/lib/project/navigation"
 import { projectHref } from "@/lib/project/routes"
@@ -108,7 +110,7 @@ function MarcaDeLaEmpresa({ logoUrl }: { logoUrl: string | null | undefined }) {
 function IdentidadDeLaObra({ project }: { project: UserProjectListItem }) {
   return (
     <>
-      <MarcaDeLaEmpresa logoUrl={project.companyLogoUrl} />
+      <MarcaDeLaEmpresa logoUrl={project.coverUrl || project.companyLogoUrl} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-label">{project.name}</span>
         <span className="truncate text-meta text-ink-muted">{project.organizationName || "Organización"}</span>
@@ -222,6 +224,12 @@ function Secciones({ projectId, alNavegar }: { projectId: string; alNavegar?: ()
   const { permissions, loginAudience } = useProjectAccess()
   const { navigate, pendingHref } = useProjectNavigation()
   const items = getAllowedProjectNavItems(permissions, loginAudience)
+  const { user } = useAuth()
+  // Un punto al lado de la sección donde quedaron cambios sin guardar (lib/borradores.ts).
+  const sinGuardar = {
+    configuracion: useHayBorrador(user?.id ?? "", "configuracion", projectId),
+    "portal-clientes": useHayBorrador(user?.id ?? "", "portal", projectId),
+  } as Partial<Record<string, boolean>>
   const grupos = GRUPOS.map((grupo, indice) => ({
     titulo: grupo.titulo,
     items: items.filter((item) => (indice === 0 ? !GRUPOS.slice(1).some((g) => g.secciones.includes(item.segment)) : grupo.secciones.includes(item.segment))),
@@ -242,6 +250,12 @@ function Secciones({ projectId, alNavegar }: { projectId: string; alNavegar?: ()
           <SidebarItem key={item.segment || "dashboard"} asChild icon={ICONOS[item.icon]} active={activa}>
             <Link href={href} onClick={ir}>
               {ETIQUETAS[item.segment] ?? item.label}
+              {sinGuardar[item.segment] ? (
+                <>
+                  <span aria-hidden className="ml-snug inline-block size-2 rounded-full bg-fn-caution-solid align-middle" />
+                  <span className="sr-only"> (cambios sin guardar)</span>
+                </>
+              ) : null}
             </Link>
           </SidebarItem>
         )
@@ -309,6 +323,7 @@ export function MarcoDeObra({ project, userProfile, otrasObras, children }: Dato
   return (
     <ProjectMobileMenuProvider>
       <WorkspaceLayout className="w-full" sidebar={<MenuLateral {...datos} />} topbar={<BarraDelCelular {...datos} />}>
+        <InvitacionesPendientes />
         <ProjectMetaProvider value={{ id: project.projectId, name: project.name }}>{children}</ProjectMetaProvider>
       </WorkspaceLayout>
     </ProjectMobileMenuProvider>

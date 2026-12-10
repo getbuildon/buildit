@@ -66,8 +66,20 @@ export type CertificacionEnCola = {
   intentos: number
 }
 
+/** Tildar o destildar subtareas de una tarea en un local (con señal o cuando vuelva). */
+export type SubtareasEnCola = {
+  id: string
+  tipo: "subtareas"
+  userId: string
+  obraId: string
+  hechoEn: string
+  tildes: { id: string; unidadId: string; tareaId: string; subtareaId: string; hecha: boolean }[]
+  error?: string
+  intentos: number
+}
+
 /** Todo lo que puede esperar en la cola. */
-export type EscrituraEnCola = AvanceEnCola | CertificacionEnCola
+export type EscrituraEnCola = AvanceEnCola | CertificacionEnCola | SubtareasEnCola
 
 const EVENTO = "buildon:cola"
 const avisar = () => {
@@ -110,6 +122,13 @@ export async function encolarCertificacion(item: Omit<CertificacionEnCola, "tipo
   void vaciarCola(item.userId)
 }
 
+/** Guarda los tildes en el dispositivo y, si hay señal, los manda enseguida. */
+export async function encolarSubtareas(item: Omit<SubtareasEnCola, "tipo" | "intentos">): Promise<void> {
+  await guardar({ ...item, tipo: "subtareas", intentos: 0 })
+  avisar()
+  void vaciarCola(item.userId)
+}
+
 /** La persona descarta algo que no se pudo enviar (por ejemplo, la tarea ya estaba terminada). */
 export async function descartarDeLaCola(id: string): Promise<void> {
   await borrar(id).catch(() => undefined)
@@ -141,6 +160,10 @@ async function enviar(item: EscrituraEnCola): Promise<void> {
   const base = `/obras/${item.obraId}`
   if (item.tipo === "certificacion") {
     await enviarALaApi(`${base}/certificaciones`, { hechoEn: item.hechoEn, certificaciones: item.certificaciones })
+    return
+  }
+  if (item.tipo === "subtareas") {
+    await enviarALaApi(`${base}/subtareas`, { hechoEn: item.hechoEn, tildes: item.tildes })
     return
   }
   if (!item.avanceGuardado) {

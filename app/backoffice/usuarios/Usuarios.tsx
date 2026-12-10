@@ -4,7 +4,8 @@ import { useState } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { UserPlus, Users } from "lucide-react"
 
-import { getBackofficeUsers, type BackofficeUserRow } from "@/app/backoffice/usuarios/actions"
+import type { BackofficeUserRow } from "@/app/backoffice/usuarios/actions"
+import { leerUsuariosDelBackoffice } from "@/lib/api/backoffice"
 import { AccionesDeUsuario } from "@/app/backoffice/usuarios/AccionesDeUsuario"
 import { nombreDeUsuario } from "@/app/backoffice/usuarios/nombreDeUsuario"
 import { LinkAFicha } from "@/components/backoffice-shell/LinkAFicha"
@@ -40,7 +41,7 @@ export function Usuarios() {
 
   const query = useQuery({
     queryKey: [...backofficeQueryKeys.usuarios({ page: lista.pagina, search: lista.q, statuses: estados }), orden ?? null],
-    queryFn: () => getBackofficeUsers({ page: lista.pagina, pageSize: BACKOFFICE_USERS_PAGE_SIZE, search: lista.q, statuses: estados, orden }),
+    queryFn: () => leerUsuariosDelBackoffice({ page: lista.pagina, pageSize: BACKOFFICE_USERS_PAGE_SIZE, search: lista.q, statuses: estados, orden }),
     staleTime: BACKOFFICE_QUERY_STALE_MS,
     gcTime: BACKOFFICE_QUERY_GC_MS,
     placeholderData: keepPreviousData,

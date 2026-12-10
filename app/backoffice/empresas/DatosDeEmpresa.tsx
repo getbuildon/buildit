@@ -1,11 +1,11 @@
 "use client"
 
+import { buscarDuenos } from "@/lib/api/backoffice"
 import { X } from "lucide-react"
 import { useState, type FormEvent } from "react"
 
 import {
   createBackofficeCompany,
-  searchBackofficeOwnerCandidates,
   updateBackofficeCompany,
   type BackofficeCompanyRow,
   type BackofficeOwnerCandidate,
@@ -103,7 +103,7 @@ export function DatosDeEmpresa({ id, empresa, onGuardando, onListo }: Props) {
               <IconButton icon={X} label="Elegir otro dueño" size="compact" onClick={() => setOwner(null)} />
             </div>
           ) : (
-            <BuscarPersona label="Buscar dueño de la cuenta" buscar={(texto) => searchBackofficeOwnerCandidates(texto)} onElegir={setOwner} />
+            <BuscarPersona label="Buscar dueño de la cuenta" buscar={(texto) => buscarDuenos(texto)} onElegir={setOwner} />
           )}
         </section>
       )}

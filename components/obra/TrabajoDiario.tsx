@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query"
 import { endOfDay, endOfMonth, startOfDay, startOfMonth } from "date-fns"
-import { AlertTriangle, ClipboardList, CloudOff, Eye, Plus, Search, X } from "lucide-react"
+import { AlertTriangle, ClipboardList, CloudOff, Eye, ListChecks, ListFilter, MapPin, Plus, Search, X } from "lucide-react"
 import type { DateRange } from "react-day-picker"
 import { useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
@@ -10,12 +10,13 @@ import { useSearchParams } from "next/navigation"
 import { Badge, type BadgeProps } from "@/library/atoms/badge/Badge"
 import { Button } from "@/library/atoms/button/Button"
 import { Icon } from "@/library/atoms/icon/Icon"
+import { cn } from "@/library/lib/cn"
 import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
 import { Combobox } from "@/library/molecules/combobox/Combobox"
 import { DateRangePicker } from "@/library/molecules/date-picker/DateRangePicker"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { InputGroup } from "@/library/molecules/input-group/InputGroup"
-import { Segmented } from "@/library/molecules/segmented/Segmented"
+import { Select, SelectItem } from "@/library/molecules/select/Select"
 import { DataTable, type DataTableColumn } from "@/library/organisms/data-table/DataTable"
 import { PageHeader } from "@/library/organisms/page-header/PageHeader"
 
@@ -122,7 +123,10 @@ function columnasDe(pendientes: Map<string, Pendiente> | undefined, alAbrir: (id
                 {t.name}
               </button>
             )}
-            <span className="font-mono text-meta text-ink-muted">{t.taskCode}</span>
+            <span className="flex flex-wrap items-center gap-x-snug gap-y-related">
+              <span className="font-mono text-meta text-ink-muted">{t.taskCode}</span>
+              {t.subtasks ? <SubtareasHechas {...t.subtasks} /> : null}
+            </span>
             {/* En pantallas chicas, la ubicación y el estado van acá (sus columnas se ocultan). */}
             <span className="text-meta text-ink-muted md:hidden">
               {t.floorName} · {t.unitLabel}
@@ -227,26 +231,16 @@ function TrabajosCargados({
   return (
     <>
       <div className="flex flex-col gap-snug">
-        <Segmented
-          label="Filtrar por estado"
-          value={estado}
-          onValueChange={(valor) => setEstado(valor as Estado)}
-          className="h-control max-w-full self-start overflow-x-auto"
-          options={ESTADOS.map(({ value, label }) => ({ value, label, count: cuantos(value) }))}
-        />
-        {/* Buscar, período y ubicación en una sola línea (en celular, una debajo de otra), del mismo alto. */}
-        <div className="flex flex-col gap-snug md:flex-row md:items-center">
-          <InputGroup
-            type="search"
-            aria-label="Buscar trabajos"
-            placeholder="Buscar tarea, código o rubro"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            onClear={() => setBusqueda("")}
-            start={<Search />}
-            groupClassName="min-w-0 md:flex-1"
-          />
-          <DateRangePicker value={periodo} onChange={setPeriodo} aria-label="Período" placeholder="Todas las fechas" className="md:w-64" />
+        {/* Período, estado, ubicación y búsqueda: cuatro columnas iguales en escritorio, dos en tablet, una en celular. */}
+        <div className="grid gap-snug sm:grid-cols-2 lg:grid-cols-4">
+          <DateRangePicker value={periodo} onChange={setPeriodo} aria-label="Período" placeholder="Todas las fechas" className="w-full" />
+          <Select value={estado} onValueChange={(valor) => setEstado(valor as Estado)} aria-label="Filtrar por estado" icon={ListFilter} className="w-full">
+            {ESTADOS.map(({ value, label }) => (
+              <SelectItem key={value} value={value}>
+                {label} <span className="text-ink-muted tabular-nums">· {cuantos(value)}</span>
+              </SelectItem>
+            ))}
+          </Select>
           <Combobox
             options={ubicaciones}
             value={ubicacion}
@@ -255,7 +249,18 @@ function TrabajosCargados({
             searchPlaceholder="Buscar nivel o unidad"
             emptyText="No hay niveles ni unidades con ese nombre."
             aria-label="Ubicación"
-            className="md:w-56"
+            icon={MapPin}
+            className="w-full"
+          />
+          <InputGroup
+            type="search"
+            aria-label="Buscar trabajos"
+            placeholder="Buscar tarea, código o rubro"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            onClear={() => setBusqueda("")}
+            start={<Search />}
+            groupClassName="min-w-0"
           />
         </div>
       </div>
@@ -396,11 +401,11 @@ export function TrabajoDiarioCargando() {
         <Skeleton className="h-10 w-full sm:w-40" />
       </div>
       <div className="flex flex-col gap-snug">
-        <Skeleton className="h-10 w-[min(100%,520px)]" />
-        <div className="flex flex-col gap-snug md:flex-row">
-          <Skeleton className="h-10 w-full md:flex-1" />
-          <Skeleton className="h-10 w-full md:w-64" />
-          <Skeleton className="h-10 w-full md:w-56" />
+        <div className="grid gap-snug sm:grid-cols-2 lg:grid-cols-4">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
         </div>
       </div>
       <div className="rounded-surface border border-line bg-canvas-raised">
@@ -434,5 +439,22 @@ export function TrabajoDiarioError({ reintentar }: { reintentar: () => void }) {
       }
       className="min-h-[40vh] justify-center"
     />
+  )
+}
+
+/** «3 de 5» subtareas hechas en ese local. Verde cuando están todas. */
+function SubtareasHechas({ done, total }: { done: number; total: number }) {
+  const todas = done >= total
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-related text-meta tabular-nums",
+        todas ? "text-fn-ok" : "text-ink-muted",
+      )}
+    >
+      <Icon icon={ListChecks} size="xs" />
+      {done}/{total}
+      <span className="sr-only"> subtareas hechas</span>
+    </span>
   )
 }

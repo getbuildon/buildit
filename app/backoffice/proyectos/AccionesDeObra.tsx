@@ -1,6 +1,6 @@
 "use client"
 
-import { useRouter } from "next/navigation"
+import { irEnElBackoffice } from "@/components/backoffice-shell/BackofficeNavigationContext"
 import { Ban, MoreHorizontal, Receipt, Trash2 } from "lucide-react"
 import { useState } from "react"
 
@@ -16,7 +16,6 @@ type Props = { obra: BackofficeProjectRow; onFacturacion?: () => void; volverAlB
 
 /** Facturación, cancelar la suscripción y eliminar: en la lista y en la ficha. */
 export function AccionesDeObra({ obra, onFacturacion, volverAlBorrar = false }: Props) {
-  const router = useRouter()
   const toast = useToast()
   const invalidar = useInvalidateBackoffice()
   const [accion, setAccion] = useState<"cancelar" | "eliminar" | null>(null)
@@ -33,7 +32,7 @@ export function AccionesDeObra({ obra, onFacturacion, volverAlBorrar = false }: 
       return
     }
     toast.success(eliminar ? "Obra eliminada." : "Suscripción cancelada.")
-    if (eliminar && volverAlBorrar) router.replace(backofficeHref("proyectos"))
+    if (eliminar && volverAlBorrar) irEnElBackoffice(backofficeHref("proyectos"), { reemplazar: true })
     void invalidar()
   }
 

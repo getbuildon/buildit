@@ -1,3 +1,4 @@
+import type { UbicacionElegida } from "@/lib/projects/ubicacion"
 import {
   STRUCTURE_UNIT_TYPES,
   type StructureUnitType,
@@ -51,10 +52,18 @@ export const TASK_TRACKING_TYPES = [
 
 export type TaskTrackingType = (typeof TASK_TRACKING_TYPES)[number]
 
+export type RubroSubtaskDraft = {
+  /** UUID desde que se crea: se guarda tal cual en la base. */
+  id: string
+  name: string
+}
+
 export type RubroTaskDraft = {
   id: string
   name: string
   weightPercent: string
+  /** Lista de chequeo de la tarea, igual para todos los locales donde va. */
+  subtasks?: RubroSubtaskDraft[]
 }
 
 export type RubroItemDraft = {
@@ -133,6 +142,8 @@ export type CreateProjectDraft = {
   projectName: string
   totalSurface: string
   location: string
+  /** Ubicación exacta si la dirección se eligió de las sugerencias (null = escrita a mano). */
+  ubicacion?: UbicacionElegida | null
   startDate: string
   endDate: string
   workStage: ProjectWorkStage

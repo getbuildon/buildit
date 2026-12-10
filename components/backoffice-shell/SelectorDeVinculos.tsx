@@ -5,7 +5,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Search } from "lucide-react"
 
 import { BuscarEmpresa, type EmpresaElegida } from "@/app/backoffice/proyectos/BuscarEmpresa"
-import { getBackofficeProjects } from "@/app/backoffice/proyectos/actions"
+import { leerObrasDelBackoffice } from "@/lib/api/backoffice"
 import { Checkbox } from "@/library/atoms/checkbox/Checkbox"
 import { Label } from "@/library/atoms/label/Label"
 import { Field } from "@/library/molecules/field/Field"
@@ -130,7 +130,7 @@ function ElegirObras({
   const habilitada = empresa !== null || buscar.length >= 2
   const query = useQuery({
     queryKey: [...backofficeQueryKeys.all, "obras-para-elegir", empresa?.id ?? null, buscar],
-    queryFn: () => getBackofficeProjects({ companyId: empresa?.id, search: buscar, pageSize: 30, orden: { key: "nombre", direction: "asc" } }),
+    queryFn: () => leerObrasDelBackoffice({ companyId: empresa?.id, search: buscar, pageSize: 30, orden: { key: "nombre", direction: "asc" } }),
     enabled: habilitada,
     placeholderData: keepPreviousData,
   })

@@ -1,7 +1,7 @@
 "use client"
 
 import { useQueryClient } from "@tanstack/react-query"
-import { AlertTriangle, ChevronDown, Link2, Mail, MoreHorizontal, RefreshCw, Search, ShieldCheck, SquarePen, Trash2, UserPlus } from "lucide-react"
+import { AlertTriangle, ChevronDown, Link2, ListFilter, Mail, MoreHorizontal, RefreshCw, Search, ShieldCheck, SquarePen, Trash2, UserPlus } from "lucide-react"
 import { useState, type FormEvent } from "react"
 
 import { Avatar } from "@/library/atoms/avatar/Avatar"
@@ -692,18 +692,26 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
         })}
       </MetricStrip>
 
-      {/* Qué ver, buscar y filtrar en una sola línea (en celular, una debajo de otra), todo del mismo alto. */}
-      <div className="flex flex-col gap-snug md:flex-row md:items-center">
+      {/* Qué ver, tipo y búsqueda: tres columnas iguales en escritorio, dos en tablet, una en celular. */}
+      <div className="grid gap-snug sm:grid-cols-2 lg:grid-cols-3">
         <Segmented
           label="Qué ver"
           value={vista}
           onValueChange={(valor) => setVista(valor as Vista)}
-          className="h-control shrink-0 self-start md:self-auto"
+          className="h-control w-full [&>button]:flex-1"
           options={[
             { value: "miembros", label: "Miembros", count: miembros.length },
             { value: "invitaciones", label: "Invitaciones", count: invitaciones.length },
           ]}
         />
+        <Select value={filtroDeTipo} onValueChange={setFiltroDeTipo} aria-label="Tipo de usuario" icon={ListFilter} className="w-full">
+          <SelectItem value="todos">Todos los tipos</SelectItem>
+          {tiposDelFiltro.map((tipo) => (
+            <SelectItem key={tipo} value={tipo}>
+              {tipo}
+            </SelectItem>
+          ))}
+        </Select>
         <InputGroup
           type="search"
           aria-label="Buscar en el equipo"
@@ -712,16 +720,8 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
           onChange={(e) => setBusqueda(e.target.value)}
           onClear={() => setBusqueda("")}
           start={<Search />}
-          groupClassName="min-w-0 md:flex-1"
+          groupClassName="min-w-0 sm:col-span-2 lg:col-span-1"
         />
-        <Select value={filtroDeTipo} onValueChange={setFiltroDeTipo} aria-label="Tipo de usuario" className="min-w-0 md:flex-1">
-          <SelectItem value="todos">Todos los tipos</SelectItem>
-          {tiposDelFiltro.map((tipo) => (
-            <SelectItem key={tipo} value={tipo}>
-              {tipo}
-            </SelectItem>
-          ))}
-        </Select>
       </div>
       {/* Solo al buscar o filtrar: sin eso, la cantidad ya está en la pestaña. */}
       {consulta || filtroDeTipo !== "todos" ? (
@@ -849,8 +849,11 @@ export function EquipoCargando() {
           <Skeleton key={i} className="h-24 w-full rounded-surface" />
         ))}
       </div>
-      <Skeleton className="h-9 w-64" />
-      <Skeleton className="h-10 w-full" />
+      <div className="grid gap-snug sm:grid-cols-2 lg:grid-cols-3">
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full sm:col-span-2 lg:col-span-1" />
+      </div>
       <div className="rounded-surface border border-line bg-canvas-raised">
         {Array.from({ length: 4 }, (_, i) => (
           <div key={i} className="flex items-center gap-snug border-b border-line p-group last:border-b-0">

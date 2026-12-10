@@ -1,5 +1,8 @@
 "use client"
 
+// Diseño anterior, guardado mientras el cliente valida la propuesta. No se mantiene: se borra
+// cuando se elija un diseño (ver components/disenio-anterior/InterruptorDeDiseno.tsx).
+
 /* Control de incidencia de un rubro (cuánto pesa en el avance de la obra), armado con la
    librería. Mantiene el mismo comportamiento que tenía el control anterior: tocar el valor
    abre la edición, Auto/Manual cambia el modo y, al salir del control, se guarda. */

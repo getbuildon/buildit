@@ -32,6 +32,10 @@ export type FormActionsProps = {
   onDiscard: () => void
   saving?: boolean
   saveLabel?: string
+  /** Aviso en lugar de «Todo guardado» / «Tenés cambios sin guardar»: un error, sin señal. */
+  status?: ReactNode
+  /** Guardar deshabilitado aunque haya cambios (por ejemplo, sin señal). */
+  saveDisabled?: boolean
   className?: string
 }
 
@@ -39,7 +43,16 @@ export type FormActionsProps = {
  * Barra de guardar, fija abajo de la pantalla mientras hay cambios. Dice que hay
  * cambios sin guardar (el lector de pantalla también) y deja descartarlos.
  */
-export function FormActions({ dirty, onSave, onDiscard, saving = false, saveLabel = "Guardar cambios", className }: FormActionsProps) {
+export function FormActions({
+  dirty,
+  onSave,
+  onDiscard,
+  saving = false,
+  saveLabel = "Guardar cambios",
+  status,
+  saveDisabled = false,
+  className,
+}: FormActionsProps) {
   return (
     <div
       className={cn(
@@ -47,14 +60,14 @@ export function FormActions({ dirty, onSave, onDiscard, saving = false, saveLabe
         className,
       )}
     >
-      <p className="text-meta text-ink-muted" aria-live="polite">
-        {dirty ? "Tenés cambios sin guardar." : "Todo guardado."}
-      </p>
+      <div className="min-w-0 text-meta text-ink-muted" aria-live="polite">
+        {status ?? (dirty ? "Tenés cambios sin guardar." : "Todo guardado.")}
+      </div>
       <div className="ml-auto flex gap-snug">
         <Button variant="ghost" onClick={onDiscard} disabled={!dirty || saving}>
           Descartar
         </Button>
-        <Button onClick={onSave} disabled={!dirty} loading={saving}>
+        <Button onClick={onSave} disabled={!dirty || saveDisabled} loading={saving}>
           {saveLabel}
         </Button>
       </div>

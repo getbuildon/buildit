@@ -12,7 +12,8 @@ import {
   type ErroresDeEmpresaNueva,
   type ValorDeEmpresaNueva,
 } from "@/app/backoffice/proyectos/CamposDeEmpresaNueva"
-import { createBackofficeProject, listBackofficeSubscriptionPlans } from "@/app/backoffice/proyectos/actions"
+import { createBackofficeProject } from "@/app/backoffice/proyectos/actions"
+import { leerPlanes } from "@/lib/api/backoffice"
 import { CamposDeSuscripcion, suscripcionVacia } from "@/app/backoffice/proyectos/CamposDeSuscripcion"
 import { DatosDeObra, erroresDeObra, valorDeObra, type ErroresDeObra } from "@/app/backoffice/proyectos/DatosDeObra"
 import { useToast } from "@/components/ui/toast"
@@ -27,7 +28,7 @@ import { normalizeProjectSubscriptionInput } from "@/lib/backoffice/projectSubsc
 const FORMULARIO = "nueva-obra"
 
 export function usePlanes() {
-  return useQuery({ queryKey: [...backofficeQueryKeys.all, "planes"], queryFn: () => listBackofficeSubscriptionPlans(), staleTime: 10 * 60_000 })
+  return useQuery({ queryKey: [...backofficeQueryKeys.all, "planes"], queryFn: () => leerPlanes(), staleTime: 10 * 60_000 })
 }
 
 /** Alta de una obra con su suscripción. */
@@ -56,7 +57,7 @@ export function NuevaObra({ onClose }: { onClose: () => void }) {
     if (!revisada.ok) return setError(revisada.error)
 
     setGuardando(true)
-    const datos = { name: obra.name, location: obra.location, totalSurfaceM2: obra.totalSurfaceM2, subscription: suscripcion }
+    const datos = { name: obra.name, location: obra.location, ubicacion: obra.ubicacion, totalSurfaceM2: obra.totalSurfaceM2, subscription: suscripcion }
     const resultado = await (
       empresaNueva
         ? crearObraConEmpresa(datos, aEmpresaNueva(empresaNueva))

@@ -1,13 +1,13 @@
 "use client"
 
-import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { EnlaceDelBackoffice } from "@/components/backoffice-shell/LinkAFicha"
+import { usePathname } from "next/navigation"
 import { useState } from "react"
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AlertTriangle, CircleCheck, CircleDollarSign, Clock, HandCoins, Mail, Receipt, Wallet, type LucideIcon } from "lucide-react"
 
-import { getBackofficeDashboardMetrics } from "@/app/backoffice/dashboard/actions"
-import { getBackofficeResumenExtras, type ParaAtender } from "@/app/backoffice/dashboard/datosDelResumen"
+import { leerExtrasDelResumen, leerMetricasDelResumen } from "@/lib/api/backoffice"
+import type { ParaAtender } from "@/lib/backoffice/resumenCrudo"
 import { useBackofficeSearchParams } from "@/components/backoffice-shell/BackofficeNavigationContext"
 import { Button } from "@/library/atoms/button/Button"
 import { Icon } from "@/library/atoms/icon/Icon"
@@ -45,19 +45,17 @@ const ATENDER: Record<ParaAtender["tipo"], { icono: LucideIcon; color: string; a
 }
 
 export function Resumen() {
-  const router = useRouter()
   const pathname = usePathname()
   const params = useBackofficeSearchParams()
   const periodo = periodoDelResumen({ rango: params.get("rango"), from: params.get("from"), to: params.get("to") })
   const [planesPor, setPlanesPor] = useState("tipo")
+  const queryClient = useQueryClient()
 
   const metricas = useQuery({
     queryKey: backofficeQueryKeys.dashboard({ ...periodo.actual, compareFrom: periodo.anterior?.from, compareTo: periodo.anterior?.to }),
     queryFn: async () => {
-      const [actual, anterior] = await Promise.all([
-        getBackofficeDashboardMetrics(periodo.actual),
-        periodo.anterior ? getBackofficeDashboardMetrics({ period: "custom", ...periodo.anterior }) : null,
-      ])
+      // Con el servidor de datos, cambiar de período no pide nada: se calcula sobre lo ya leído.
+      const [actual, anterior] = await leerMetricasDelResumen(queryClient, periodo.actual, periodo.anterior)
       return { actual, comparacion: anterior ? buildDashboardComparison(actual, anterior) : null }
     },
     staleTime: BACKOFFICE_QUERY_STALE_MS,
@@ -66,14 +64,15 @@ export function Resumen() {
   })
   const extras = useQuery({
     queryKey: [...backofficeQueryKeys.all, "resumen"],
-    queryFn: () => getBackofficeResumenExtras(),
+    queryFn: () => leerExtrasDelResumen(queryClient),
     staleTime: BACKOFFICE_QUERY_STALE_MS,
     gcTime: BACKOFFICE_QUERY_GC_MS,
   })
 
   const ir = (rango: string, from?: string, to?: string) => {
     const q = new URLSearchParams({ rango, ...(from && to ? { from, to } : {}) })
-    router.replace(`${pathname}?${q.toString()}`, { scroll: false })
+    // Solo cambia la dirección (sin pedir la página al servidor); useSearchParams se entera.
+    window.history.replaceState(null, "", `${pathname}?${q.toString()}`)
   }
 
   const d = metricas.data
@@ -206,9 +205,7 @@ export function Resumen() {
                           <span className="text-meta text-ink-muted">{item.detalle}</span>
                         </span>
                         <Button asChild variant="ghost" size="compact">
-                          <Link href={item.href} prefetch={false}>
-                            {tipo.accion}
-                          </Link>
+                          <EnlaceDelBackoffice href={item.href}>{tipo.accion}</EnlaceDelBackoffice>
                         </Button>
                       </li>
                     )

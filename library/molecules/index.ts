@@ -15,6 +15,7 @@ export { CascadeSelect, type CascadeSelectGroup, type CascadeSelectOption, type 
 export { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs/Tabs"
 export { ToastProvider, useToast, type ToastOptions } from "./toast/Toast"
 export { Calendar, type CalendarProps } from "./calendar/Calendar"
+export { AddressField, type AddressFieldProps, type AddressSuggestion } from "./address-field/AddressField"
 export { Combobox, type ComboboxOption, type ComboboxProps } from "./combobox/Combobox"
 export { DatePicker, formatPickedDate, type DatePickerProps } from "./date-picker/DatePicker"
 export { DateRangePicker, defaultRangePresets, type DateRange, type DateRangePickerProps, type DateRangePreset } from "./date-picker/DateRangePicker"

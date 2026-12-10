@@ -9,7 +9,7 @@ import {
   type ConfigPageData,
 } from "@/app/project/[projectId]/configuracion/actions"
 import { comoResultado } from "@/lib/api/conCopia"
-import { apiDisponible, enviarALaApi, pedirALaApi } from "@/lib/api/navegador"
+import { apiDisponible, enviarALaApi, ErrorDeApi, pedirALaApi } from "@/lib/api/navegador"
 
 /**
  * Configuración de la obra: con el servidor de datos o, sin él, las server actions de
@@ -18,10 +18,17 @@ import { apiDisponible, enviarALaApi, pedirALaApi } from "@/lib/api/navegador"
 
 const ruta = (projectId: string) => `/obras/${encodeURIComponent(projectId)}/configuracion`
 
-async function escribir<T>(destino: string, cuerpo: unknown): Promise<T | { ok: false; error: string }> {
+async function escribir<T>(
+  destino: string,
+  cuerpo: unknown,
+): Promise<T | { ok: false; error: string; versionCambiada?: true }> {
   try {
     return await enviarALaApi<T>(destino, cuerpo)
   } catch (error) {
+    // 409: otra persona guardó antes (versionDeObra). La pantalla ofrece ver lo último.
+    if (error instanceof ErrorDeApi && error.code === "version_cambiada") {
+      return { ok: false, error: error.message, versionCambiada: true }
+    }
     return comoResultado(error)
   }
 }
@@ -41,14 +48,14 @@ export async function guardarDatosBasicos(...args: Parameters<typeof updateProje
 
 export async function guardarEstructura(...args: Parameters<typeof saveProjectStructure>): ReturnType<typeof saveProjectStructure> {
   if (!apiDisponible()) return saveProjectStructure(...args)
-  const [projectId, floors] = args
-  return escribir(`${ruta(projectId)}/estructura`, { floors })
+  const [projectId, floors, version] = args
+  return escribir(`${ruta(projectId)}/estructura`, { floors, version })
 }
 
 export async function guardarRubros(...args: Parameters<typeof saveProjectRubros>): ReturnType<typeof saveProjectRubros> {
   if (!apiDisponible()) return saveProjectRubros(...args)
-  const [projectId, groups] = args
-  return escribir(`${ruta(projectId)}/rubros`, { groups })
+  const [projectId, groups, version] = args
+  return escribir(`${ruta(projectId)}/rubros`, { groups, version })
 }
 
 /** Lo que está en `de` y no en `menos`, por unidad. */
@@ -67,9 +74,19 @@ export async function guardarAsignaciones(
   ...args: Parameters<typeof setUnitTaskAssignments>
 ): ReturnType<typeof setUnitTaskAssignments> {
   if (!apiDisponible()) return setUnitTaskAssignments(...args)
-  const [projectId, deseadas, previas = {}] = args
+  const [projectId, deseadas, previas = {}, version] = args
   return escribir(`${ruta(projectId)}/asignaciones`, {
     altas: diferencia(deseadas, previas),
     bajas: diferencia(previas, deseadas),
+    version,
   })
+}
+
+/**
+ * Las imágenes (portada, planos, renders) se guardan directo en la base: esto solo hace que
+ * el canal en vivo avise a los demás. Si falla, no pasa nada (se enteran al navegar).
+ */
+export async function avisarImagenesGuardadas(projectId: string): Promise<void> {
+  if (!apiDisponible()) return
+  await enviarALaApi(`${ruta(projectId)}/imagenes`, {}).catch(() => undefined)
 }

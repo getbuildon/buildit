@@ -26,6 +26,7 @@ import { formatCompanyRole } from "@/lib/company/formatCompanyRole"
 import { projectDashboardHref } from "@/lib/project/routes"
 import type { ProjectHomeProgress } from "@/lib/projects/homeProjectProgress"
 import type { HomeProjectListItem } from "@/lib/projects/types"
+import { InvitacionesPendientes } from "@/components/invite/InvitacionesPendientes"
 
 /**
  * El inicio de la app armado con la librería BuildOn: es «Pantallas/Inicio» del catálogo
@@ -263,7 +264,7 @@ export type PantallaDeInicioProps = {
   /** Aviso bajo las tarjetas (falló el progreso, sin conexión…). */
   aviso: string | null
   /** No hay nada para mostrar y falló: se ofrece reintentar. */
-  error: { mensaje: string; reintentar: () => void } | null
+  error: { mensaje: string; reintentar: () => Promise<unknown> } | null
 }
 
 /**
@@ -277,6 +278,29 @@ function usePrecargarObras(ids: string[]) {
     if (!clave) return
     for (const id of clave.split(",")) router.prefetch(`/project/${id}`)
   }, [clave, router])
+}
+
+/** Mínimo que se ve «Probando…»: si falla al instante, igual se nota que se intentó. */
+const PROBANDO_MIN_MS = 700
+
+/** No hay nada guardado y no se pudo leer: el error con un Reintentar que muestra que prueba. */
+function NoPudimosCargar({ mensaje, reintentar }: { mensaje: string; reintentar: () => Promise<unknown> }) {
+  const [probando, setProbando] = useState(false)
+  const probar = async () => {
+    setProbando(true)
+    await Promise.all([reintentar().catch(() => {}), new Promise((r) => setTimeout(r, PROBANDO_MIN_MS))])
+    setProbando(false)
+  }
+  return (
+    <HomeLayout>
+      <div role="alert" className="flex flex-col items-center gap-block text-center">
+        <p className="text-body">{mensaje}</p>
+        <Button variant="earth" loading={probando} loadingLabel="Probando" onClick={() => void probar()}>
+          {probando ? "Probando…" : "Reintentar"}
+        </Button>
+      </div>
+    </HomeLayout>
+  )
 }
 
 export function PantallaDeInicio({
@@ -293,18 +317,7 @@ export function PantallaDeInicio({
   const irA = useIrA()
   usePrecargarObras(projects.filter((p) => p.status !== "draft").map((p) => p.projectId))
 
-  if (error) {
-    return (
-      <HomeLayout>
-        <div role="alert" className="flex flex-col items-center gap-block text-center">
-          <p className="text-body">{error.mensaje}</p>
-          <Button variant="earth" onClick={error.reintentar}>
-            Reintentar
-          </Button>
-        </div>
-      </HomeLayout>
-    )
-  }
+  if (error) return <NoPudimosCargar mensaje={error.mensaje} reintentar={error.reintentar} />
 
   if (shellPendiente) return <EsqueletoDeInicio />
 
@@ -339,6 +352,8 @@ export function PantallaDeInicio({
           </p>
         ) : null}
       </div>
+
+      <InvitacionesPendientes className="mt-block max-w-reading px-related" />
 
       {sinObras && puedeCrear ? (
         <Button asChild size="large" className="mt-block">

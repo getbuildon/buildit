@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 
 import { requireBackofficeUser } from "@/lib/auth/backofficeAccess"
 import { BACKOFFICE_EMPRESAS_PAGE_SIZE } from "@/lib/backoffice/empresasQuery"
-import { assignCompanyOwner } from "@/lib/backoffice/duenoDeEmpresa"
+import { assignCompanyOwner, type DuenoAnterior } from "@/lib/backoffice/duenoDeEmpresa"
 import { revisarEmpresa } from "@/lib/backoffice/revisarEmpresa"
 import { ORDENES_DE_EMPRESAS, ordenParaLaBase, type OrdenDeLista } from "@/lib/backoffice/ordenDeLista"
 import { COMPANY_ROLES, type CompanyRole } from "@/lib/company/formatCompanyRole"
@@ -217,7 +217,7 @@ export async function searchBackofficeOwnerCandidates(
     p_busqueda: search,
     p_empresa: options?.exceptCompanyId ?? null,
     p_rol: "owner",
-    p_sin_otros_duenos: true,
+    p_sin_otros_duenos: false,
   })
   if (error) throw new Error(error.message)
   return (data ?? []) as BackofficeOwnerCandidate[]
@@ -338,7 +338,8 @@ export async function searchBackofficeMemberCandidates(
     p_busqueda: search,
     p_empresa: options?.companyId ?? null,
     p_rol: options?.role ?? null,
-    p_sin_otros_duenos: options?.role === "owner",
+    // Una persona puede ser dueña de varias empresas.
+    p_sin_otros_duenos: false,
   })
   if (error) throw new Error(error.message)
   return (data ?? []) as BackofficeOwnerCandidate[]
@@ -348,6 +349,8 @@ export async function addBackofficeCompanyMember(
   companyId: string,
   userId: string,
   role: BackofficeCompanyRole,
+  /** Solo para owner: qué pasa con quien es dueño hoy. */
+  anterior: DuenoAnterior = "admin",
 ): Promise<BackofficeCompanyActionResult> {
   await requireBackofficeUser()
   const admin = createAdminClient()
@@ -362,7 +365,7 @@ export async function addBackofficeCompanyMember(
   if (!company) return { ok: false, error: "No encontramos esa empresa." }
 
   if (role === "owner") {
-    const result = await assignCompanyOwner(admin, companyId, userId)
+    const result = await assignCompanyOwner(admin, companyId, userId, anterior === "quitar" ? "quitar" : "admin")
     if (result.ok) revalidatePath("/backoffice/empresas")
     return result
   }

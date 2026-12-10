@@ -81,6 +81,8 @@ export type TrabajoDeObraApi = {
   grupos: FilaDeGrupo[]
   asignaciones: Record<string, string[]>
   avances: FilaDeAvance[]
+  /** «3 de 5» de cada fila. Puede faltar en una copia vieja del dispositivo. */
+  subtareas?: { totales: Record<string, number>; hechas: Record<string, number> }
 }
 
 /** GET /obras/:id/certificaciones. Filas de la base; la app las arma con lib/projects/armarCertificaciones.ts. */

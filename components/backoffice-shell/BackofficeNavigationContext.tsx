@@ -4,12 +4,10 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
-  useState,
   type ReactNode,
 } from "react"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 
 type BackofficeNavigationContextValue = {
   isNavigating: boolean
@@ -39,40 +37,39 @@ function isSameBackofficeRoute(pathname: string, href: string) {
   return current === target
 }
 
-export function BackofficeNavigationProvider({ children }: { children: ReactNode }) {
-  const router = useRouter()
-  const pathname = usePathname()
-  const [pendingHref, setPendingHref] = useState<string | null>(null)
+/**
+ * Moverse dentro del backoffice sin pedirle nada al servidor: las secciones se arman en el
+ * navegador (BackofficeApp), así que alcanza con cambiar la dirección. Next sincroniza
+ * `usePathname` y `useSearchParams` con `history.pushState`/`replaceState`, y atrás/adelante
+ * siguen andando. Fuera del backoffice (la app de la obra), carga completa.
+ */
+export function irEnElBackoffice(href: string, opciones: { reemplazar?: boolean } = {}) {
+  if (!href.startsWith("/backoffice")) {
+    window.location.assign(href)
+    return
+  }
+  if (opciones.reemplazar) window.history.replaceState(null, "", href)
+  else window.history.pushState(null, "", href)
+  window.scrollTo({ top: 0 })
+}
 
+export function BackofficeNavigationProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname()
+
+  // Cambiar la dirección es instantáneo (no hay pedido al servidor que esperar): no hace falta
+  // un estado «yendo a…». Se mantienen los campos para quien los lee.
   const navigate = useCallback(
     (href: string) => {
       const targetPath = href.split("?")[0] ?? href
       if (isSameBackofficeRoute(pathname, targetPath)) return
-
-      setPendingHref(href)
-      router.push(href)
+      irEnElBackoffice(href)
     },
-    [pathname, router],
+    [pathname],
   )
 
-  useEffect(() => {
-    if (!pendingHref) return
+  const value = useMemo(() => ({ isNavigating: false, pendingHref: null, navigate }), [navigate])
 
-    const targetPath = pendingHref.split("?")[0] ?? pendingHref
-    if (isSameBackofficeRoute(pathname, targetPath)) {
-      setPendingHref(null)
-    }
-  }, [pathname, pendingHref])
-
-  const isNavigating = pendingHref !== null
-
-  return (
-    <BackofficeNavigationContext.Provider
-      value={{ isNavigating, pendingHref, navigate }}
-    >
-      {children}
-    </BackofficeNavigationContext.Provider>
-  )
+  return <BackofficeNavigationContext.Provider value={value}>{children}</BackofficeNavigationContext.Provider>
 }
 
 export function useBackofficeSearchParams() {

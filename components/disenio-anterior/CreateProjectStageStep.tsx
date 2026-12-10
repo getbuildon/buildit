@@ -1,5 +1,8 @@
 "use client"
 
+// Diseño anterior, guardado mientras el cliente valida la propuesta. No se mantiene: se borra
+// cuando se elija un diseño (ver components/disenio-anterior/InterruptorDeDiseno.tsx).
+
 import { ArrowRight, Check } from "lucide-react"
 import { Button } from "@/library/atoms/button/Button"
 import { Icon } from "@/library/atoms/icon/Icon"

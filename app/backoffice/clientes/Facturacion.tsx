@@ -6,7 +6,8 @@ import { Minus, Plus } from "lucide-react"
 
 import { FormularioDeMovimiento, type TipoDeMovimiento } from "@/app/backoffice/clientes/FormularioDeMovimiento"
 import { Movimientos } from "@/app/backoffice/clientes/Movimientos"
-import { getBackofficeProjectBilling, type BackofficeProjectRow } from "@/app/backoffice/proyectos/actions"
+import type { BackofficeProjectRow } from "@/app/backoffice/proyectos/actions"
+import { leerFacturacionDeObra } from "@/lib/api/backoffice"
 import { useToast } from "@/components/ui/toast"
 import { Button } from "@/library/atoms/button/Button"
 import { Icon } from "@/library/atoms/icon/Icon"
@@ -23,7 +24,7 @@ export function Facturacion({ obra, registrarPago = false }: { obra: BackofficeP
 
   const query = useQuery({
     queryKey: [...backofficeQueryKeys.all, "facturacion", obra.id],
-    queryFn: () => getBackofficeProjectBilling(obra.id),
+    queryFn: () => leerFacturacionDeObra(obra.id),
   })
 
   return (

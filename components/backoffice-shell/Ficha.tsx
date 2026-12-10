@@ -1,6 +1,6 @@
 "use client"
 
-import NextLink from "next/link"
+import { EnlaceDelBackoffice } from "@/components/backoffice-shell/LinkAFicha"
 import { ChevronLeft, SearchX } from "lucide-react"
 import type { ReactNode } from "react"
 
@@ -21,9 +21,9 @@ export function EncabezadoDeFicha({ tipo, ...props }: Omit<PageHeaderProps, "bac
     <PageHeader
       {...props}
       back={
-        <NextLink href={backofficeHref(tipo)} prefetch={false}>
+        <EnlaceDelBackoffice href={backofficeHref(tipo)}>
           <Icon icon={ChevronLeft} /> {LISTAS[tipo]}
-        </NextLink>
+        </EnlaceDelBackoffice>
       }
     />
   )
@@ -62,7 +62,7 @@ export function EstadoDeFicha<T>({
       description="Puede que lo hayan eliminado."
       action={
         <Button asChild variant="outline">
-          <NextLink href={backofficeHref(tipo)}>Volver a {LISTAS[tipo]}</NextLink>
+          <EnlaceDelBackoffice href={backofficeHref(tipo)}>Volver a {LISTAS[tipo]}</EnlaceDelBackoffice>
         </Button>
       }
     />

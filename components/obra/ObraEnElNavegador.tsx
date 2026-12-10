@@ -1,5 +1,6 @@
 "use client"
 
+import { useCanalDeObra } from "@/lib/api/canal"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { AlertTriangle, ArrowLeft, SearchX } from "lucide-react"
@@ -84,6 +85,7 @@ function obraDesde(obra: ObraDelArranque): UserProjectListItem {
     company_id: obra.empresa?.id ?? "",
     organizationName: obra.empresa?.nombre ?? "",
     companyLogoUrl: obra.empresa?.logoUrl ?? null,
+    coverUrl: obra.portadaUrl,
     name: obra.nombre,
     address: obra.direccion ?? "",
     floors: obra.pisos,
@@ -142,6 +144,9 @@ export function ObraEnElNavegador({ children }: { children: ReactNode }) {
   const esCliente = getLoginAudienceFromDocument() === "cliente"
   const sinSesion = !loading && !user
   const esBorrador = obra?.estado === "draft"
+  // Canal en vivo de la obra (lib/api/canal.ts): lo que guarda otra persona aparece solo.
+  // Los clientes no lo usan: a Mi unidad le alcanza con leer al entrar.
+  useCanalDeObra(projectId, userId, Boolean(obra) && !esCliente && !esBorrador)
   useEffect(() => {
     if (sinSesion) router.replace(loginPathForAudience(getLoginAudienceFromDocument() ?? "equipo"))
     else if (esBorrador) router.replace(`/projects/new?projectId=${projectId}`)

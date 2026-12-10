@@ -23,7 +23,7 @@ export function conLaCola<F extends Pick<FilaDeAvance, "id" | "unit_id" | "task_
   const conCertificados = certificados.size
     ? avances.map((a) => (certificados.has(a.id) ? { ...a, status: "approved", progress_state: "completed" } : a))
     : avances
-  const cargas = cola.filter((i): i is AvanceEnCola => i.tipo !== "certificacion")
+  const cargas = cola.filter((i): i is AvanceEnCola => i.tipo === "avance" || i.tipo === "cambio")
   if (cargas.length === 0) return conCertificados
   const deLaCola = cargas.flatMap((item) =>
     item.tareas.flatMap((tarea) => {
@@ -52,6 +52,8 @@ export function conLaCola<F extends Pick<FilaDeAvance, "id" | "unit_id" | "task_
 export function pendientesDeLaCola(cola: EscrituraEnCola[]): Map<string, Pendiente> {
   const mapa = new Map<string, Pendiente>()
   for (const item of cola) {
+    // Los tildes de subtareas no son filas de la lista.
+    if (item.tipo === "subtareas") continue
     if (item.tipo === "certificacion") {
       for (const c of item.certificaciones) mapa.set(c.avanceId, { envioId: item.id, error: item.error, soloCertificacion: true })
       continue

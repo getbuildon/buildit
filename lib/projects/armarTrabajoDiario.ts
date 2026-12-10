@@ -61,6 +61,8 @@ export type DatosCrudosDeTrabajo = {
   rubroGroups: FilaDeGrupo[]
   assignmentsByUnit: Record<string, string[]>
   entries: FilaDeAvance[]
+  /** «3 de 5» de cada fila. Opcional: una lectura vieja no lo trae. */
+  subtasks?: { totales: Record<string, number>; hechas: Record<string, number> }
 }
 
 /** El estado que se ve en la lista según el último avance de la tarea. */
@@ -162,6 +164,9 @@ export function armarTrabajoDiario(crudos: DatosCrudosDeTrabajo): TrabajoDiarioD
       occurredAt: entry.submitted_at ?? entry.created_at,
       date: formatArgentinaEntryDate(entry.submitted_at ?? entry.created_at),
       status: mapProgressStatus(entry.status, entry.progress_state),
+      subtasks: crudos.subtasks?.totales[entry.task_id]
+        ? { done: crudos.subtasks.hechas[unitTaskKey] ?? 0, total: crudos.subtasks.totales[entry.task_id] }
+        : undefined,
     })
   }
 

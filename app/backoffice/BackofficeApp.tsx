@@ -1,10 +1,10 @@
 "use client"
 
 import dynamic from "next/dynamic"
-import { useRouter } from "next/navigation"
+import { usePathname } from "next/navigation"
 import { useEffect } from "react"
 
-import { useBackofficeNavigation } from "@/components/backoffice-shell/BackofficeNavigationContext"
+import { irEnElBackoffice, useBackofficeNavigation } from "@/components/backoffice-shell/BackofficeNavigationContext"
 import { backofficeHref, parseBackofficePath, parseBackofficeSection, type BackofficeNavSegment } from "@/lib/backoffice/navigation"
 import { EsqueletoDeSeccion } from "./skeletons/EsqueletoDeSeccion"
 
@@ -19,8 +19,13 @@ const FichaDeObra = dynamic(() => import("@/app/backoffice/proyectos/FichaDeObra
 const FichaDeEmpresa = dynamic(() => import("@/app/backoffice/empresas/FichaDeEmpresa").then((m) => m.FichaDeEmpresa), { loading })
 const FichaDeUsuario = dynamic(() => import("@/app/backoffice/usuarios/FichaDeUsuario").then((m) => m.FichaDeUsuario), { loading })
 
-export function BackofficeApp({ section }: { section?: string[] }) {
-  const router = useRouter()
+export function BackofficeApp({ section: deLaRuta }: { section?: string[] }) {
+  // La sección sale de la dirección actual (no de los parámetros de la ruta): al moverse con
+  // history.pushState no se vuelve a pedir la página al servidor, pero la dirección sí cambia.
+  const pathname = usePathname()
+  const section = pathname.startsWith("/backoffice")
+    ? pathname.slice("/backoffice".length).split("/").filter(Boolean)
+    : deLaRuta
   const { pendingHref } = useBackofficeNavigation()
   // Yendo a otra sección, se muestra ya. `pendingHref` siempre es una lista, no una ficha.
   const pendiente = pendingHref ? parseBackofficePath(pendingHref) : null
@@ -29,8 +34,8 @@ export function BackofficeApp({ section }: { section?: string[] }) {
   const id = haciaOtra ? undefined : section?.[1]
 
   useEffect(() => {
-    if (ruta === "index") router.replace(backofficeHref("dashboard"))
-  }, [ruta, router])
+    if (ruta === "index") irEnElBackoffice(backofficeHref("dashboard"), { reemplazar: true })
+  }, [ruta])
 
   if (ruta === "index") return <EsqueletoDeSeccion />
   if (ruta === "unknown") return <p className="py-chapter text-center text-body text-ink-muted">No encontramos esta sección.</p>

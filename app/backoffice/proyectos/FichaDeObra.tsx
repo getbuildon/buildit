@@ -2,10 +2,11 @@
 
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
+
+import { leerFichaDeObra } from "@/lib/api/backoffice"
 import { Pencil, Users } from "lucide-react"
 
 import { Facturacion } from "@/app/backoffice/clientes/Facturacion"
-import { getFichaDeObra } from "@/app/backoffice/fichas"
 import { AccionesDeObra } from "@/app/backoffice/proyectos/AccionesDeObra"
 import { estadoDeLaObra } from "@/app/backoffice/proyectos/DatosDeObra"
 import { DialogoDeObra } from "@/app/backoffice/proyectos/DialogoDeObra"
@@ -27,7 +28,7 @@ import { formatArgentinaTableDate } from "@/lib/datetime/argentinaDateTime"
 
 export function FichaDeObra({ id }: { id: string }) {
   const [editando, setEditando] = useState(false)
-  const query = useQuery({ queryKey: [...backofficeQueryKeys.all, "ficha-obra", id], queryFn: () => getFichaDeObra(id) })
+  const query = useQuery({ queryKey: [...backofficeQueryKeys.all, "ficha-obra", id], queryFn: () => leerFichaDeObra(id) })
   return (
     <EstadoDeFicha tipo="proyectos" query={query}>
       {({ obra, personas, invitaciones }) => (

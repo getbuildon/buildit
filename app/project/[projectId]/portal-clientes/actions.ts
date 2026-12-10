@@ -1,5 +1,6 @@
 "use server"
 
+import { comprobarVersion, subirVersion } from "@/lib/projects/versionDeObra"
 import { createClient } from "@/utils/supabase/server"
 import { requireAuthenticatedUser } from "@/lib/authHelpers"
 import { checkProjectPermission, getProjectAccessContext } from "@/lib/project/projectAccess"
@@ -8,7 +9,7 @@ import { revalidateProjectPath } from "@/lib/project/revalidateProjectPath"
 import { getFloorDisplayLabel } from "@/lib/projects/floorLabels"
 import type { MiUnidadAssignedUnit } from "@/lib/projects/miUnidadTypes"
 import { displayNameFromEmail } from "@/lib/projects/mockProjects"
-import { fetchProjectWeather, resolveWeatherLocation } from "@/lib/weather/openMeteo"
+import { coordenadasParaElClima, fetchProjectWeather, resolveWeatherLocation } from "@/lib/weather/openMeteo"
 import type { ProjectWeatherSnapshot } from "@/lib/weather/openMeteo"
 import type {
   PortalClientesData,
@@ -52,7 +53,7 @@ export async function getPortalClientesPreviewContext(
       .maybeSingle(),
     supabase
       .from("projects")
-      .select("name, location, weather_city, end_date, companies(country)")
+      .select("name, location, weather_city, location_lat, location_lng, location_city, end_date, companies(country)")
       .eq("id", projectId)
       .maybeSingle(),
     supabase
@@ -93,6 +94,7 @@ export async function getPortalClientesPreviewContext(
       projectResult.data?.location,
     ),
     country: company?.country ?? null,
+    coordenadas: coordenadasParaElClima(projectResult.data),
   })
 
   const units: MiUnidadAssignedUnit[] = (unitsResult.data ?? []).map((row) => {
@@ -146,6 +148,8 @@ export async function getPortalClientesData(
 export type PortalClientesPageData = {
   data: PortalClientesData
   previewContext: PortalClientesPreviewContext
+  /** De qué versión parte quien edita: se manda al publicar (lib/projects/versionDeObra.ts). */
+  portalVersion?: number
 }
 
 export async function getPortalClientesPageData(
@@ -168,7 +172,7 @@ export async function getPortalClientesPageData(
       .maybeSingle(),
     supabase
       .from("projects")
-      .select("name, location, weather_city, end_date, companies(country)")
+      .select("name, location, weather_city, location_lat, location_lng, location_city, end_date, portal_version, companies(country)")
       .eq("id", projectId)
       .maybeSingle(),
     supabase
@@ -209,6 +213,7 @@ export async function getPortalClientesPageData(
       projectResult.data?.location,
     ),
     country: company?.country ?? null,
+    coordenadas: coordenadasParaElClima(projectResult.data),
   })
 
   const units: MiUnidadAssignedUnit[] = (unitsResult.data ?? []).map((row) => {
@@ -236,6 +241,7 @@ export async function getPortalClientesPageData(
 
   return {
     data,
+    portalVersion: Number(projectResult.data?.portal_version ?? 0),
     previewContext: {
       greetingName,
       projectName: projectResult.data?.name?.trim() || "Proyecto",
@@ -255,6 +261,9 @@ export async function savePortalClientesContent(
   }
 
   const supabase = await createClient()
+
+  const choque = await comprobarVersion(supabase, input.projectId, "portal", input.version)
+  if (choque) return choque
 
   const persistedRemovedNewsIds = input.removedNewsIds.filter(isPersistedId)
   const persistedRemovedMilestoneIds = input.removedMilestoneIds.filter(isPersistedId)
@@ -347,6 +356,7 @@ export async function savePortalClientesContent(
   revalidateProjectPath(input.projectId, "portal-clientes")
   revalidateProjectPath(input.projectId, "mi-unidad")
 
+  const version = await subirVersion(supabase, input.projectId, "portal", input.version)
   const data = await getPortalClientesData(input.projectId)
-  return { ok: true, data }
+  return { ok: true, data, version }
 }

@@ -26,9 +26,15 @@ type MiUnidadProps = {
   greetingName: string
   /** Arriba de todo: el aviso de vista previa cuando el equipo la mira desde Portal Clientes. */
   topSlot?: ReactNode
+  /** Vista previa del editor: la novedad que se muestra primero y la etapa que se resalta. */
+  novedadVisible?: number
+  hitoResaltado?: string
 }
 
 const CONTENIDO = "flex flex-col gap-group py-compact sm:gap-block sm:py-block"
+/** La pantalla se acomoda al lugar que tiene (no a la ventana): así la vista previa del editor,
+ *  angosta, se ve como en el celular. */
+const CONTENIDO_ADAPTABLE = "flex flex-col gap-group py-compact @xl:gap-block @xl:py-block"
 
 /** «2027-04-30» → «Abril 2027». */
 function mesDeEntrega(fecha: string | null): string | null {
@@ -42,7 +48,7 @@ function mesDeEntrega(fecha: string | null): string | null {
 function Clima({ clima }: { clima: ProjectWeatherSnapshot | null }) {
   if (!clima) return null
   return (
-    <div className="flex shrink-0 items-center gap-block self-start rounded-control border border-line bg-canvas-raised px-4.25 py-3.25 shadow-hint sm:self-auto">
+    <div className="flex shrink-0 items-center gap-block self-start rounded-control border border-line bg-canvas-raised px-4.25 py-3.25 shadow-hint @xl:self-auto">
       <p className="whitespace-nowrap font-ui text-heading text-ink">
         {clima.temperatureC}°<span className="text-meta text-ink-muted">C</span>
       </p>
@@ -56,42 +62,44 @@ function Clima({ clima }: { clima: ProjectWeatherSnapshot | null }) {
   )
 }
 
-export function MiUnidad({ data, greetingName, topSlot }: MiUnidadProps) {
+export function MiUnidad({ data, greetingName, topSlot, novedadVisible, hitoResaltado }: MiUnidadProps) {
   const entrega = useMemo(() => mesDeEntrega(data.projectEndDate), [data.projectEndDate])
 
   return (
-    <div className={CONTENIDO}>
-      {topSlot}
-      <header className="flex flex-col gap-group sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-headline text-ink">
-            Hola {greetingName} <span aria-hidden>👋</span>
-          </h1>
-          <p className="pt-related text-reading text-ink">Seguí el avance de obra en tiempo real.</p>
-        </div>
-        <Clima clima={data.weather} />
-      </header>
+    <div className="@container">
+      <div className={CONTENIDO_ADAPTABLE}>
+        {topSlot}
+        <header className="flex flex-col gap-group @xl:flex-row @xl:items-center @xl:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-headline text-ink">
+              Hola {greetingName} <span aria-hidden>👋</span>
+            </h1>
+            <p className="pt-related text-reading text-ink">Seguí el avance de obra en tiempo real.</p>
+          </div>
+          <Clima clima={data.weather} />
+        </header>
 
-      <MisUnidades unidades={data.units} proyecto={data.projectName} entrega={entrega} />
+        <MisUnidades unidades={data.units} proyecto={data.projectName} entrega={entrega} />
 
-      <section aria-labelledby="novedades-titulo" className="flex flex-col gap-snug">
-        <h2 id="novedades-titulo" className="text-heading text-ink">
-          Últimas novedades
-        </h2>
-        <NovedadesCarrusel novedades={data.news} />
-      </section>
+        <section aria-labelledby="novedades-titulo" className="flex flex-col gap-snug">
+          <h2 id="novedades-titulo" className="text-heading text-ink">
+            Últimas novedades
+          </h2>
+          <NovedadesCarrusel key={novedadVisible ?? 0} novedades={data.news} inicial={novedadVisible} />
+        </section>
 
-      <section
-        aria-labelledby="hitos-titulo"
-        className="rounded-surface border border-line bg-canvas-raised p-block shadow-hint"
-      >
-        <h2 id="hitos-titulo" className="text-heading text-ink">
-          Hitos de Construcción
-        </h2>
-        <div className="pt-group">
-          <HitosDeConstruccion hitos={data.milestones} />
-        </div>
-      </section>
+        <section
+          aria-labelledby="hitos-titulo"
+          className="rounded-surface border border-line bg-canvas-raised p-block shadow-hint"
+        >
+          <h2 id="hitos-titulo" className="text-heading text-ink">
+            Hitos de Construcción
+          </h2>
+          <div className="pt-group">
+            <HitosDeConstruccion hitos={data.milestones} resaltado={hitoResaltado} />
+          </div>
+        </section>
+      </div>
     </div>
   )
 }

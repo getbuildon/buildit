@@ -8,7 +8,7 @@ import {
 } from "@/lib/project/projectAccess"
 import { getFloorDisplayLabel } from "@/lib/projects/floorLabels"
 import type { MiUnidadAssignedUnit, MiUnidadPageData } from "@/lib/projects/miUnidadTypes"
-import { fetchProjectWeather, resolveWeatherLocation } from "@/lib/weather/openMeteo"
+import { coordenadasParaElClima, fetchProjectWeather, resolveWeatherLocation } from "@/lib/weather/openMeteo"
 import { getPortalClientesData } from "@/app/project/[projectId]/portal-clientes/actions"
 import { displayNameFromEmail } from "@/lib/projects/mockProjects"
 
@@ -40,7 +40,7 @@ export async function getMiUnidadPageData(
     getPortalClientesData(projectId),
     supabase
       .from("projects")
-      .select("name, location, weather_city, end_date, companies(country)")
+      .select("name, location, weather_city, location_lat, location_lng, location_city, end_date, companies(country)")
       .eq("id", projectId)
       .maybeSingle(),
     supabase
@@ -71,6 +71,7 @@ export async function getMiUnidadPageData(
       projectResult.data?.location,
     ),
     country: company?.country ?? null,
+    coordenadas: coordenadasParaElClima(projectResult.data),
   })
 
   const assignedUnitIds = unitIds

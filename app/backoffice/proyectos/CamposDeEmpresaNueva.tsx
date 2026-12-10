@@ -1,9 +1,10 @@
 "use client"
 
+import { buscarDuenos } from "@/lib/api/backoffice"
 import { X } from "lucide-react"
 
 import type { EmpresaNueva } from "@/app/backoffice/altas"
-import { searchBackofficeOwnerCandidates, type BackofficeOwnerCandidate } from "@/app/backoffice/empresas/actions"
+import { type BackofficeOwnerCandidate } from "@/app/backoffice/empresas/actions"
 import { AvisoDeParecidas } from "@/app/backoffice/empresas/AvisoDeParecidas"
 import { BuscarPersona } from "@/app/backoffice/empresas/BuscarPersona"
 import { Button } from "@/library/atoms/button/Button"
@@ -144,7 +145,7 @@ export function CamposDeEmpresaNueva({ valor, errores, onCambiar, onElegirExiste
         <>
           <BuscarPersona
             label="Buscar responsable"
-            buscar={(texto) => searchBackofficeOwnerCandidates(texto)}
+            buscar={(texto) => buscarDuenos(texto)}
             onElegir={(persona) => cambiar({ persona })}
           />
           {errores.persona ? <p className="text-meta text-fn-danger">{errores.persona}</p> : null}

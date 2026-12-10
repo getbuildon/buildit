@@ -1,14 +1,16 @@
 "use server"
 
 import { createClient } from "@/utils/supabase/server"
+import { columnasDeUbicacion, type UbicacionElegida } from "@/lib/projects/ubicacion"
 import { loadProjectPlanSurfaceLimit } from "@/lib/company/projectSubscriptionLimits"
 import { formatTotalSurfaceFromNumber } from "@/lib/projects/totalSurfaceInput"
 import { parseTotalSurfaceM2 } from "@/lib/projects/structureSurfaceLimits"
 import { getAuthenticatedUserOrNull, requireAuthenticatedUser } from "@/lib/authHelpers"
 import { checkProjectPermission, checkProjectSectionAccess } from "@/lib/project/projectAccess"
 import { todasLasFilas } from "@/lib/projects/todasLasFilas"
-import { loadUnitTaskAssignmentsByUnit } from "@/lib/projects/loadUnitTaskAssignments"
+import { loadTasksWithProgressByUnit, loadUnitTaskAssignmentsByUnit } from "@/lib/projects/loadUnitTaskAssignments"
 import { loadLatestProgressEntries } from "@/lib/projects/loadLatestProgressEntries"
+import { comprobarVersion, subirVersion } from "@/lib/projects/versionDeObra"
 import { revalidateProjectPath } from "@/lib/project/revalidateProjectPath"
 import {
   calculateFloorProgressPercent,
@@ -34,6 +36,8 @@ import { syncUnitTaskAssignments } from "@/lib/projects/syncUnitTaskAssignments"
 import { getConfigBasicsFieldErrors } from "@/lib/projects/createProjectBasicValidation"
 
 export type ProjectBasics = {
+  /** Solo para getConfigPageData: se pasa a ConfigPageData.configVersion. */
+  configVersion?: number
   id: string
   name: string
   location: string
@@ -43,6 +47,8 @@ export type ProjectBasics = {
   companyId: string | null
   companyName: string | null
   companyLogoUrl: string | null
+  /** Imagen de la obra (la que se sube en Nueva obra). */
+  coverUrl?: string | null
 }
 
 export type UpdateProjectBasicsInput = {
@@ -52,30 +58,38 @@ export type UpdateProjectBasicsInput = {
   startDate: string
   endDate: string
   totalSurface: string
+  /** Ubicación exacta de la dirección elegida; null = escrita a mano; sin el campo = no se tocó. */
+  ubicacion?: UbicacionElegida | null
+  /** Versión de la que partió quien edita (versionDeObra.ts). */
+  version?: number
 }
 
-export type UpdateProjectBasicsResult = { ok: true } | { ok: false; error: string }
+/** Lo que suma cada guardado: la versión nueva, o que chocó con otro guardado (versionDeObra.ts). */
+type ConVersion = { version?: number }
+type Choque = { versionCambiada?: true }
+
+export type UpdateProjectBasicsResult = ({ ok: true } & ConVersion) | ({ ok: false; error: string } & Choque)
 
 export type SaveProjectStructureResult =
-  | {
+  | ({
       ok: true
       floorIdByDraftId: Record<string, string>
       unitIdByDraftId: Record<string, string>
-    }
-  | { ok: false; error: string }
+    } & ConVersion)
+  | ({ ok: false; error: string } & Choque)
 
 export type SaveProjectRubrosResult =
-  | {
+  | ({
       ok: true
       groupIdByDraftId: Record<string, string>
       rubroIdByDraftId: Record<string, string>
       taskIdByDraftId: Record<string, string>
-    }
-  | { ok: false; error: string }
+    } & ConVersion)
+  | ({ ok: false; error: string } & Choque)
 
 export type SetUnitTaskAssignmentsResult =
-  | { ok: true; inserted: number; deleted: number; unchanged: number; skipped?: boolean }
-  | { ok: false; error: string }
+  | ({ ok: true; inserted: number; deleted: number; unchanged: number; skipped?: boolean } & ConVersion)
+  | ({ ok: false; error: string } & Choque)
 
 export type FloorData = {
   id: string
@@ -115,6 +129,7 @@ export type TaskData = {
   description: string | null
   sort_order: number
   default_weight: number | null
+  subtasks?: Array<{ id: string; name: string; sort_order: number }>
 }
 
 export type RubroGroupData = {
@@ -360,6 +375,10 @@ export type ConfigPageData = {
   units: UnitData[]
   groups: RubroGroupData[]
   assignments: UnitTaskAssignments
+  /** Unidad → tareas que ya tienen avance cargado (para avisar antes de quitarlas). */
+  conAvance?: Record<string, string[]>
+  /** De qué versión parte quien edita: se manda al guardar (lib/projects/versionDeObra.ts). */
+  configVersion?: number
 }
 
 type ProjectSupabase = Awaited<ReturnType<typeof createClient>>
@@ -381,6 +400,7 @@ export async function setUnitTaskAssignments(
   projectId: string,
   assignments: Record<string, string[]>,
   previousAssignments: Record<string, string[]> = {},
+  version?: number,
 ): Promise<SetUnitTaskAssignmentsResult> {
   const id = projectId.trim()
   if (!id) return { ok: false, error: "Proyecto inválido." }
@@ -391,6 +411,9 @@ export async function setUnitTaskAssignments(
   await requireAuthenticatedUser()
   const supabase = await createClient()
 
+  const choque = await comprobarVersion(supabase, id, "config", version)
+  if (choque) return choque
+
   try {
     const stats = await syncUnitTaskAssignments(
       supabase,
@@ -399,7 +422,7 @@ export async function setUnitTaskAssignments(
       previousAssignments,
     )
 
-    return { ok: true, ...stats }
+    return { ok: true, ...stats, version: await subirVersion(supabase, id, "config", version) }
   } catch (err) {
     const message = err instanceof Error ? err.message : "Error al guardar asignaciones."
     return { ok: false, error: message }
@@ -420,7 +443,7 @@ async function fetchProjectBasics(
 ): Promise<ProjectBasics | null> {
   const { data, error } = await supabase
     .from("projects")
-    .select("id, name, location, start_date, end_date, total_surface_m2, company_id, companies(name, logo_url)")
+    .select("id, name, location, start_date, end_date, total_surface_m2, cover_url, image_url, company_id, config_version, companies(name, logo_url)")
     .eq("id", id)
     .maybeSingle()
 
@@ -446,6 +469,8 @@ async function fetchProjectBasics(
     companyId: data.company_id ?? null,
     companyName: company?.name ?? null,
     companyLogoUrl: company?.logo_url ?? null,
+    coverUrl: data.cover_url ?? data.image_url ?? null,
+    configVersion: Number(data.config_version ?? 0),
   }
 }
 
@@ -512,7 +537,7 @@ async function fetchProjectRubroGroups(
       id, name, sort_order,
       rubros (
         id, name, tracking_scope, sort_order, weight_percent,
-        rubro_tasks (id, name, description, sort_order, weight_percent)
+        rubro_tasks (id, name, description, sort_order, weight_percent, rubro_subtasks (id, name, sort_order))
       )
     `,
     )
@@ -537,6 +562,7 @@ async function fetchProjectRubroGroups(
         description: string | null
         sort_order: number
         weight_percent: number | null
+        rubro_subtasks?: Array<{ id: string; name: string; sort_order: number }> | null
       }> | null
     }> | null
   }) => ({
@@ -560,6 +586,9 @@ async function fetchProjectRubroGroups(
             description: t.description ?? null,
             sort_order: t.sort_order,
             default_weight: t.weight_percent ?? null,
+            subtasks: (t.rubro_subtasks ?? [])
+              .sort((a, b) => a.sort_order - b.sort_order)
+              .map(({ id, name, sort_order }) => ({ id, name, sort_order })),
           })),
       })),
   }))
@@ -579,7 +608,7 @@ export async function getConfigPageData(
 
   const supabase = await createClient()
 
-  const [project, planLimit, floors, units, groups, byUnit] = await Promise.all([
+  const [project, planLimit, floors, units, groups, byUnit, conAvance] = await Promise.all([
     fetchProjectBasics(supabase, id),
     loadProjectPlanSurfaceLimit(supabase, id)
       .then((limit) => limit?.surfaceMaxM2 ?? null)
@@ -588,6 +617,7 @@ export async function getConfigPageData(
     fetchProjectUnits(supabase, id),
     fetchProjectRubroGroups(supabase, id),
     loadUnitTaskAssignmentsByUnit(supabase, id),
+    loadTasksWithProgressByUnit(supabase, id),
   ])
 
   if (!project) return null
@@ -599,6 +629,8 @@ export async function getConfigPageData(
     units,
     groups,
     assignments: { byUnit },
+    conAvance,
+    configVersion: project.configVersion,
   }
 }
 
@@ -649,11 +681,15 @@ export async function updateProjectBasics(
   await requireAuthenticatedUser()
   const supabase = await createClient()
 
+  const choque = await comprobarVersion(supabase, id, "config", input.version)
+  if (choque) return choque
+
   const { error } = await supabase
     .from("projects")
     .update({
       name,
       location: normalizeOptional(input.location),
+      ...columnasDeUbicacion(input.ubicacion),
       start_date: normalizeOptional(input.startDate),
       end_date: normalizeOptional(input.endDate),
       total_surface_m2: parseTotalSurfaceM2(input.totalSurface),
@@ -665,7 +701,7 @@ export async function updateProjectBasics(
   }
 
   revalidateProjectPath(id, "configuracion")
-  return { ok: true }
+  return { ok: true, version: await subirVersion(supabase, id, "config", input.version) }
 }
 
 export async function getProjectStructure(projectId: string): Promise<FloorData[]> {
@@ -695,6 +731,7 @@ export async function getProjectRubroGroups(projectId: string): Promise<RubroGro
 export async function saveProjectStructure(
   projectId: string,
   floors: StructureFloorSaveInput[],
+  version?: number,
 ): Promise<SaveProjectStructureResult> {
   const id = projectId.trim()
   if (!id) return { ok: false, error: "Proyecto inválido." }
@@ -705,6 +742,9 @@ export async function saveProjectStructure(
   await requireAuthenticatedUser()
   const supabase = await createClient()
 
+  const choque = await comprobarVersion(supabase, id, "config", version)
+  if (choque) return choque
+
   const result = await syncProjectStructure(supabase, id, floors)
   if (!result.ok) return result
 
@@ -713,12 +753,14 @@ export async function saveProjectStructure(
     ok: true,
     floorIdByDraftId: result.floorIdByDraftId,
     unitIdByDraftId: result.unitIdByDraftId,
+    version: await subirVersion(supabase, id, "config", version),
   }
 }
 
 export async function saveProjectRubros(
   projectId: string,
   groups: RubroGroupSaveInput[],
+  version?: number,
 ): Promise<SaveProjectRubrosResult> {
   const id = projectId.trim()
   if (!id) return { ok: false, error: "Proyecto inválido." }
@@ -729,6 +771,9 @@ export async function saveProjectRubros(
   await requireAuthenticatedUser()
   const supabase = await createClient()
 
+  const choque = await comprobarVersion(supabase, id, "config", version)
+  if (choque) return choque
+
   const result = await syncProjectRubros(supabase, id, groups)
   if (!result.ok) return result
 
@@ -738,5 +783,6 @@ export async function saveProjectRubros(
     groupIdByDraftId: result.groupIdByDraftId,
     rubroIdByDraftId: result.rubroIdByDraftId,
     taskIdByDraftId: result.taskIdByDraftId,
+    version: await subirVersion(supabase, id, "config", version),
   }
 }

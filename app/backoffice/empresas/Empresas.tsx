@@ -4,7 +4,8 @@ import { useState } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { Building2, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react"
 
-import { deleteBackofficeCompany, getBackofficeCompanies, type BackofficeCompanyRow } from "@/app/backoffice/empresas/actions"
+import { deleteBackofficeCompany, type BackofficeCompanyRow } from "@/app/backoffice/empresas/actions"
+import { leerEmpresasDelBackoffice } from "@/lib/api/backoffice"
 import { DialogoDeEmpresa } from "@/app/backoffice/empresas/DialogoDeEmpresa"
 import { LinkAFicha } from "@/components/backoffice-shell/LinkAFicha"
 import { Paginacion } from "@/components/backoffice-shell/Paginacion"
@@ -40,7 +41,7 @@ export function Empresas() {
 
   const query = useQuery({
     queryKey: [...backofficeQueryKeys.empresas({ page: lista.pagina, search: lista.q }), orden ?? null],
-    queryFn: () => getBackofficeCompanies({ page: lista.pagina, pageSize: BACKOFFICE_EMPRESAS_PAGE_SIZE, search: lista.q, orden }),
+    queryFn: () => leerEmpresasDelBackoffice({ page: lista.pagina, pageSize: BACKOFFICE_EMPRESAS_PAGE_SIZE, search: lista.q, orden }),
     staleTime: BACKOFFICE_QUERY_STALE_MS,
     gcTime: BACKOFFICE_QUERY_GC_MS,
     placeholderData: keepPreviousData,
@@ -86,7 +87,22 @@ export function Empresas() {
       cell: (e) => (e.debtUsd > 0 ? <span className="font-semibold text-fn-danger">{formatDashboardUsd(e.debtUsd)}</span> : "—"),
       hideBelow: "sm",
     },
-    { key: "personas", header: "Personas", align: "end", sortValue: ordenable, cell: (e) => e.memberCount, hideBelow: "md" },
+    {
+      key: "personas",
+      header: "Personas",
+      align: "end",
+      sortValue: ordenable,
+      // V11-18: lleva a la ficha, donde están las personas con enlace a cada una.
+      cell: (e) =>
+        e.memberCount > 0 ? (
+          <LinkAFicha tipo="empresas" id={e.id} className="text-body" etiqueta={`Ver las personas de ${e.name}`}>
+            {e.memberCount}
+          </LinkAFicha>
+        ) : (
+          0
+        ),
+      hideBelow: "md",
+    },
     { key: "pais", header: "País", sortValue: ordenable, cell: (e) => e.country ?? "—", hideBelow: "lg" },
     { key: "alta", header: "Alta", sortValue: ordenable, cell: (e) => formatArgentinaTableDate(e.createdAt), hideBelow: "lg" },
   ]

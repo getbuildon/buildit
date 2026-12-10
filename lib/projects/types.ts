@@ -3,6 +3,8 @@ export type UserProjectListItem = {
   company_id: string
   organizationName: string
   companyLogoUrl: string | null
+  /** Imagen de la obra (se carga en Configuración); si no hay, se muestra el logo de la empresa. */
+  coverUrl?: string | null
   name: string
   address: string
   floors: number

@@ -1,9 +1,10 @@
 "use client"
 
+import { frescuraCon } from "@/lib/api/canal"
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 
 import { guardarCopia, leerCopia } from "@/lib/api/disco"
-import { ErrorDeApi } from "@/lib/api/navegador"
+import { ErrorDeApi, reintentarLectura } from "@/lib/api/navegador"
 
 /**
  * Como useLectura, pero la lectura es una función de la app (una server action) en vez de
@@ -27,16 +28,20 @@ export function useLecturaConCopia<T>(opciones: {
   return useQuery<T, ErrorDeApi>({
     queryKey: clave,
     enabled: habilitada && Boolean(userId),
-    staleTime: frescoMs,
+    // Con el canal en vivo conectado, lo de la obra no se vuelve a pedir al navegar.
+    staleTime: frescuraCon(clave, frescoMs),
     // En memoria media hora después de salir de la pantalla: volver muestra el contenido al
     // instante, sin el esqueleto de leer la copia del disco.
     gcTime: 30 * 60_000,
     networkMode: "always",
-    retry: (intentos, error) => error.status !== 0 && error.esDeRed && intentos < 1,
+    retry: (intentos, error) => reintentarLectura(intentos, error, 1),
     refetchOnReconnect: "always",
     queryFn: async () => {
       const copia = await leerCopia<T>(userId, claveDeDisco)
-      if (copia && queryClient.getQueryData(clave) === undefined) queryClient.setQueryData(clave, copia.datos)
+      const primeraVez = queryClient.getQueryData(clave) === undefined
+      // Recién abierta la página con una copia reciente: vale tal cual, sin preguntar.
+      if (copia && primeraVez && Date.now() - copia.guardado < frescoMs) return copia.datos
+      if (copia && primeraVez) queryClient.setQueryData(clave, copia.datos)
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         throw new ErrorDeApi(0, "red", "Sin conexión.")
       }

@@ -55,6 +55,7 @@ function TrabajoDiarioConApi({ projectId }: { projectId: string }) {
             rubroGroups: crudos.grupos,
             assignmentsByUnit: crudos.asignaciones,
             entries: conLaCola(crudos.avances, cola),
+            subtasks: crudos.subtareas,
           } satisfies DatosCrudosDeTrabajo)
         : null,
     [crudos, cola],

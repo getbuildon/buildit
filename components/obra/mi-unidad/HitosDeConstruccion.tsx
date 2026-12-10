@@ -7,10 +7,7 @@ import { Icon } from "@/library/atoms/icon/Icon"
 import { cn } from "@/library/lib/cn"
 
 import { parseDraftDateString } from "@/lib/projects/createProjectDraft"
-import {
-  PORTAL_MILESTONE_STATUS_LABELS,
-  type PortalMilestoneItem,
-} from "@/lib/projects/portalClientesTypes"
+import { PORTAL_MILESTONE_STATUS_LABELS, type PortalMilestoneItem } from "@/lib/projects/portalClientesTypes"
 
 /** La fecha del hito en formato corto (dd/mm/aaaa). Si no se puede leer, va tal cual. */
 function formatearFecha(valor: string | null): string | null {
@@ -24,7 +21,8 @@ function formatearFecha(valor: string | null): string | null {
  * Línea de tiempo de los hitos de la obra: completos en verde, el que está en curso en
  * azul y los que faltan en gris. Es «MilestoneTimeline» del catálogo con datos reales.
  */
-export function HitosDeConstruccion({ hitos }: { hitos: PortalMilestoneItem[] }) {
+/** `resaltado`: en la vista previa del editor, la etapa que se está editando. */
+export function HitosDeConstruccion({ hitos, resaltado }: { hitos: PortalMilestoneItem[]; resaltado?: string }) {
   if (hitos.length === 0) {
     return <p className="text-body text-ink-muted">Todavía no hay hitos de construcción publicados.</p>
   }
@@ -39,7 +37,14 @@ export function HitosDeConstruccion({ hitos }: { hitos: PortalMilestoneItem[] })
         const descripcion = hito.description.trim()
 
         return (
-          <li key={hito.id} aria-current={enCurso ? "step" : undefined} className="flex gap-group">
+          <li
+            key={hito.id}
+            aria-current={enCurso ? "step" : undefined}
+            className={cn(
+              "flex gap-group rounded-control motion-color",
+              hito.id === resaltado && "-mx-related bg-action-soft px-related pt-related",
+            )}
+          >
             <div className="flex w-7 shrink-0 flex-col items-center">
               <span
                 className={cn(

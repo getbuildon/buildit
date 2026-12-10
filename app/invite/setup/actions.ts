@@ -9,8 +9,10 @@ import {
   acceptProjectInvitation,
   buildInvitationAcceptPath,
   findProfileByEmail,
+  loadInvitationUnitLabels,
   loadPendingInvitationForAccept,
 } from "@/lib/invitations/projectInvitationService"
+import { PROJECT_ROLE_SLUG } from "@/lib/projects/catalogSlugs"
 
 export type InvitationSetupData = {
   invitationId: string
@@ -194,3 +196,126 @@ export async function confirmInvitationAcceptance(
 
   return entrarALaObra(await acceptProjectInvitation(admin, invitation.id, user.id, user.email))
 }
+
+/* ------------------------------------------------------------------
+ * Invitaciones pendientes dentro de la app (sin el link del mail).
+ * La sesión prueba quién es la persona: solo se ven y se aceptan las
+ * invitaciones a su propio correo. Requiere el registro libre cerrado
+ * (disable_signup): si cualquiera pudiera crear una cuenta con un mail
+ * ajeno, podría quedarse con invitaciones que no son suyas.
+ * ------------------------------------------------------------------ */
+
+export type MiInvitacionPendiente = {
+  id: string
+  projectName: string
+  organizationName: string
+  inviterName: string
+  roleLabel: string
+  userTypeLabel: string
+  esCliente: boolean
+  unidades: string[]
+}
+
+async function correoDeLaSesion(): Promise<{ id: string; email: string } | null> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user?.email || !user.email_confirmed_at) return null
+  return { id: user.id, email: user.email.trim().toLowerCase() }
+}
+
+function primero<T>(valor: T | T[] | null | undefined): T | null {
+  if (!valor) return null
+  return Array.isArray(valor) ? (valor[0] ?? null) : valor
+}
+
+export async function getMisInvitacionesPendientes(): Promise<MiInvitacionPendiente[]> {
+  const sesion = await correoDeLaSesion()
+  if (!sesion) return []
+
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .from("project_invitations")
+    .select(
+      `
+      id,
+      expires_at,
+      invited_by,
+      created_at,
+      role:project_roles ( slug, label ),
+      user_type:user_types ( label ),
+      project:projects ( name, company:companies ( name ) )
+    `,
+    )
+    .eq("email", sesion.email)
+    .eq("status", "pending")
+    .order("created_at", { ascending: false })
+
+  if (error || !data) return []
+
+  const ahora = Date.now()
+  const vigentes = data.filter((fila) => !fila.expires_at || new Date(fila.expires_at).getTime() > ahora)
+  if (vigentes.length === 0) return []
+
+  const idsQueInvitan = [...new Set(vigentes.map((fila) => fila.invited_by).filter(Boolean))] as string[]
+  const { data: perfiles } = idsQueInvitan.length
+    ? await admin.from("profiles").select("id, first_name, last_name").in("id", idsQueInvitan)
+    : { data: [] as { id: string; first_name: string | null; last_name: string | null }[] }
+  const nombres = new Map(
+    (perfiles ?? []).map((p) => [p.id, formatPersonName(p.first_name ?? "", p.last_name ?? "", "Un miembro del equipo")]),
+  )
+
+  return Promise.all(
+    vigentes.map(async (fila) => {
+      const rol = primero(fila.role as { slug?: string; label?: string } | { slug?: string; label?: string }[] | null)
+      const tipo = primero(fila.user_type as { label?: string } | { label?: string }[] | null)
+      const obra = primero(
+        fila.project as
+          | { name?: string; company?: { name?: string } | { name?: string }[] | null }
+          | { name?: string; company?: { name?: string } | { name?: string }[] | null }[]
+          | null,
+      )
+      const empresa = primero(obra?.company)
+      const esCliente = rol?.slug === PROJECT_ROLE_SLUG.Cliente
+      return {
+        id: fila.id,
+        projectName: obra?.name?.trim() || "una obra",
+        organizationName: empresa?.name?.trim() || "",
+        inviterName: nombres.get(fila.invited_by as string) ?? "Un miembro del equipo",
+        roleLabel: rol?.label?.trim() || "miembro del equipo",
+        userTypeLabel: tipo?.label?.trim() || "colaborador",
+        esCliente,
+        unidades: esCliente ? await loadInvitationUnitLabels(admin, fila.id) : [],
+      }
+    }),
+  )
+}
+
+export async function aceptarMiInvitacion(invitationId: string): Promise<AcceptInvitationResult> {
+  const sesion = await correoDeLaSesion()
+  if (!sesion) return { ok: false, error: "Tenés que iniciar sesión para aceptar esta invitación." }
+  // acceptProjectInvitation vuelve a revisar que esté pendiente, vigente y que sea para este correo.
+  return entrarALaObra(await acceptProjectInvitation(createAdminClient(), invitationId.trim(), sesion.id, sesion.email))
+}
+
+export async function rechazarMiInvitacion(
+  invitationId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const sesion = await correoDeLaSesion()
+  if (!sesion) return { ok: false, error: "Tenés que iniciar sesión." }
+
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .from("project_invitations")
+    .update({ status: "revoked" })
+    .eq("id", invitationId.trim())
+    .eq("email", sesion.email)
+    .eq("status", "pending")
+    .select("id")
+
+  if (error) return { ok: false, error: "No pudimos rechazar la invitación. Probá de nuevo." }
+  if (!data?.length) return { ok: false, error: "Esta invitación ya no está pendiente." }
+  return { ok: true }
+}
+

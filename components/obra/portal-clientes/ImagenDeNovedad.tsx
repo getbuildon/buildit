@@ -1,9 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { ImageUp, Trash2 } from "lucide-react"
+import { useRef, useState } from "react"
 
+import { Button } from "@/library/atoms/button/Button"
+import { Icon } from "@/library/atoms/icon/Icon"
+import { Spinner } from "@/library/atoms/spinner/Spinner"
 import { Field } from "@/library/molecules/field/Field"
-import { FileField, type FileItem } from "@/library/molecules/file-field/FileField"
+import { FileField } from "@/library/molecules/file-field/FileField"
 
 import {
   compressPortalNewsImage,
@@ -15,8 +19,9 @@ import {
 const TIPOS_ACEPTADOS = "image/*,.jpg,.jpeg,.png,.webp,.gif,.heic,.heif"
 
 /**
- * La imagen de una novedad: una sola, obligatoria. Se comprime al elegirla (como antes)
- * y recién se sube al guardar. Quitarla borra tanto la nueva como la que ya estaba guardada.
+ * La foto de una novedad: una sola, obligatoria. Se ve grande, con la proporción con la que
+ * la ven los clientes, y se reemplaza o se quita desde ahí. Se comprime al elegirla y recién
+ * se sube al guardar. Quitarla borra tanto la nueva como la que ya estaba guardada.
  */
 export function ImagenDeNovedad({
   borrador,
@@ -35,6 +40,7 @@ export function ImagenDeNovedad({
 }) {
   const [procesando, setProcesando] = useState(false)
   const [errorPropio, setErrorPropio] = useState<string | null>(null)
+  const elegirOtra = useRef<HTMLInputElement>(null)
 
   const elegir = async (archivo: File | undefined) => {
     if (!archivo || procesando) return
@@ -57,31 +63,75 @@ export function ImagenDeNovedad({
     }
   }
 
+  const quitar = () => {
+    if (procesando) return
+    revokePortalNewsPreview(borrador)
+    setErrorPropio(null)
+    alQuitar()
+  }
+
   const vistaPrevia = borrador?.previewUrl ?? imagenGuardada
-  const archivos: FileItem[] = procesando
-    ? [{ id: "procesando", name: "Procesando imagen…", status: "uploading" }]
-    : vistaPrevia
-      ? [{ id: "imagen", name: borrador?.fileName ?? "Imagen de la novedad", previewUrl: vistaPrevia }]
-      : []
 
   return (
-    <Field label="Imagen" required error={errorPropio ?? error} className="sm:w-60 sm:shrink-0">
-      <FileField
-        files={archivos}
-        onAdd={(elegidos) => void elegir(elegidos[0])}
-        onRemove={() => {
-          if (procesando) return
-          revokePortalNewsPreview(borrador)
-          setErrorPropio(null)
-          alQuitar()
-        }}
-        accept={TIPOS_ACEPTADOS}
-        acceptLabel="JPG, PNG, WebP o HEIC"
-        maxSizeMB={10}
-        maxFiles={1}
-        disabled={procesando}
-        className="[&_ul]:grid-cols-1 [&_ul]:sm:grid-cols-1"
-      />
+    <Field
+      label="Foto"
+      required
+      error={errorPropio ?? error}
+      description={
+        procesando ? (
+          <span className="inline-flex items-center gap-related">
+            <Spinner size="xs" label="Comprimiendo la foto" />
+            <span aria-hidden>Comprimiendo la foto…</span>
+          </span>
+        ) : (
+          "Va de fondo, con el título y el texto encima."
+        )
+      }
+    >
+      {vistaPrevia ? (
+        <div className="flex flex-col gap-snug">
+          <div className="overflow-hidden rounded-control border border-line bg-canvas-sunken">
+            {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local o del almacenamiento */}
+            <img src={vistaPrevia} alt="Foto de la novedad" className="aspect-video w-full object-cover" />
+          </div>
+          <div className="flex flex-wrap gap-compact">
+            <Button
+              variant="outline"
+              size="compact"
+              disabled={procesando}
+              onClick={() => elegirOtra.current?.click()}
+            >
+              <Icon icon={ImageUp} /> Reemplazar
+            </Button>
+            <Button variant="ghost" size="compact" disabled={procesando} onClick={quitar}>
+              <Icon icon={Trash2} /> Quitar
+            </Button>
+          </div>
+          <input
+            ref={elegirOtra}
+            type="file"
+            accept={TIPOS_ACEPTADOS}
+            tabIndex={-1}
+            aria-hidden
+            className="sr-only"
+            onChange={(event) => {
+              void elegir(event.target.files?.[0])
+              event.target.value = ""
+            }}
+          />
+        </div>
+      ) : (
+        <FileField
+          files={procesando ? [{ id: "procesando", name: "Procesando la foto…", status: "uploading" }] : []}
+          onAdd={(elegidos) => void elegir(elegidos[0])}
+          onRemove={quitar}
+          accept={TIPOS_ACEPTADOS}
+          acceptLabel="JPG, PNG, WebP o HEIC"
+          maxSizeMB={10}
+          maxFiles={1}
+          disabled={procesando}
+        />
+      )}
     </Field>
   )
 }

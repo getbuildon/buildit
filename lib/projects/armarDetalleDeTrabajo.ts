@@ -104,6 +104,8 @@ export function armarDetalleDeTrabajo(crudos: CrudosDelDetalle): TrabajoDiarioTa
   const cuando = ultimo?.occurredAt ?? avance.submitted_at ?? avance.created_at
   return {
     entryId: avance.id,
+    unitId: avance.unit_id,
+    taskId: avance.task_id ?? null,
     taskName: avance.tarea ?? "Tarea",
     rubroName: avance.rubro ?? "Rubro",
     floorName: avance.piso?.name ?? "—",

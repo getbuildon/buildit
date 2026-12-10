@@ -4,7 +4,9 @@ import type { ReactNode } from "react"
 
 import type { BackofficeProjectRow } from "@/app/backoffice/proyectos/actions"
 import { BuscarEmpresa, type EmpresaElegida } from "@/app/backoffice/proyectos/BuscarEmpresa"
+import { CampoDeDireccion } from "@/components/CampoDeDireccion"
 import { Input } from "@/library/atoms/input/Input"
+import type { UbicacionElegida } from "@/lib/projects/ubicacion"
 import { Field } from "@/library/molecules/field/Field"
 import { errorDeNumero, escribirNumero } from "@/lib/backoffice/validaciones"
 import { Select, SelectItem } from "@/library/molecules/select/Select"
@@ -19,7 +21,15 @@ export const ESTADOS_DE_LA_OBRA = [
 
 export const estadoDeLaObra = (valor: string) => ESTADOS_DE_LA_OBRA.find((e) => e.value === valor)?.label ?? valor
 
-export type ValorDeObra = { name: string; company: EmpresaElegida | null; location: string; status: string; totalSurfaceM2: string }
+export type ValorDeObra = {
+  name: string
+  company: EmpresaElegida | null
+  location: string
+  /** Sin tocar la dirección: undefined (no se cambia la ubicación guardada). */
+  ubicacion?: UbicacionElegida | null
+  status: string
+  totalSurfaceM2: string
+}
 export type ErroresDeObra = { name?: string; company?: string; totalSurfaceM2?: string }
 
 export function valorDeObra(obra: BackofficeProjectRow | null): ValorDeObra {
@@ -62,7 +72,7 @@ export function DatosDeObra({ valor, errores, editando, onCambiar, onCrearEmpres
         <BuscarEmpresa valor={valor.company} onElegir={(company) => cambiar({ company })} error={errores.company} onCrear={onCrearEmpresa} />
       )}
       <Field label="Ubicación" optional>
-        <Input placeholder="Av. Libertador 1234" value={valor.location} onChange={(e) => cambiar({ location: e.target.value })} />
+        <CampoDeDireccion placeholder="Av. Libertador 1234, localidad" value={valor.location} onChange={(location, ubicacion) => cambiar({ location, ubicacion })} />
       </Field>
       <div className="grid gap-group sm:grid-cols-2">
         <Field label="Superficie (m²)" optional error={errores.totalSurfaceM2}>

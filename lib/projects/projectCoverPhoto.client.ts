@@ -68,3 +68,18 @@ export async function uploadProjectCoverPhoto(
 
   return { ok: true, publicUrl }
 }
+
+/** Quita la imagen de la obra (deja de mostrarse; el archivo queda en el almacenamiento). */
+export async function removeProjectCoverPhoto(
+  projectId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const supabase = createClient()
+  const { error } = await supabase
+    .from("projects")
+    .update({ image_url: null, cover_url: null })
+    .eq("id", projectId)
+  if (error) {
+    return { ok: false, error: `No se pudo quitar la imagen de la obra: ${error.message}` }
+  }
+  return { ok: true }
+}

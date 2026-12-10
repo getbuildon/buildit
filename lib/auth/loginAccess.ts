@@ -61,22 +61,24 @@ export async function getFirstClientProjectId(userId: string): Promise<string | 
 export async function isTeamAccessUser(userId: string): Promise<boolean> {
   const supabase = await createClient()
 
-  const { data: companyMember } = await supabase
-    .from("company_members")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("status", "active")
-    .in("role", ["owner", "admin"])
-    .limit(1)
-    .maybeSingle()
+  // Las dos consultas a la vez (antes, una después de la otra: un viaje más a la base al entrar).
+  const [{ data: companyMember }, { data: memberships }] = await Promise.all([
+    supabase
+      .from("company_members")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("status", "active")
+      .in("role", ["owner", "admin"])
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("project_members")
+      .select("user_types ( slug ), project_roles ( slug )")
+      .eq("user_id", userId)
+      .eq("is_active", true),
+  ])
 
   if (companyMember) return true
-
-  const { data: memberships } = await supabase
-    .from("project_members")
-    .select("user_types ( slug ), project_roles ( slug )")
-    .eq("user_id", userId)
-    .eq("is_active", true)
 
   return (memberships ?? []).some((row) => {
     const userTypeSlug = slugFromRelation(row.user_types as never)
@@ -103,6 +105,18 @@ async function isOwnPendingInvitation(nextPath: string | null | undefined, email
   return invitation?.email.trim().toLowerCase() === email.trim().toLowerCase()
 }
 
+/** ¿Tiene alguna invitación vigente a su correo? Entra para verla y aceptarla desde el inicio. */
+async function hasAnyPendingInvitation(email: string | undefined) {
+  if (!email) return false
+  const { data } = await createAdminClient()
+    .from("project_invitations")
+    .select("expires_at")
+    .eq("email", email.trim().toLowerCase())
+    .eq("status", "pending")
+  const ahora = Date.now()
+  return (data ?? []).some((fila) => !fila.expires_at || new Date(fila.expires_at).getTime() > ahora)
+}
+
 export async function finalizeAccessLogin(audience: LoginAudience, nextPath?: string | null): Promise<
   { ok: true; redirectTo: string } | { ok: false; error: string }
 > {
@@ -116,6 +130,11 @@ export async function finalizeAccessLogin(audience: LoginAudience, nextPath?: st
   if (audience === "cliente") {
     const projectId = await getFirstClientProjectId(user.id)
     if (!projectId) {
+      // Todavía sin unidades, pero con una invitación esperándolo: entra al inicio para aceptarla.
+      if (await hasAnyPendingInvitation(user.email)) {
+        await setLoginAudience("equipo")
+        return { ok: true, redirectTo: "/home" }
+      }
       await supabase.auth.signOut()
       await clearLoginAudience()
       return {
@@ -129,7 +148,9 @@ export async function finalizeAccessLogin(audience: LoginAudience, nextPath?: st
   }
 
   const canUseTeamLogin =
-    (await isTeamAccessUser(user.id)) || (await isOwnPendingInvitation(nextPath, user.email))
+    (await isTeamAccessUser(user.id)) ||
+    (await isOwnPendingInvitation(nextPath, user.email)) ||
+    (await hasAnyPendingInvitation(user.email))
   if (!canUseTeamLogin) {
     await supabase.auth.signOut()
     await clearLoginAudience()

@@ -26,7 +26,7 @@ const roles = [
   { id: "body", sample: "Colocación de cerámicos en baño principal", spec: "Google Sans · 14 / 20", uses: "Cuerpo de operación: tablas, formularios, listas." },
   { id: "label", sample: "Fecha de inicio", spec: "Google Sans · 14 / 20 · 500", uses: "Nombre de campo, botón, dato destacado en fila." },
   { id: "meta", sample: "Cargado por Juan · 30 jul 2026 · 16:33 h", spec: "Google Sans · 12 / 17", uses: "Fechas, ayudas, meta de fila." },
-  { id: "micro", sample: "NUEVO", spec: "Google Sans · 10 / 14 · 500", uses: "Badges y contadores. Nunca un párrafo." },
+  { id: "micro", sample: "NUEVO", spec: "Google Sans · 12 / 16 · 500", uses: "Badges y contadores. Nunca un párrafo. Es el mínimo: nada más chico que 12." },
 ] as const
 
 const rules = [

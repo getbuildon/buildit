@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query"
 import { endOfDay, startOfDay } from "date-fns"
-import { AlertTriangle, ArrowRight, BadgeCheck, ChevronLeft, ChevronRight, Clock, CloudOff, Eye, ListTodo, MessageCircle, Search, ShieldCheck, Timer } from "lucide-react"
+import { AlertTriangle, ArrowRight, BadgeCheck, ChevronLeft, ChevronRight, Clock, CloudOff, Eye, ListFilter, ListTodo, MessageCircle, Search, ShieldCheck, Timer, UserRound } from "lucide-react"
 import { useMemo, useState } from "react"
 import type { DateRange } from "react-day-picker"
 
@@ -20,7 +20,7 @@ import { Dialog, DialogContent } from "@/library/molecules/dialog/Dialog"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { Field } from "@/library/molecules/field/Field"
 import { InputGroup } from "@/library/molecules/input-group/InputGroup"
-import { Segmented } from "@/library/molecules/segmented/Segmented"
+import { Select, SelectItem } from "@/library/molecules/select/Select"
 import { DataTable, type DataTableColumn } from "@/library/organisms/data-table/DataTable"
 import { MetricCard, MetricStrip } from "@/library/organisms/metric/Metric"
 import { PageHeader } from "@/library/organisms/page-header/PageHeader"
@@ -48,6 +48,12 @@ const ENVOLTORIO = "flex flex-col gap-group py-compact sm:gap-block sm:py-block"
 const DIA = 24 * 60 * 60 * 1000
 
 type Vista = "pendientes" | "urgentes" | "certificadas"
+
+const VISTAS: { value: Vista; label: string }[] = [
+  { value: "pendientes", label: "Pendientes" },
+  { value: "urgentes", label: "Urgentes" },
+  { value: "certificadas", label: "Certificadas" },
+]
 
 /** De quién es la tarea en el filtro: quien certificó (certificadas) o quien la cargó. */
 const personaDe = (t: CertificacionTask) => (t.status === "certified" ? (t.certifiedById ?? t.authorId) : t.authorId)
@@ -324,6 +330,11 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
   const { tasks, members, canCertify } = data
 
   const [vista, setVista] = useState<Vista>("pendientes")
+  // Cambiar de vista suelta lo elegido: la selección es solo de pendientes.
+  const cambiarVista = (valor: string) => {
+    setVista(valor as Vista)
+    setElegidas(new Set())
+  }
   const [busqueda, setBusqueda] = useState("")
   // Sin período de entrada: lo que falta certificar no se esconde por fecha.
   const [periodo, setPeriodo] = useState<DateRange | undefined>()
@@ -518,33 +529,16 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
       <Indicadores tareas={tareas} />
 
       <div className="flex flex-col gap-snug">
-        <Segmented
-          label="Qué tareas ver"
-          value={vista}
-          onValueChange={(valor) => {
-            setVista(valor as Vista)
-            setElegidas(new Set())
-          }}
-          className="h-control max-w-full self-start overflow-x-auto"
-          options={[
-            { value: "pendientes", label: "Pendientes", count: deLaVista("pendientes").length },
-            { value: "urgentes", label: "Urgentes", count: deLaVista("urgentes").length },
-            { value: "certificadas", label: "Certificadas", count: deLaVista("certificadas").length },
-          ]}
-        />
-        {/* Buscar, período y persona en una sola línea (en celular, una debajo de otra), del mismo alto. */}
-        <div className="flex flex-col gap-snug md:flex-row md:items-center">
-          <InputGroup
-            type="search"
-            aria-label="Buscar tareas"
-            placeholder="Buscar tarea, código o unidad"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            onClear={() => setBusqueda("")}
-            start={<Search />}
-            groupClassName="min-w-0 md:flex-1"
-          />
-          <DateRangePicker value={periodo} onChange={setPeriodo} aria-label="Período" placeholder="Todas las fechas" className="md:w-64" />
+        {/* Período, vista, persona y búsqueda: cuatro columnas iguales en escritorio, dos en tablet, una en celular. */}
+        <div className="grid gap-snug sm:grid-cols-2 lg:grid-cols-4">
+          <DateRangePicker value={periodo} onChange={setPeriodo} aria-label="Período" placeholder="Todas las fechas" className="w-full" />
+          <Select value={vista} onValueChange={cambiarVista} aria-label="Qué tareas ver" icon={ListFilter} className="w-full">
+            {VISTAS.map(({ value, label }) => (
+              <SelectItem key={value} value={value}>
+                {label} <span className="text-ink-muted tabular-nums">· {deLaVista(value).length}</span>
+              </SelectItem>
+            ))}
+          </Select>
           <Combobox
             options={members.map((m) => ({ value: m.userId, label: m.name }))}
             value={persona}
@@ -553,7 +547,18 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
             searchPlaceholder="Buscar persona"
             emptyText="No hay nadie con ese nombre."
             aria-label={vista === "certificadas" ? "Quién certificó" : "Quién cargó"}
-            className="md:w-56"
+            icon={UserRound}
+            className="w-full"
+          />
+          <InputGroup
+            type="search"
+            aria-label="Buscar tareas"
+            placeholder="Buscar tarea, código o unidad"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            onClear={() => setBusqueda("")}
+            start={<Search />}
+            groupClassName="min-w-0"
           />
         </div>
       </div>
@@ -688,11 +693,11 @@ export function CertificacionesCargando() {
         ))}
       </div>
       <div className="flex flex-col gap-snug">
-        <Skeleton className="h-10 w-[min(100%,420px)]" />
-        <div className="flex flex-col gap-snug md:flex-row">
-          <Skeleton className="h-10 w-full md:flex-1" />
-          <Skeleton className="h-10 w-full md:w-64" />
-          <Skeleton className="h-10 w-full md:w-56" />
+        <div className="grid gap-snug sm:grid-cols-2 lg:grid-cols-4">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
         </div>
       </div>
       <div className="rounded-surface border border-line bg-canvas-raised">

@@ -1,13 +1,12 @@
 "use client"
 
 import { useState } from "react"
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
 import { CircleDollarSign, HandCoins, MoreHorizontal, Plus, Receipt, Wallet } from "lucide-react"
 
-import { getTotalesDeCobranza } from "@/app/backoffice/clientes/datosDeCobranzas"
 import { PanelDeCobranza } from "@/app/backoffice/clientes/PanelDeCobranza"
-import { getBackofficeDashboardMetrics } from "@/app/backoffice/dashboard/actions"
-import { getBackofficeProjects, type BackofficeProjectRow } from "@/app/backoffice/proyectos/actions"
+import type { BackofficeProjectRow } from "@/app/backoffice/proyectos/actions"
+import { leerMetricasDelResumen, leerObrasDelBackoffice, leerTotalesDeCobranza } from "@/lib/api/backoffice"
 import { conCantidad } from "@/components/backoffice-shell/conCantidad"
 import { LinkAFicha } from "@/components/backoffice-shell/LinkAFicha"
 import { Paginacion } from "@/components/backoffice-shell/Paginacion"
@@ -41,13 +40,15 @@ export function Cobranzas() {
 
   const totales = useQuery({
     queryKey: [...backofficeQueryKeys.all, "cobranzas"],
-    queryFn: () => getTotalesDeCobranza(),
+    queryFn: () => leerTotalesDeCobranza(),
     staleTime: BACKOFFICE_QUERY_STALE_MS,
     gcTime: BACKOFFICE_QUERY_GC_MS,
   })
+  const queryClient = useQueryClient()
   const mes = useQuery({
     queryKey: backofficeQueryKeys.dashboard({ period: "this_month" }),
-    queryFn: () => getBackofficeDashboardMetrics({ period: "this_month" }),
+    // Con el servidor de datos sale de lo mismo que lee el Resumen (si ya se leyó, no pide nada).
+    queryFn: async () => (await leerMetricasDelResumen(queryClient, { period: "this_month" }))[0],
     staleTime: BACKOFFICE_QUERY_STALE_MS,
     gcTime: BACKOFFICE_QUERY_GC_MS,
   })
@@ -60,7 +61,7 @@ export function Cobranzas() {
   const query = useQuery({
     queryKey: [...backofficeQueryKeys.all, "cobranzas-por-obra", { pagina: lista.pagina, q: lista.q, ver, orden: orden ?? null }],
     queryFn: () =>
-      getBackofficeProjects({
+      leerObrasDelBackoffice({
         page: lista.pagina,
         pageSize: BACKOFFICE_PROYECTOS_PAGE_SIZE,
         search: lista.q,

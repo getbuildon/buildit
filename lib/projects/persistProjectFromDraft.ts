@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { columnasDeUbicacion } from "@/lib/projects/ubicacion"
 
 import { requireAuthenticatedUser } from "@/lib/authHelpers"
 import type {
@@ -275,6 +276,32 @@ export async function persistProjectFromDraft(
     }
   }
 
+  // Subtareas de cada tarea (ids nuevos: el borrador puede volver a guardarse).
+  const subtaskRows = draft.groups.flatMap((group) =>
+    group.rubros.flatMap((rubro) =>
+      rubro.tasks.flatMap((task) => {
+        const taskId = draftToDbTaskId.get(task.id)
+        if (!taskId) return []
+        return (task.subtasks ?? [])
+          .map((sub) => sub.name.trim())
+          .filter(Boolean)
+          .map((name, sortOrder) => ({
+            id: crypto.randomUUID(),
+            project_id: projectId,
+            task_id: taskId,
+            name,
+            sort_order: sortOrder,
+          }))
+      }),
+    ),
+  )
+  if (subtaskRows.length > 0) {
+    const { error: subtasksError } = await supabase.from("rubro_subtasks").insert(subtaskRows)
+    if (subtasksError) {
+      return { ok: false, error: subtasksError.message }
+    }
+  }
+
   if (draftToDbUnitId.size > 0 && draftToDbTaskId.size > 0) {
     const assignmentRows: {
       project_id: string
@@ -491,6 +518,7 @@ export function getProjectFieldUpdates(draft: CreateProjectDraft) {
   return {
     name: getProjectDisplayName(draft),
     location: draft.location.trim() || null,
+    ...columnasDeUbicacion(draft.ubicacion),
     total_surface_m2: parseTotalSurfaceM2(draft.totalSurface),
     start_date: parseOptionalDate(draft.startDate),
     end_date: parseOptionalDate(draft.endDate),

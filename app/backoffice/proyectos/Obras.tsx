@@ -6,7 +6,8 @@ import { HardHat, Plus } from "lucide-react"
 
 import { PanelDeCobranza } from "@/app/backoffice/clientes/PanelDeCobranza"
 import { AccionesDeObra } from "@/app/backoffice/proyectos/AccionesDeObra"
-import { getBackofficeProjects, type BackofficeProjectRow } from "@/app/backoffice/proyectos/actions"
+import type { BackofficeProjectRow } from "@/app/backoffice/proyectos/actions"
+import { leerObrasDelBackoffice } from "@/lib/api/backoffice"
 import { EstadoDeObra } from "@/app/backoffice/proyectos/EstadoDeObra"
 import { NuevaObra } from "@/app/backoffice/proyectos/NuevaObra"
 import { conCantidad } from "@/components/backoffice-shell/conCantidad"
@@ -50,7 +51,7 @@ export function Obras() {
   const query = useQuery({
     queryKey: [...backofficeQueryKeys.proyectos({ page: lista.pagina, search: lista.q, planSlugs: planes, statuses: estados }), orden ?? null],
     queryFn: () =>
-      getBackofficeProjects({
+      leerObrasDelBackoffice({
         page: lista.pagina,
         pageSize: BACKOFFICE_PROYECTOS_PAGE_SIZE,
         search: lista.q,

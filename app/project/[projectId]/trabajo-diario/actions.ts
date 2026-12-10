@@ -24,6 +24,7 @@ import { loadProjectMemberDisplayNames } from "@/lib/projects/projectMemberFicha
 import { getUnitTaskAssignments } from "../configuracion/actions"
 import { armarTrabajoDiario, type FilaDeGrupo } from "@/lib/projects/armarTrabajoDiario"
 import { armarDetalleDeTrabajo } from "@/lib/projects/armarDetalleDeTrabajo"
+import { cargarConteosDeSubtareas } from "@/lib/projects/subtareas"
 
 export type SaveCargarAvanceInput = {
   projectId: string
@@ -78,6 +79,9 @@ export type TrabajoDiarioTaskHistoryItem = {
 
 export type TrabajoDiarioTaskDetail = {
   entryId: string
+  /** El local y la tarea: para sus subtareas. */
+  unitId: string
+  taskId: string | null
   taskName: string
   rubroName: string
   floorName: string
@@ -116,6 +120,8 @@ export type TrabajoDiarioTask = {
   occurredAt: string | null
   date: string
   status: TrabajoDiarioTaskStatus
+  /** Subtareas hechas de esta tarea en este local, si tiene. */
+  subtasks?: { done: number; total: number }
 }
 
 export type TrabajoDiarioUnit = {
@@ -253,7 +259,7 @@ export async function getTrabajoDiarioData(
 
   const supabase = await createClient()
 
-  const [floorsResult, unitsResult, assignmentsByUnit, rubroGroupsResult, entries] =
+  const [floorsResult, unitsResult, assignmentsByUnit, rubroGroupsResult, entries, subtasks] =
     await Promise.all([
     supabase
       .from("project_floors")
@@ -280,6 +286,8 @@ export async function getTrabajoDiarioData(
       .eq("project_id", id)
       .order("sort_order", { ascending: true }),
     loadLatestProgressEntries(supabase, id),
+    // Sin subtareas (o si falla) la lista sale igual, sin el «3 de 5».
+    cargarConteosDeSubtareas(supabase, id).catch(() => undefined),
   ])
 
   if (floorsResult.error || unitsResult.error || rubroGroupsResult.error) {
@@ -292,6 +300,7 @@ export async function getTrabajoDiarioData(
     rubroGroups: (rubroGroupsResult.data ?? []) as FilaDeGrupo[],
     assignmentsByUnit,
     entries,
+    subtasks,
   })
 }
 

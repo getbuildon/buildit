@@ -1,6 +1,6 @@
 "use client"
 
-import { useRouter } from "next/navigation"
+import { irEnElBackoffice } from "@/components/backoffice-shell/BackofficeNavigationContext"
 import { Mail, MoreHorizontal, Trash2, UserCheck } from "lucide-react"
 import { useState } from "react"
 
@@ -16,7 +16,6 @@ import { backofficeHref } from "@/lib/backoffice/navigation"
 
 /** Reenviar la invitación, confirmar o eliminar una cuenta: en la lista y en la ficha. */
 export function AccionesDeUsuario({ usuario, volverAlBorrar = false }: { usuario: BackofficeUserRow; volverAlBorrar?: boolean }) {
-  const router = useRouter()
   const toast = useToast()
   const invalidar = useInvalidateBackoffice()
   const [accion, setAccion] = useState<"confirmar" | "eliminar" | null>(null)
@@ -42,7 +41,7 @@ export function AccionesDeUsuario({ usuario, volverAlBorrar = false }: { usuario
       return
     }
     toast.success(eliminar ? "Cuenta eliminada." : "Cuenta confirmada.")
-    if (eliminar && volverAlBorrar) router.replace(backofficeHref("usuarios"))
+    if (eliminar && volverAlBorrar) irEnElBackoffice(backofficeHref("usuarios"), { reemplazar: true })
     void invalidar()
   }
 

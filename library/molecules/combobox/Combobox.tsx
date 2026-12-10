@@ -1,5 +1,6 @@
 import { Command } from "cmdk"
 import { Check, ChevronsUpDown, Search } from "lucide-react"
+import type { LucideIcon } from "lucide-react"
 import { useMemo, useState, type ReactNode } from "react"
 import { cn } from "../../lib/cn"
 import { fieldStyles } from "../../atoms/input/Input"
@@ -24,6 +25,8 @@ export type ComboboxProps = {
   /** Qué decir cuando la búsqueda no encuentra nada. */
   emptyText?: ReactNode
   size?: "compact" | "default"
+  /** Ícono a la izquierda, como el calendario del selector de fechas: dice qué se elige. */
+  icon?: LucideIcon
   disabled?: boolean
   id?: string
   "aria-label"?: string
@@ -50,6 +53,7 @@ export function Combobox({
   searchPlaceholder = "Buscar…",
   emptyText = "No hay resultados.",
   size,
+  icon,
   disabled,
   className,
   "aria-invalid": ariaInvalid,
@@ -76,6 +80,7 @@ export function Combobox({
         disabled={disabled}
         className={cn(fieldStyles({ size }), "flex cursor-pointer items-center justify-between gap-compact text-left", className)}
       >
+        {icon ? <Icon icon={icon} className="text-ink-muted" /> : null}
         <span className={cn("min-w-0 flex-1 truncate", !selected && "text-ink-subtle")}>{selected?.label ?? placeholder}</span>
         <Icon icon={ChevronsUpDown} className="text-ink-muted" />
       </PopoverTrigger>

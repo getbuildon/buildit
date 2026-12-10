@@ -13,12 +13,12 @@ import type { PortalNewsItem } from "@/lib/projects/portalClientesTypes"
  * Pasa de una a otra con un fundido (las animaciones «portal-news-*» viven en
  * app/globals.css). Con una sola novedad no hay flechas ni puntos para tocar.
  */
-export function NovedadesCarrusel({ novedades }: { novedades: PortalNewsItem[] }) {
-  const [activa, setActiva] = useState(0)
+export function NovedadesCarrusel({ novedades, inicial = 0 }: { novedades: PortalNewsItem[]; inicial?: number }) {
+  const [activa, setActiva] = useState(inicial)
 
   if (novedades.length === 0) {
     return (
-      <p className="grid h-70 place-items-center rounded-surface border border-line bg-canvas-raised px-block text-center text-body text-ink-muted shadow-hint sm:h-95">
+      <p className="grid h-70 place-items-center rounded-surface border border-line bg-canvas-raised px-block text-center text-body text-ink-muted shadow-hint @xl:h-95">
         Todavía no hay novedades publicadas en el portal.
       </p>
     )
@@ -34,7 +34,7 @@ export function NovedadesCarrusel({ novedades }: { novedades: PortalNewsItem[] }
       role="group"
       aria-roledescription="carrusel"
       aria-label="Novedades destacadas"
-      className="relative h-70 overflow-hidden rounded-surface shadow-hint sm:h-95"
+      className="relative h-70 overflow-hidden rounded-surface shadow-hint @xl:h-95"
     >
       {novedades.map((novedad, i) => {
         const esActiva = i === indice
@@ -72,7 +72,7 @@ export function NovedadesCarrusel({ novedades }: { novedades: PortalNewsItem[] }
           <p className="text-meta text-on-earth-muted">
             Novedad {indice + 1} de {novedades.length}
           </p>
-          <h3 className="pt-1.5 font-display text-heading sm:text-title">{actual.title}</h3>
+          <h3 className="pt-1.5 font-display text-heading @xl:text-title">{actual.title}</h3>
           {actual.description ? <p className="max-w-140 pt-compact text-body">{actual.description}</p> : null}
         </div>
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname } from "next/navigation"
 import { useEffect, useState } from "react"
 
 import { useBackofficeSearchParams } from "@/components/backoffice-shell/BackofficeNavigationContext"
@@ -12,7 +12,6 @@ const ESPERA_MS = 300
  * recargan y el Resumen puede mandar a una búsqueda.
  */
 export function useListaEnLaDireccion() {
-  const router = useRouter()
   const pathname = usePathname()
   const params = useBackofficeSearchParams()
   const q = params.get("q") ?? ""
@@ -35,7 +34,8 @@ export function useListaEnLaDireccion() {
       else siguiente.delete(clave)
     }
     const texto = siguiente.toString()
-    router.replace(texto ? `${pathname}?${texto}` : pathname, { scroll: false })
+    // Solo la dirección (sin pedir la página al servidor); useSearchParams se entera.
+    window.history.replaceState(null, "", texto ? `${pathname}?${texto}` : pathname)
   }
 
   useEffect(() => {

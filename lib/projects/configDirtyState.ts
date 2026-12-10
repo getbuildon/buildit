@@ -59,6 +59,8 @@ function serializeGroups(groups: RubroGroupDraft[]): string {
           id: task.id,
           name: task.name,
           weightPercent: task.weightPercent,
+          // Sin lista (lectura vieja) no cuenta como cambio.
+          subtasks: task.subtasks?.map((sub) => ({ id: sub.id, name: sub.name })) ?? null,
         })),
       })),
     })),

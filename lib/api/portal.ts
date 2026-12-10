@@ -6,7 +6,7 @@ import {
   type PortalClientesPageData,
 } from "@/app/project/[projectId]/portal-clientes/actions"
 import { comoResultado } from "@/lib/api/conCopia"
-import { apiDisponible, enviarALaApi, pedirALaApi } from "@/lib/api/navegador"
+import { apiDisponible, enviarALaApi, ErrorDeApi, pedirALaApi } from "@/lib/api/navegador"
 
 /**
  * Portal Clientes (lo que edita el equipo): con el servidor de datos o, sin él, las server
@@ -30,6 +30,10 @@ export async function guardarPortal(
   try {
     return await enviarALaApi(ruta(projectId), datos)
   } catch (error) {
+    // 409: otra persona publicó antes (versionDeObra). La pantalla ofrece ver lo último.
+    if (error instanceof ErrorDeApi && error.code === "version_cambiada") {
+      return { ok: false, error: error.message, versionCambiada: true }
+    }
     return comoResultado(error)
   }
 }

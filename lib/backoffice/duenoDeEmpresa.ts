@@ -4,43 +4,18 @@ type Resultado = { ok: true } | { ok: false; error: string }
 
 /** Nombrar dueño de una empresa. Solo para el servidor: quien llama ya comprobó el acceso. */
 
-async function validateUserCanBeCompanyOwner(
-  admin: ReturnType<typeof createAdminClient>,
-  userId: string,
-  exceptCompanyId?: string,
-): Promise<Resultado> {
-  let query = admin
-    .from("company_members")
-    .select("company_id")
-    .eq("user_id", userId)
-    .eq("role", "owner")
-    .eq("status", "active")
-    .limit(1)
+/** Qué pasa con quien era dueño hasta ahora: sigue en la empresa como administrador, o sale. */
+export type DuenoAnterior = "admin" | "quitar"
 
-  if (exceptCompanyId) {
-    query = query.neq("company_id", exceptCompanyId)
-  }
-
-  const { data, error } = await query
-
-  if (error) {
-    return { ok: false, error: error.message }
-  }
-
-  if (data && data.length > 0) {
-    return {
-      ok: false,
-      error: "Este usuario ya es owner de otra empresa.",
-    }
-  }
-
-  return { ok: true }
-}
-
+/**
+ * Una persona puede ser dueña de varias empresas; cada empresa tiene un solo dueño (lo
+ * asegura la base con un índice único).
+ */
 export async function assignCompanyOwner(
   admin: ReturnType<typeof createAdminClient>,
   companyId: string,
   userId: string,
+  anterior: DuenoAnterior = "admin",
 ): Promise<Resultado> {
   const { data: profile, error: profileError } = await admin
     .from("profiles")
@@ -56,20 +31,11 @@ export async function assignCompanyOwner(
     return { ok: false, error: "No encontramos ese usuario." }
   }
 
-  const ownerValidation = await validateUserCanBeCompanyOwner(
-    admin,
-    userId,
-    companyId,
-  )
-  if (!ownerValidation.ok) {
-    return ownerValidation
-  }
-
-  // Cada empresa tiene un solo dueño: el actual pasa a administrador. Si lo que sigue falla, se
-  // le devuelve el lugar.
+  // Cada empresa tiene un solo dueño: el actual pasa a administrador o sale de la empresa.
+  // Si lo que sigue falla, se le devuelve el lugar.
   const { data: demoted, error: demoteError } = await admin
     .from("company_members")
-    .update({ role: "admin" })
+    .update(anterior === "quitar" ? { role: "admin", status: "disabled", disabled_at: new Date().toISOString() } : { role: "admin" })
     .eq("company_id", companyId)
     .eq("role", "owner")
     .eq("status", "active")
@@ -90,7 +56,7 @@ export async function assignCompanyOwner(
 
   if (error) {
     for (const row of demoted ?? []) {
-      await admin.from("company_members").update({ role: "owner" }).eq("id", row.id)
+      await admin.from("company_members").update({ role: "owner", status: "active", disabled_at: null }).eq("id", row.id)
     }
     return { ok: false, error: error.message }
   }

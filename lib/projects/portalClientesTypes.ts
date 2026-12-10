@@ -59,8 +59,10 @@ export type SavePortalClientesInput = {
   milestones: PortalMilestoneSaveInput[]
   removedNewsIds: string[]
   removedMilestoneIds: string[]
+  /** Versión del portal de la que partió quien edita (lib/projects/versionDeObra.ts). */
+  version?: number
 }
 
 export type SavePortalClientesResult =
-  | { ok: true; data: PortalClientesData }
-  | { ok: false; error: string }
+  | { ok: true; data: PortalClientesData; version?: number }
+  | { ok: false; error: string; versionCambiada?: true }

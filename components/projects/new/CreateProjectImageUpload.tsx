@@ -1,6 +1,9 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
+import { ImageUp, Trash2 } from "lucide-react"
+import { Button } from "@/library/atoms/button/Button"
+import { Icon } from "@/library/atoms/icon/Icon"
 import { Spinner } from "@/library/atoms/spinner/Spinner"
 import { Field } from "@/library/molecules/field/Field"
 import { FileField, type FileItem } from "@/library/molecules/file-field/FileField"
@@ -24,7 +27,7 @@ const COVER_ID = "imagen-de-la-obra"
 /**
  * Imagen de portada de la obra (opcional). Se elige o se arrastra; antes de guardarla se
  * comprime en el navegador. Muestra la imagen nueva o, si no hay, la que ya tenía el
- * borrador; para cambiarla se quita y se elige otra.
+ * borrador, grande, con «Reemplazar» y «Quitar» debajo.
  */
 export function CreateProjectImageUpload({
   value,
@@ -35,6 +38,7 @@ export function CreateProjectImageUpload({
 }: CreateProjectImageUploadProps) {
   const [processing, setProcessing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const elegirOtra = useRef<HTMLInputElement>(null)
 
   const previewUrl = value?.previewUrl ?? existingCoverUrl
   const files = useMemo<FileItem[]>(
@@ -95,16 +99,50 @@ export function CreateProjectImageUpload({
         ) : undefined
       }
     >
-      <FileField
-        files={files}
-        onAdd={(added) => void handleFile(added[0])}
-        onRemove={handleRemove}
-        accept={ACCEPT}
-        acceptLabel="JPG, PNG, WebP o HEIC"
-        maxSizeMB={20}
-        maxFiles={1}
-        disabled={disabled || processing}
-      />
+      {previewUrl ? (
+        <div className="flex flex-col gap-snug">
+          <div className="overflow-hidden rounded-control border border-line bg-canvas-sunken">
+            {/* eslint-disable-next-line @next/next/no-img-element -- vista previa local o del almacenamiento */}
+            <img src={previewUrl} alt="Imagen de la obra" className="aspect-video w-full object-cover" />
+          </div>
+          <div className="flex flex-wrap gap-compact">
+            <Button
+              variant="outline"
+              size="compact"
+              disabled={disabled || processing}
+              onClick={() => elegirOtra.current?.click()}
+            >
+              <Icon icon={ImageUp} /> Reemplazar
+            </Button>
+            <Button variant="ghost" size="compact" disabled={disabled || processing} onClick={handleRemove}>
+              <Icon icon={Trash2} /> Quitar
+            </Button>
+          </div>
+          <input
+            ref={elegirOtra}
+            type="file"
+            accept={ACCEPT}
+            tabIndex={-1}
+            aria-hidden
+            className="sr-only"
+            onChange={(event) => {
+              void handleFile(event.target.files?.[0])
+              event.target.value = ""
+            }}
+          />
+        </div>
+      ) : (
+        <FileField
+          files={files}
+          onAdd={(added) => void handleFile(added[0])}
+          onRemove={handleRemove}
+          accept={ACCEPT}
+          acceptLabel="JPG, PNG, WebP o HEIC"
+          maxSizeMB={20}
+          maxFiles={1}
+          disabled={disabled || processing}
+        />
+      )}
     </Field>
   )
 }

@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { HardHat, Plus } from "lucide-react"
 
-import { getFichaDeUsuario } from "@/app/backoffice/fichas"
+import { leerFichaDeUsuario } from "@/lib/api/backoffice"
 import { AccionesDeUsuario } from "@/app/backoffice/usuarios/AccionesDeUsuario"
 import { nombreDeUsuario } from "@/app/backoffice/usuarios/nombreDeUsuario"
 import { DatoDeFicha, EncabezadoDeFicha, EstadoDeFicha } from "@/components/backoffice-shell/Ficha"
@@ -22,7 +22,7 @@ import { formatArgentinaTableDate } from "@/lib/datetime/argentinaDateTime"
 
 export function FichaDeUsuario({ id }: { id: string }) {
   const [vinculando, setVinculando] = useState(false)
-  const query = useQuery({ queryKey: [...backofficeQueryKeys.all, "ficha-usuario", id], queryFn: () => getFichaDeUsuario(id) })
+  const query = useQuery({ queryKey: [...backofficeQueryKeys.all, "ficha-usuario", id], queryFn: () => leerFichaDeUsuario(id) })
   return (
     <EstadoDeFicha tipo="usuarios" query={query}>
       {({ usuario, obras, invitaciones }) => (

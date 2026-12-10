@@ -4,28 +4,31 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import NextLink from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
-import { ArrowLeft } from "lucide-react"
+import { LogOut } from "lucide-react"
 
+import { Button } from "@/library/atoms/button/Button"
 import { Icon } from "@/library/atoms/icon/Icon"
+import { Logo } from "@/library/atoms/logo/Logo"
+import { WizardLayout } from "@/library/layouts/wizard/WizardLayout"
+import { Topbar } from "@/library/organisms/topbar/Topbar"
+import { Stepper, WizardFooter } from "@/library/organisms/wizard/Wizard"
 import { cn } from "@/library/lib/cn"
 import { ConfirmDialog } from "@/library/molecules/confirm-dialog/ConfirmDialog"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { useAppRouteNavigation } from "@/components/navigation/AppRouteLoadingProvider"
 import { getAppRouteLoadingType } from "@/lib/navigation/appRouteLoading"
 import { crearObra, guardarBorrador, leerBorrador, superficieDelPlan } from "@/lib/api/obraNueva"
-import { CreateProjectStageStep } from "@/components/projects/new/CreateProjectStageStep"
 import { CreateProjectSuccessPanel } from "@/components/projects/new/CreateProjectSuccessPanel"
-import { CreateProjectStepper } from "@/components/projects/new/CreateProjectStepper"
-import { CreateProjectWizardFooter } from "@/components/projects/new/CreateProjectWizardFooter"
 import { CreateProjectBasicInfoStep } from "@/components/projects/new/steps/CreateProjectBasicInfoStep"
 import { CreateProjectStructureStep } from "@/components/projects/new/steps/CreateProjectStructureStep"
 import { CreateProjectTasksStep } from "@/components/projects/new/steps/CreateProjectTasksStep"
 import { CreateProjectTeamStep } from "@/components/projects/new/steps/CreateProjectTeamStep"
-import { CreateProjectUnitTasksStep } from "@/components/projects/new/steps/CreateProjectUnitTasksStep"
 import { CreateProjectWorkStatusStep } from "@/components/projects/new/steps/CreateProjectWorkStatusStep"
+import { CreateProjectReviewStep } from "@/components/projects/new/steps/CreateProjectReviewStep"
+import { InterruptorDeDiseno } from "@/components/disenio-anterior/InterruptorDeDiseno"
 import {
   getCreateProjectStepConfig,
-  getCreateProjectStepperState,
+  getCreateProjectStepperSteps,
   getDraftSaveConfirmMessage,
   getNextCreateProjectStepId,
   getPreviousCreateProjectStepId,
@@ -66,26 +69,27 @@ type CreatedProject = {
 
 const HOME_HREF = "/home"
 
-/** «Volver» al inicio, con la misma pantalla de carga que el resto de la navegación. */
-function BackToHomeLink() {
+/** «Salir» al inicio, con la misma pantalla de carga que el resto de la navegación. */
+function SalirAlInicio() {
   const { navigate } = useAppRouteNavigation()
   const usesRouteLoading = getAppRouteLoadingType(HOME_HREF) !== null
 
   return (
-    <NextLink
-      href={HOME_HREF}
-      onClick={
-        usesRouteLoading
-          ? (event) => {
-              event.preventDefault()
-              navigate(HOME_HREF)
-            }
-          : undefined
-      }
-      className="focus-ring flex items-center gap-related self-start rounded-box text-reading text-ink-muted hover:text-ink"
-    >
-      <Icon icon={ArrowLeft} /> Volver
-    </NextLink>
+    <Button variant="ghost" size="compact" asChild>
+      <NextLink
+        href={HOME_HREF}
+        onClick={
+          usesRouteLoading
+            ? (event) => {
+                event.preventDefault()
+                navigate(HOME_HREF)
+              }
+            : undefined
+        }
+      >
+        <Icon icon={LogOut} /> Salir
+      </NextLink>
+    </Button>
   )
 }
 
@@ -98,7 +102,6 @@ export function CreateNewProjectView() {
   const [draftProjectId, setDraftProjectId] = useState<string | null>(initialProjectId)
   // El id que va a tener la obra si todavía no está guardada: repetir el pedido no la duplica.
   const [nuevoId] = useState(() => crypto.randomUUID())
-  const [phase, setPhase] = useState<"stage" | "wizard">("stage")
   const [activeStepId, setActiveStepId] = useState<CreateProjectStepId>("basic")
   const [draft, setDraft] = useState<CreateProjectDraft>(createEmptyProjectDraft)
   const [coverImage, setCoverImage] = useState<ProjectCoverImageDraft | null>(null)
@@ -126,7 +129,8 @@ export function CreateNewProjectView() {
   const isSuccess = createdProject !== null
 
   const activeStep = getCreateProjectStepConfig(activeStepId)
-  const stepperState = getCreateProjectStepperState(activeStepId, draft.workStage)
+  const pasos = getCreateProjectStepperSteps(draft.workStage)
+  const pasoActual = Math.max(0, pasos.findIndex((paso) => paso.id === activeStepId))
   const draftSaveConfirmMessage = useMemo(
     () => getDraftSaveConfirmMessage(activeStepId),
     [activeStepId],
@@ -149,16 +153,12 @@ export function CreateNewProjectView() {
   // Al cambiar de paso, el foco va al título del paso nuevo: el lector de pantalla lo
   // anuncia y el teclado sigue desde ahí (no se queda en el botón Siguiente).
   useEffect(() => {
-    if (phase !== "wizard") {
-      hasShownStep.current = false
-      return
-    }
     if (!hasShownStep.current) {
       hasShownStep.current = true
       return
     }
     stepHeadingRef.current?.focus()
-  }, [activeStepId, phase])
+  }, [activeStepId])
 
   const focusPlanSurfaceLimit = useCallback(() => {
     pendingSurfaceBannerScroll.current = true
@@ -243,7 +243,6 @@ export function CreateNewProjectView() {
 
       setDraftProjectId(result.projectId)
       setDraft(result.draft)
-      setPhase("stage")
       setActiveStepId("basic")
       setExistingCoverUrl(result.coverUrl)
       setIsLoadingDraft(false)
@@ -280,7 +279,7 @@ export function CreateNewProjectView() {
       const result = await guardarBorrador({
         nuevoId,
         draft,
-        phase,
+        phase: "wizard",
         activeStepId,
         projectId: draftProjectId,
       })
@@ -415,7 +414,7 @@ export function CreateNewProjectView() {
       return
     }
 
-    if (activeStepId === "team") {
+    if (activeStepId === "review") {
       void handleSubmit()
       return
     }
@@ -427,21 +426,10 @@ export function CreateNewProjectView() {
   }
 
   const handleBack = () => {
-    if (activeStepId === "basic") {
-      setPhase("stage")
-      return
-    }
-
     const previousStepId = getPreviousCreateProjectStepId(activeStepId, draft.workStage)
     if (previousStepId) {
       setActiveStepId(previousStepId)
     }
-  }
-
-  const handleStartWizard = () => {
-    setPhase("wizard")
-    setActiveStepId("basic")
-    window.scrollTo({ top: 0, behavior: "smooth" })
   }
 
   const renderStepContent = () => {
@@ -472,12 +460,12 @@ export function CreateNewProjectView() {
         )
       case "tasks":
         return <CreateProjectTasksStep draft={draft} onChange={updateDraft} />
-      case "unit-tasks":
-        return <CreateProjectUnitTasksStep draft={draft} onChange={updateDraft} />
       case "work-status":
         return <CreateProjectWorkStatusStep draft={draft} onChange={updateDraft} />
       case "team":
         return <CreateProjectTeamStep draft={draft} onChange={updateDraft} />
+      case "review":
+        return <CreateProjectReviewStep draft={draft} onEdit={setActiveStepId} />
       default:
         return null
     }
@@ -487,75 +475,68 @@ export function CreateNewProjectView() {
     return <CreateProjectLoadingScreen />
   }
 
-  if (phase === "stage" && !isSuccess) {
-    return (
-      <CreateProjectStageStep
-        value={draft.workStage}
-        onChange={(workStage) => updateDraft({ workStage })}
-        onContinue={handleStartWizard}
-      />
-    )
-  }
-
   return (
-    <main
-      id="contenido"
-      className="min-h-dvh bg-canvas px-group pt-chapter pb-16 text-ink sm:px-block"
-    >
-      <div className="mx-auto flex max-w-224 flex-col gap-block">
-        <header className="flex flex-col gap-compact">
-          <BackToHomeLink />
-          <h1 className="text-heading">Crear nueva obra</h1>
-          <p className="text-body text-ink-muted">Configurá los detalles de tu nueva obra.</p>
-        </header>
-
-        <CreateProjectStepper
-          steps={stepperState.steps}
-          activeStepperIndex={stepperState.activeStepperIndex}
-          partialConnectorAfterIndex={stepperState.partialConnectorAfterIndex}
+    <WizardLayout
+      topbar={
+        <Topbar
+          start={<Logo size="sm" />}
+          title="Nueva obra"
+          end={<SalirAlInicio />}
         />
-
-        <section
-          aria-labelledby="create-project-form-title"
-          aria-hidden={isSuccess || undefined}
-          className={cn(
-            "motion-color rounded-surface border border-line bg-canvas-raised p-group shadow-hint sm:p-8.25",
-            (isSuccess || showDraftSavedModal) && "pointer-events-none opacity-40",
-          )}
-        >
-          <h2
-            id="create-project-form-title"
-            ref={stepHeadingRef}
-            tabIndex={-1}
-            className="mb-block text-section font-regular outline-none"
-          >
+      }
+      steps={
+        <div className="flex flex-col gap-block">
+          <Stepper
+            steps={pasos.map((paso) => ({ id: paso.id, label: paso.label, description: paso.description }))}
+            current={pasoActual}
+            onStepClick={(indice) => setActiveStepId(pasos[indice].id)}
+          />
+          {/* Temporal, mientras el cliente valida la propuesta. */}
+          <InterruptorDeDiseno className="hidden self-start md:block" />
+        </div>
+      }
+      footer={
+        !isSuccess ? (
+          <WizardFooter
+            current={pasoActual}
+            total={pasos.length}
+            finishLabel="Crear obra"
+            loading={isSubmitting}
+            onBack={handleBack}
+            onNext={handleNext}
+            secondary={
+              <Button
+                variant="ghost"
+                loading={isSavingDraft}
+                loadingLabel="Guardando"
+                disabled={isSubmitting}
+                onClick={() => setSaveDraftDialogOpen(true)}
+              >
+                Guardar borrador
+              </Button>
+            }
+          />
+        ) : null
+      }
+    >
+      <div
+        aria-hidden={isSuccess || undefined}
+        className={cn("flex flex-col gap-block", (isSuccess || showDraftSavedModal) && "pointer-events-none opacity-40")}
+      >
+        <div className="flex flex-col gap-related">
+          <h1 ref={stepHeadingRef} tabIndex={-1} className="text-title outline-none">
             {activeStep.sectionTitle}
-          </h2>
+          </h1>
+          <p className="text-body text-ink-muted">{activeStep.description}</p>
+        </div>
 
-          {renderStepContent()}
-        </section>
+        {renderStepContent()}
 
         {submitError ? <Notice tone="danger">{submitError}</Notice> : null}
-
-        {!isSuccess ? (
-          <CreateProjectWizardFooter
-            canGoBack
-            isLastStep={activeStepId === "team"}
-            isSubmitting={isSubmitting}
-            isSavingDraft={isSavingDraft}
-            disableContinue={Boolean(planSurfaceLimitError)}
-            onBack={handleBack}
-            onSaveDraft={() => setSaveDraftDialogOpen(true)}
-            onNext={handleNext}
-          />
-        ) : null}
       </div>
 
       {createdProject ? (
-        <CreateProjectSuccessPanel
-          projectId={createdProject.id}
-          projectName={createdProject.name}
-        />
+        <CreateProjectSuccessPanel projectId={createdProject.id} projectName={createdProject.name} />
       ) : null}
 
       <ConfirmDialog
@@ -569,6 +550,6 @@ export function CreateNewProjectView() {
       />
 
       <CreateProjectDraftSavedModal open={showDraftSavedModal} />
-    </main>
+    </WizardLayout>
   )
 }

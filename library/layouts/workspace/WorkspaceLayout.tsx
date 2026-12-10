@@ -2,6 +2,12 @@ import type { ReactNode } from "react"
 import { cn } from "../../lib/cn"
 import { MAIN_ID, SkipLink } from "../skip-link"
 
+/**
+ * Lugar fijo al pie, debajo del área que scrollea: la pantalla pone ahí su barra de guardar
+ * (con un portal), que así queda siempre abajo aunque haya poco contenido.
+ */
+export const PIE_ID = "pie-del-contenido"
+
 export type WorkspaceLayoutProps = {
   /** El menú lateral (Sidebar). Se ve desde 1024 px; abajo de eso va en el topbar con un Sheet. */
   sidebar?: ReactNode
@@ -51,6 +57,7 @@ export function WorkspaceLayout({ sidebar, topbar, header, toolbar, aside, width
             )}
           </div>
         </main>
+        <div id={PIE_ID} className="shrink-0" />
       </div>
     </div>
   )

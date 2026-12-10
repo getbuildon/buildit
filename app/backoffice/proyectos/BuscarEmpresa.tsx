@@ -1,9 +1,9 @@
 "use client"
 
+import { buscarEmpresas } from "@/lib/api/backoffice"
 import { useEffect, useState } from "react"
 import { Plus, Search, X } from "lucide-react"
 
-import { searchBackofficeProjectCompanyCandidates } from "@/app/backoffice/proyectos/actions"
 import { Button } from "@/library/atoms/button/Button"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Icon } from "@/library/atoms/icon/Icon"
@@ -31,7 +31,7 @@ export function BuscarEmpresa({ valor, onElegir, error, opcional = false, onCrea
     if (valor || termino.length < 2) return
     let vigente = true
     const reloj = window.setTimeout(() => {
-      searchBackofficeProjectCompanyCandidates(termino).then(
+      buscarEmpresas(termino).then(
         (empresas) => vigente && setResultado({ de: termino, empresas, fallo: false }),
         () => vigente && setResultado({ de: termino, empresas: [], fallo: true }),
       )

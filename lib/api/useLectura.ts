@@ -1,9 +1,10 @@
 "use client"
 
+import { frescuraCon } from "@/lib/api/canal"
 import { useQuery, useQueryClient, type QueryClient, type UseQueryResult } from "@tanstack/react-query"
 
 import { guardarCopia, leerCopia } from "@/lib/api/disco"
-import { ErrorDeApi, pedirALaApi } from "@/lib/api/navegador"
+import { ErrorDeApi, pedirALaApi, reintentarLectura } from "@/lib/api/navegador"
 
 type ConVersion<T> = ({ sinCambios: true } | ({ sinCambios?: undefined } & T)) & { version: string }
 
@@ -21,20 +22,26 @@ type OpcionesDeLectura = {
 /** Lee del servidor de datos con la copia del dispositivo. Lo comparten useLectura y la precarga. */
 async function leerConCopia<T extends object>(
   queryClient: QueryClient,
-  { clave, ruta, userId }: Pick<OpcionesDeLectura, "clave" | "ruta" | "userId">,
-  signal: AbortSignal,
+  { clave, ruta, userId, frescoMs }: Pick<OpcionesDeLectura, "clave" | "ruta" | "userId" | "frescoMs">,
 ): Promise<T> {
   const claveDeDisco = clave.join("/")
   const copia = await leerCopia<T>(userId, claveDeDisco)
-  if (copia && queryClient.getQueryData(clave) === undefined) {
-    queryClient.setQueryData(clave, copia.datos)
-  }
-  const desde = copia ? `?desde=${encodeURIComponent(copia.version)}` : ""
-  const respuesta = await pedirALaApi<ConVersion<T>>(`${ruta}${desde}`, { signal })
+  const primeraVez = queryClient.getQueryData(clave) === undefined
+  // Recién abierta la página (nada en memoria) con una copia de menos de `frescoMs`: vale tal
+  // cual, sin preguntar (por ejemplo, al volver del backoffice). Si ya había algo en memoria,
+  // es que se pidió de nuevo a propósito (venció, o el canal avisó un cambio): se pregunta.
+  if (copia && primeraVez && Date.now() - copia.guardado < frescoMs) return copia.datos
+  if (copia && primeraVez) queryClient.setQueryData(clave, copia.datos)
+  const respuesta = await pedirALaApi<ConVersion<T>>(ruta, { desde: copia?.version })
   if (respuesta.sinCambios) {
-    if (copia) return copia.datos
+    // Se confirmó que sigue vigente: se renueva la hora de la copia (la próxima carga de la
+    // página la usa sin preguntar si es de hace menos de `frescoMs`).
+    if (copia) {
+      void guardarCopia(userId, claveDeDisco, copia.version, copia.datos)
+      return copia.datos
+    }
     // El servidor dijo "sin cambios" pero la copia ya no está: se pide entero.
-    const entera = await pedirALaApi<ConVersion<T>>(ruta, { signal })
+    const entera = await pedirALaApi<ConVersion<T>>(ruta)
     if (entera.sinCambios) throw new ErrorDeApi(502, "respuesta", "Algo salió mal. Probá de nuevo.")
     return guardar(entera)
   }
@@ -55,7 +62,7 @@ export function precargarLectura<T extends object>(queryClient: QueryClient, opc
     gcTime: 30 * 60_000,
     retry: false,
     networkMode: "always",
-    queryFn: ({ signal }) => leerConCopia<T>(queryClient, opciones, signal),
+    queryFn: () => leerConCopia<T>(queryClient, opciones),
   })
 }
 
@@ -77,16 +84,21 @@ export function useLectura<T extends object>(opciones: OpcionesDeLectura): UseQu
   return useQuery<T, ErrorDeApi>({
     queryKey: clave,
     enabled: habilitada && Boolean(userId),
-    staleTime: frescoMs,
+    // Con el canal en vivo conectado, lo de la obra no se vuelve a pedir al navegar.
+    staleTime: frescuraCon(clave, frescoMs),
     // En memoria media hora después de salir de la pantalla: volver muestra el contenido al
     // instante, sin el esqueleto de leer la copia del disco.
     gcTime: 30 * 60_000,
     // Corre aunque el navegador diga "sin conexión": hay que llegar a leer la copia.
     networkMode: "always",
-    // Sin reintentos en lo que no se arregla solo (sesión, permisos, no existe); con espera creciente en el resto.
-    retry: (intentos, error) => error.esDeRed && error.status !== 0 && intentos < 2,
+    // Reintenta solo lo de red (también sin respuesta), con espera creciente: lib/api/navegador.ts.
+    retry: (intentos, error) => reintentarLectura(intentos, error),
     retryDelay: (intento) => Math.min(1_000 * 2 ** intento, 8_000),
     refetchOnReconnect: "always",
-    queryFn: ({ signal }) => leerConCopia<T>(queryClient, { clave, ruta, userId }, signal),
+    // Sin cancelar al desarmar la pantalla: si se vuelve a armar (navegar rápido, o React en
+    // desarrollo, que arma dos veces), reusa el pedido que ya está en camino en vez de mandar
+    // otro. La respuesta queda guardada igual. (Pasar `signal` hacía que cada desarme cancelara
+    // y repitiera: el servidor atendía los dos.)
+    queryFn: () => leerConCopia<T>(queryClient, { clave, ruta, userId, frescoMs }),
   })
 }

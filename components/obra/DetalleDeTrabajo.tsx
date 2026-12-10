@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 
 import { Badge } from "@/library/atoms/badge/Badge"
 import { Button } from "@/library/atoms/button/Button"
@@ -33,6 +33,7 @@ import {
   type TrabajoDiarioTaskDetail,
   type TrabajoDiarioTaskHistoryStatus,
 } from "@/app/project/[projectId]/trabajo-diario/actions"
+import { SubtareasDelLocal } from "@/components/obra/detalle/SubtareasDelLocal"
 import { useStrictProjectPermission } from "@/components/project-shell/ProjectAccessProvider"
 import { useToast } from "@/components/ui/toast"
 import { useAuth } from "@/context/AuthContextSupabase"
@@ -95,11 +96,14 @@ function Galeria({
   titulo,
   descripcion,
   alCerrar,
+  alFallarUnaFoto,
 }: {
   fotos: TrabajoDiarioTaskAttachment[]
   titulo: string
   descripcion?: string
   alCerrar: () => void
+  /** Una foto no cargó (probablemente venció su enlace): pedir enlaces nuevos. */
+  alFallarUnaFoto: () => void
 }) {
   return (
     <Dialog open={fotos.length > 0} onOpenChange={(abierto) => !abierto && alCerrar()}>
@@ -109,7 +113,12 @@ function Galeria({
             <li key={foto.id}>
               <a href={foto.signedUrl} target="_blank" rel="noopener noreferrer" className="focus-ring block rounded-control">
                 {/* eslint-disable-next-line @next/next/no-img-element -- enlaces firmados, sin optimizar */}
-                <img src={foto.signedUrl} alt={foto.fileName} className="aspect-4/3 w-full rounded-control bg-canvas-sunken object-cover" />
+                <img
+                  src={foto.signedUrl}
+                  alt={foto.fileName}
+                  onError={alFallarUnaFoto}
+                  className="aspect-4/3 w-full rounded-control bg-canvas-sunken object-cover"
+                />
                 <span className="sr-only">(se abre en otra pestaña)</span>
               </a>
             </li>
@@ -170,6 +179,7 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
   const { user } = useAuth()
   const puedeEditar = useStrictProjectPermission("editTasks")
   const puedeCertificar = useStrictProjectPermission("certifyTasks")
+  const puedeTildar = useStrictProjectPermission("loadProgress")
   const { detalle, crudos, error: falloLaLectura, reintentar, releer } = useDetalle(projectId, entryId, open)
 
   const [modo, setModo] = useState<"ver" | "editar">("ver")
@@ -182,6 +192,23 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
   const [estadoDelGuardado, setEstadoDelGuardado] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [galeria, setGaleria] = useState<{ fotos: TrabajoDiarioTaskAttachment[]; titulo: string; descripcion?: string } | null>(null)
+  // Las fotos de la galería, con los enlaces de la última lectura (si se renovaron, los nuevos).
+  const fotosDeLaGaleria = useMemo(() => {
+    if (!galeria) return []
+    const vigentes = new Map(
+      [...(detalle?.attachments ?? []), ...(detalle?.history ?? []).flatMap((item) => item.attachments)].map((f) => [f.id, f]),
+    )
+    return galeria.fotos.map((foto) => vigentes.get(foto.id) ?? foto)
+  }, [galeria, detalle])
+  // Los enlaces de las fotos vencen a la hora: si una no carga, se piden enlaces nuevos una
+  // vez (no más de una por minuto, para no insistir si la foto de verdad no existe).
+  const renovadoEn = useRef(0)
+  const renovarEnlaces = () => {
+    const ahora = Date.now()
+    if (ahora - renovadoEn.current < 60_000) return
+    renovadoEn.current = ahora
+    releer()
+  }
   const [certificando, setCertificando] = useState(false)
   const [notas, setNotas] = useState("")
   const [enviandoCertificacion, setEnviandoCertificacion] = useState(false)
@@ -409,6 +436,23 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
                 <p className="text-meta text-ink-muted">Rubro</p>
                 <p className="text-label">{detalle.rubroName}</p>
               </div>
+              {detalle.taskId ? (
+                <SubtareasDelLocal
+                  projectId={projectId}
+                  unitId={detalle.unitId}
+                  taskId={detalle.taskId}
+                  puedeTildar={puedeTildar}
+                  tareaCompleta={detalle.status === "Completado" || detalle.status === "Certificada"}
+                  onCompletarTarea={
+                    puedeCambiarEstado
+                      ? () => {
+                          setEstado("completed")
+                          setModo("editar")
+                        }
+                      : undefined
+                  }
+                />
+              ) : null}
               <div className="flex flex-col gap-1.5">
                 <p className="text-meta text-ink-muted">Comentarios</p>
                 <p className="rounded-control bg-canvas-sunken px-group py-snug text-body whitespace-pre-wrap">
@@ -557,7 +601,8 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
       </Dialog>
 
       <Galeria
-        fotos={galeria?.fotos ?? []}
+        fotos={fotosDeLaGaleria}
+        alFallarUnaFoto={renovarEnlaces}
         titulo={galeria?.titulo ?? ""}
         descripcion={galeria?.descripcion}
         alCerrar={() => setGaleria(null)}

@@ -62,12 +62,13 @@
   --type-meta-leading: 1.0625rem; /* 17px */
   --type-meta-weight: var(--font-weight-regular);
   --type-meta-tracking: 0;
-  /* Mínimo: badges y contadores. Nunca un párrafo. */
+  /* Mínimo: badges y contadores. Nunca un párrafo. 12px es el piso de la librería: más
+     chico cuesta leerlo (sobre todo en gris, en el celular y al sol). */
   --type-micro-font: var(--font-ui);
-  --type-micro-size: 0.625rem;
-  --type-micro-leading: 0.875rem; /* 14px */
+  --type-micro-size: 0.75rem;
+  --type-micro-leading: 1rem; /* 16px */
   --type-micro-weight: var(--font-weight-medium);
-  --type-micro-tracking: 0.02em;
+  --type-micro-tracking: 0.01em;
   /* Dato que decide: avance, totales */
   --type-metric-font: var(--font-display);
   --type-metric-size: 2.25rem;

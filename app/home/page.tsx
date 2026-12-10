@@ -154,10 +154,7 @@ function HomeConApi() {
         sinNada
           ? {
               mensaje: arranque.error?.message ?? "No pudimos cargar tus obras.",
-              reintentar: () => {
-                void arranque.refetch()
-                void progreso.refetch()
-              },
+              reintentar: () => Promise.all([arranque.refetch(), progreso.refetch()]),
             }
           : null
       }

@@ -239,7 +239,7 @@ function invitationKindFromRoleSlug(roleSlug: string | null): ProjectInvitationE
   return roleSlug === PROJECT_ROLE_SLUG.Cliente ? "client" : "team"
 }
 
-async function loadInvitationUnitLabels(
+export async function loadInvitationUnitLabels(
   admin: SupabaseClient,
   invitationId: string,
 ): Promise<string[]> {

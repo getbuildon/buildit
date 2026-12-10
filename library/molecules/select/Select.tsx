@@ -1,5 +1,6 @@
 import * as SelectPrimitive from "@radix-ui/react-select"
 import { Check, ChevronDown } from "lucide-react"
+import type { LucideIcon } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 import { cn } from "../../lib/cn"
 import { fieldStyles } from "../../atoms/input/Input"
@@ -10,6 +11,8 @@ export type SelectProps = Omit<ComponentProps<typeof SelectPrimitive.Root>, "chi
   placeholder?: string
   size?: "compact" | "default"
   invalid?: boolean
+  /** Ícono a la izquierda, como el calendario del selector de fechas: dice qué se elige. */
+  icon?: LucideIcon
   /** id y aria-* van al botón que abre la lista: sirve dentro de un Field. */
   id?: string
   "aria-label"?: string
@@ -29,6 +32,7 @@ export function Select({
   placeholder = "Elegí una opción",
   size,
   invalid,
+  icon,
   id,
   className,
   "aria-label": ariaLabel,
@@ -52,7 +56,8 @@ export function Select({
           className,
         )}
       >
-        <span className="truncate">
+        {icon ? <Icon icon={icon} className="text-ink-muted" /> : null}
+        <span className={cn("truncate", icon && "min-w-0 flex-1")}>
           <SelectPrimitive.Value placeholder={placeholder} />
         </span>
         <SelectPrimitive.Icon asChild>

@@ -32,6 +32,9 @@ export const claves = {
   /** El detalle de un trabajo cargado (estado, comentarios, fotos, historial). */
   detalleDeAvance: (userId: string, obraId: string, avanceId: string) =>
     ["api", userId, "obras", obraId, "avances", avanceId] as const,
+  /** Las subtareas de una tarea en un local y su último tilde. */
+  subtareasDelLocal: (userId: string, obraId: string, unidadId: string, tareaId: string) =>
+    ["api", userId, "obras", obraId, "locales", unidadId, "tareas", tareaId, "subtareas"] as const,
 }
 
 /** Cuánto vale cada lectura antes de volver a preguntarle al servidor. */
@@ -52,6 +55,11 @@ export const FRESCO_MS = {
   portalDeObra: 60_000,
   miUnidad: 60_000,
   empresa: 60_000,
-  /** Los enlaces de las fotos valen una hora: se renuevan bastante antes. */
-  detalleDeAvance: 5 * 60_000,
+  /**
+   * Los enlaces de las fotos valen una hora (src/rutas/detalle.ts del Worker): al abrir el
+   * detalle se renuevan si tienen más de 45 min. Los cambios del avance llegan por el canal.
+   */
+  detalleDeAvance: 45 * 60_000,
+  /** Cambia cuando alguien tilda (y al abrir la tarea se vuelve a mirar). */
+  subtareasDelLocal: 30_000,
 }

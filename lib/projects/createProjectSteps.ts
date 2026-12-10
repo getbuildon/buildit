@@ -1,5 +1,6 @@
 import {
   Building2,
+  ClipboardCheck,
   ClipboardList,
   Layers,
   Loader,
@@ -16,6 +17,7 @@ export const CREATE_PROJECT_STEP_IDS = [
   "unit-tasks",
   "work-status",
   "team",
+  "review",
 ] as const
 
 export type CreateProjectStepId = (typeof CREATE_PROJECT_STEP_IDS)[number]
@@ -25,59 +27,40 @@ export type CreateProjectStepConfig = {
   label: string
   icon: LucideIcon
   sectionTitle: string
+  /** Una línea bajo el nombre del paso, en la lista de pasos y bajo el título. */
+  description: string
 }
 
 export const CREATE_PROJECT_STEPS: CreateProjectStepConfig[] = [
-  {
-    id: "basic",
-    label: "Información Básica",
-    icon: Building2,
-    sectionTitle: "Información del Proyecto",
-  },
-  {
-    id: "structure",
-    label: "Configuración de Niveles y Locales",
-    icon: Layers,
-    sectionTitle: "Configuración de Niveles y Locales",
-  },
-  {
-    id: "tasks",
-    label: "Rubros y Tareas",
-    icon: Wrench,
-    sectionTitle: "Rubros y Tareas",
-  },
+  { id: "basic", label: "Datos de la obra", icon: Building2, sectionTitle: "Datos de la obra", description: "Nombre, lugar, fechas y etapa" },
+  { id: "structure", label: "Estructura", icon: Layers, sectionTitle: "Estructura", description: "Niveles y locales" },
+  { id: "tasks", label: "Rubros y tareas", icon: Wrench, sectionTitle: "Rubros y tareas", description: "Qué se hace y cuánto pesa" },
   {
     id: "unit-tasks",
-    label: "Asignación por Unidad",
+    label: "Rubros por local",
     icon: ClipboardList,
-    sectionTitle: "Revisar aplicación por unidad",
+    sectionTitle: "Rubros por local",
+    description: "Qué lleva cada local",
   },
-  {
-    id: "work-status",
-    label: "Estado actual\nde Obra",
-    icon: Loader,
-    sectionTitle: "Estado inicial de Obra",
-  },
-  {
-    id: "team",
-    label: "Equipo de Trabajo",
-    icon: Users,
-    sectionTitle: "Equipo de Trabajo",
-  },
+  { id: "work-status", label: "Estado actual", icon: Loader, sectionTitle: "Estado actual", description: "Lo que ya está hecho" },
+  { id: "team", label: "Equipo", icon: Users, sectionTitle: "Equipo", description: "Opcional" },
+  { id: "review", label: "Revisar y crear", icon: ClipboardCheck, sectionTitle: "Revisar y crear", description: "Todo de un vistazo" },
 ]
 
 const STEP_BY_ID = new Map(CREATE_PROJECT_STEPS.map((step) => [step.id, step]))
 
+// «Rubros por local» ya no es un paso: al crear, todas las tareas van a todos los locales
+// y lo que no corresponda se quita después en Configuración → Rubros por local.
 const HIDDEN_STEPPER_STEP_IDS = new Set<CreateProjectStepId>(["unit-tasks"])
 
 export function getCreateProjectFlowStepIds(
   workStage: ProjectWorkStage,
 ): CreateProjectStepId[] {
   if (workStage === "not_started") {
-    return ["basic", "structure", "tasks", "unit-tasks", "team"]
+    return ["basic", "structure", "tasks", "team", "review"]
   }
 
-  return ["basic", "structure", "tasks", "unit-tasks", "work-status", "team"]
+  return ["basic", "structure", "tasks", "work-status", "team", "review"]
 }
 
 /** Pasos visibles en el stepper según etapa de obra. */
@@ -180,11 +163,13 @@ export function getDraftSaveConfirmMessage(activeStepId: CreateProjectStepId): s
     case "tasks":
       return "Se guardarán los rubros y tareas en el borrador. Podrás retomar la configuración cuando quieras. ¿Deseás continuar?"
     case "unit-tasks":
-      return "Se guardará la asignación de tareas por unidad en el borrador. Podrás retomar la configuración cuando quieras. ¿Deseás continuar?"
+      return "Se guardará la asignación de tareas por local en el borrador. Podrás retomar la configuración cuando quieras. ¿Deseás continuar?"
     case "work-status":
       return "Se guardará el estado de obra en el borrador. Podrás retomar la configuración cuando quieras. ¿Deseás continuar?"
     case "team":
       return "Se guardará el equipo de trabajo en el borrador. Podrás retomar la configuración cuando quieras. ¿Deseás continuar?"
+    case "review":
+      return "Se guardará todo lo cargado en el borrador. Podrás retomar la configuración cuando quieras. ¿Deseás continuar?"
     default:
       return "Se guardará el borrador del proyecto con el progreso actual. Podrás retomar la configuración cuando quieras. ¿Deseás continuar?"
   }

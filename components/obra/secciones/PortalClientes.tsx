@@ -26,6 +26,8 @@ export function PortalClientesSection({ projectId }: { projectId: string }) {
       projectId={projectId}
       initialData={query.data.data}
       previewContext={query.data.previewContext}
+      portalVersion={query.data.portalVersion}
+      alVerLoUltimo={() => void query.refetch()}
       aviso={query.isError ? avisoDeCopia(query.error) : null}
     />
   )

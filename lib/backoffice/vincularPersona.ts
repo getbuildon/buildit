@@ -32,18 +32,6 @@ export async function revisarVinculos(admin: Admin, userId: string | null, v: Vi
       if (miembro?.status === "active" && miembro.role === "owner" && v.empresa.rol !== "owner") {
         return falla("La empresa debe tener al menos un owner.")
       }
-      if (v.empresa.rol === "owner") {
-        const { data: otra, error: e2 } = await admin
-          .from("company_members")
-          .select("company_id")
-          .eq("user_id", userId)
-          .eq("role", "owner")
-          .eq("status", "active")
-          .neq("company_id", v.empresa.id)
-          .limit(1)
-        if (e2) return falla(e2.message)
-        if (otra && otra.length > 0) return falla("Este usuario ya es owner de otra empresa.")
-      }
     }
   }
 

@@ -172,6 +172,7 @@ type RubroGroupData = {
       id: string
       name: string
       default_weight: number | null
+      subtasks?: Array<{ id: string; name: string }>
     }>
   }>
 }
@@ -246,6 +247,8 @@ export function buildConfigDraftFromProjectData(input: {
                 id: task.id,
                 name: task.name,
                 weightPercent: task.default_weight?.toString() || "",
+                // Sin la lista (lectura vieja) queda sin definir: al guardar no se tocan sus subtareas.
+                subtasks: task.subtasks?.map(({ id, name }) => ({ id, name })),
               })),
             }),
           ),

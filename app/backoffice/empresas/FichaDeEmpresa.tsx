@@ -6,7 +6,7 @@ import { HardHat, Pencil } from "lucide-react"
 
 import { DialogoDeEmpresa } from "@/app/backoffice/empresas/DialogoDeEmpresa"
 import { PersonasDeEmpresa } from "@/app/backoffice/empresas/PersonasDeEmpresa"
-import { getFichaDeEmpresa } from "@/app/backoffice/fichas"
+import { leerFichaDeEmpresa } from "@/lib/api/backoffice"
 import { EstadoDeObra } from "@/app/backoffice/proyectos/EstadoDeObra"
 import { DatoDeFicha, EncabezadoDeFicha, EstadoDeFicha } from "@/components/backoffice-shell/Ficha"
 import { LinkAFicha } from "@/components/backoffice-shell/LinkAFicha"
@@ -21,7 +21,7 @@ import { formatArgentinaTableDate } from "@/lib/datetime/argentinaDateTime"
 
 export function FichaDeEmpresa({ id }: { id: string }) {
   const [editando, setEditando] = useState(false)
-  const query = useQuery({ queryKey: [...backofficeQueryKeys.all, "ficha-empresa", id], queryFn: () => getFichaDeEmpresa(id) })
+  const query = useQuery({ queryKey: [...backofficeQueryKeys.all, "ficha-empresa", id], queryFn: () => leerFichaDeEmpresa(id) })
   return (
     <EstadoDeFicha tipo="empresas" query={query}>
       {({ empresa, obras, hayMas }) => (

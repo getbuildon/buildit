@@ -19,6 +19,13 @@ export function apiDisponible(): boolean {
   return API_URL.length > 0
 }
 
+/** Dirección del canal en vivo de una obra (WebSocket) y el token para abrirlo. */
+export async function datosDelCanal(obraId: string): Promise<{ url: string; token: string }> {
+  const token = await tokenDeLaSesion()
+  const url = `${API_URL.replace(/^http/, "ws")}/obras/${encodeURIComponent(obraId)}/canal`
+  return { url, token }
+}
+
 export class ErrorDeApi extends Error {
   constructor(
     /** 0 = no hubo respuesta (sin señal, corte por tiempo). */
@@ -38,6 +45,18 @@ export class ErrorDeApi extends Error {
 
 const SIN_SENAL = new ErrorDeApi(0, "red", "No pudimos conectarnos. Revisá tu conexión.")
 
+/**
+ * Cuántas veces se reintenta solo una lectura que falló. Lo que no se arregla solo (sesión,
+ * permisos, no existe) no se reintenta. Lo de red sí, hasta `maximo` veces: un corte corto,
+ * la red que recién vuelve o el servidor que tarda en responder. Si el dispositivo está sin
+ * señal no se insiste: queda la copia guardada y se vuelve a probar al reconectarse.
+ */
+export function reintentarLectura(intentos: number, error: ErrorDeApi, maximo = 2): boolean {
+  if (!error.esDeRed) return false
+  if (error.status === 0 && typeof navigator !== "undefined" && navigator.onLine === false) return false
+  return intentos < maximo
+}
+
 async function tokenDeLaSesion(): Promise<string> {
   // Sin señal no se puede renovar el token y supabase reintenta ~30 s: se corta acá.
   if (typeof navigator !== "undefined" && navigator.onLine === false) throw SIN_SENAL
@@ -53,7 +72,18 @@ async function tokenDeLaSesion(): Promise<string> {
   throw new ErrorDeApi(401, "sin_sesion", "Tu sesión venció. Volvé a iniciar sesión.")
 }
 
-export async function pedirALaApi<T>(ruta: string, opciones: { signal?: AbortSignal } = {}): Promise<T> {
+export async function pedirALaApi<T>(
+  ruta: string,
+  opciones: {
+    signal?: AbortSignal
+    /**
+     * Versión que ya se tiene: si no cambió, el servidor contesta «sin cambios». Va en un
+     * encabezado (no en la dirección) para que la dirección sea siempre la misma y el navegador
+     * reuse el permiso de CORS 2 h en vez de pedirlo de nuevo por cada versión.
+     */
+    desde?: string
+  } = {},
+): Promise<T> {
   if (!apiDisponible()) throw new ErrorDeApi(0, "sin_api", "El servidor de datos no está configurado.")
   const corte = new AbortController()
   const reloj = setTimeout(() => corte.abort(), CORTE_MS)
@@ -64,7 +94,10 @@ export async function pedirALaApi<T>(ruta: string, opciones: { signal?: AbortSig
   try {
     const token = await tokenDeLaSesion()
     respuesta = await fetch(`${API_URL}${ruta}`, {
-      headers: { authorization: `Bearer ${token}` },
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(opciones.desde ? { "x-buildon-desde": encodeURIComponent(opciones.desde) } : {}),
+      },
       signal: corte.signal,
       cache: "no-store",
     })

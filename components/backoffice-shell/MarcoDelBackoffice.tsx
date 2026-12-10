@@ -1,12 +1,11 @@
 "use client"
 
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { ChevronsUpDown, House, LogOut, Menu as IconoMenu, UserCircle } from "lucide-react"
 import { Suspense, use, useEffect, useState, type MouseEvent, type ReactNode } from "react"
 
-import { getTotalesDeCobranza } from "@/app/backoffice/clientes/datosDeCobranzas"
+import { leerTotalesDeCobranza } from "@/lib/api/backoffice"
 import {
   BackofficeNavigationProvider,
   matchesBackofficeNavHref,
@@ -43,7 +42,7 @@ function Secciones({ alNavegar }: { alNavegar?: () => void }) {
   const { navigate, pendingHref } = useBackofficeNavigation()
   const cobranzas = useQuery({
     queryKey: [...backofficeQueryKeys.all, "cobranzas"],
-    queryFn: () => getTotalesDeCobranza(),
+    queryFn: () => leerTotalesDeCobranza(),
     staleTime: BACKOFFICE_QUERY_STALE_MS,
     gcTime: BACKOFFICE_QUERY_GC_MS,
   })
@@ -62,9 +61,9 @@ function Secciones({ alNavegar }: { alNavegar?: () => void }) {
         }
         return (
           <SidebarItem key={item.segment} asChild icon={item.icon} active={activa} count={item.segment === "clientes" ? conDeuda : undefined}>
-            <Link href={href} onClick={ir}>
+            <a href={href} onClick={ir}>
               {item.label}
-            </Link>
+            </a>
           </SidebarItem>
         )
       })}
