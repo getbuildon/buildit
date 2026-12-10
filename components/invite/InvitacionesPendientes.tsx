@@ -40,7 +40,7 @@ function Texto({ invitacion }: { invitacion: MiInvitacionPendiente }) {
   )
 }
 
-function AvisoDeInvitacion({ invitacion, alRechazar }: { invitacion: MiInvitacionPendiente; alRechazar: () => void }) {
+function AvisoDeInvitacion({ invitacion, alResolver }: { invitacion: MiInvitacionPendiente; alResolver: () => void }) {
   const entrar = useEntrarALaObra()
   const toast = useToast()
   const [enCurso, setEnCurso] = useState<"aceptar" | "rechazar" | null>(null)
@@ -52,6 +52,8 @@ function AvisoDeInvitacion({ invitacion, alRechazar }: { invitacion: MiInvitacio
       error: "No pudimos aceptar la invitación. Probá de nuevo.",
     }))
     if (resultado.ok) {
+      // Se saca de la lista guardada antes de ir a la obra: si no, la obra la vuelve a mostrar.
+      alResolver()
       entrar(resultado.redirectTo)
       return
     }
@@ -71,7 +73,7 @@ function AvisoDeInvitacion({ invitacion, alRechazar }: { invitacion: MiInvitacio
       return
     }
     toast.success("Rechazaste la invitación.")
-    alRechazar()
+    alResolver()
   }
 
   return (
@@ -119,7 +121,9 @@ export function InvitacionesPendientes({ className }: { className?: string }) {
     queryKey: claveDeInvitaciones(userId),
     queryFn: getMisInvitacionesPendientes,
     enabled: Boolean(userId),
-    staleTime: 60_000,
+    // Siempre se pregunta de nuevo al servidor al aparecer: una invitación vieja no puede quedar a la vista.
+    staleTime: 0,
+    refetchOnMount: "always",
   })
 
   if (!data?.length) return null
@@ -132,7 +136,7 @@ export function InvitacionesPendientes({ className }: { className?: string }) {
   return (
     <div className={cn("flex w-full flex-col gap-snug text-left", className)}>
       {data.map((invitacion) => (
-        <AvisoDeInvitacion key={invitacion.id} invitacion={invitacion} alRechazar={() => sacar(invitacion.id)} />
+        <AvisoDeInvitacion key={invitacion.id} invitacion={invitacion} alResolver={() => sacar(invitacion.id)} />
       ))}
     </div>
   )
