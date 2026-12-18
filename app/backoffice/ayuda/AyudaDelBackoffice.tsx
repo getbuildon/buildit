@@ -1,15 +1,15 @@
 "use client"
 
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { CircleCheck, CircleHelp, EyeOff, ExternalLink, FilePlus2, MessageSquareWarning, MoreHorizontal, Pencil, Plus, SearchX, Trash2 } from "lucide-react"
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
+import { CircleCheck, CircleHelp, EyeOff, ExternalLink, FilePlus2, Mail, MessageSquareWarning, MoreHorizontal, Pencil, Plus, SearchX, Trash2 } from "lucide-react"
 import { useMemo, useState } from "react"
 
-import { borrarGuias, borrarTema, cambiarEstadoDeGuias, crearGuia, leerConsultasDeAyuda, guardarContactoDeAyuda, guardarTema, type DatosDeTema } from "@/app/backoffice/ayuda/actions"
+import { borrarBusquedasSinResultado, borrarComentariosDeAyuda, borrarConsultasDeAyuda, borrarGuias, borrarTema, cambiarEstadoDeGuias, crearGuia, leerBusquedasSinResultado, leerComentariosDeAyuda, leerConsultasDeAyuda, leerResumenDeMetricas, guardarContactoDeAyuda, guardarTema, type DatosDeTema, type Pagina } from "@/app/backoffice/ayuda/actions"
 import { irEnElBackoffice } from "@/components/backoffice-shell/BackofficeNavigationContext"
 import { LinkAFicha } from "@/components/backoffice-shell/LinkAFicha"
 import { Paginacion } from "@/components/backoffice-shell/Paginacion"
 import { useToast } from "@/components/ui/toast"
-import { leerAyudaDelBackoffice, leerMetricasDeAyuda } from "@/lib/api/backoffice"
+import { leerAyudaDelBackoffice } from "@/lib/api/backoffice"
 import { normalizar } from "@/lib/ayuda/buscar"
 import { ICONOS_DE_TEMA, iconoDeTema } from "@/lib/ayuda/iconos"
 import { PANTALLAS_DE_AYUDA } from "@/lib/ayuda/pantallas"
@@ -294,24 +294,11 @@ function Guias({ datos, cargando }: { datos: Datos | undefined; cargando: boolea
         count={`${filas.length} ${filas.length === 1 ? "guía" : "guías"}`}
         filters={
           <>
-            <Segmented
-              label="Estado"
-              value={estado}
-              onValueChange={filtrar(setEstado)}
-              options={[
-                { value: "todas", label: "Todas", count: cuantas("todas") },
-                {
-                  value: "published",
-                  label: "Publicadas",
-                  count: cuantas("published"),
-                },
-                {
-                  value: "draft",
-                  label: "Borradores",
-                  count: cuantas("draft"),
-                },
-              ]}
-            />
+            <Select aria-label="Estado" value={estado} onValueChange={filtrar(setEstado)} size="compact" className="w-44">
+              <SelectItem value="todas">{`Todas (${cuantas("todas")})`}</SelectItem>
+              <SelectItem value="published">{`Publicadas (${cuantas("published")})`}</SelectItem>
+              <SelectItem value="draft">{`Borradores (${cuantas("draft")})`}</SelectItem>
+            </Select>
             <Select aria-label="Tema" value={tema} onValueChange={filtrar(setTema)} size="compact" className="w-48">
               <SelectItem value="todos">Todos los temas</SelectItem>
               {(datos?.temas ?? []).map((t) => (
@@ -689,128 +676,293 @@ function Contacto({ datos }: { datos: Datos }) {
 const MOTIVOS_DE_CONSULTA = { problema: "Problema", duda: "Duda", sugerencia: "Sugerencia" } as const
 
 function Consultas() {
-  const query = useQuery({
-    queryKey: [...backofficeQueryKeys.ayuda, "consultas"],
-    queryFn: leerConsultasDeAyuda,
-    staleTime: 60_000,
-    gcTime: BACKOFFICE_QUERY_GC_MS,
-  })
-  if (query.isError) return <Notice tone="danger">No pudimos cargar las consultas.</Notice>
-  if (!query.data) return <p className="text-body text-ink-muted">Cargando…</p>
-  if (query.data.length === 0) {
-    return (
-      <EmptyState
-        icon={MessageSquareWarning}
-        title="Todavía no llegaron consultas"
-        description="Las que manden desde «Contacto» del centro de ayuda aparecen acá y llegan por mail."
-        size="compact"
-      />
-    )
-  }
+  const toast = useToast()
+  const lista = useListaDeMetricas("consultas", leerConsultasDeAyuda)
+  const [aBorrar, setABorrar] = useState<string[] | null>(null)
+  const filas = lista.query.data?.filas ?? []
+  if (lista.query.isError) return <Notice tone="danger">No pudimos cargar las consultas.</Notice>
   return (
-    <ul className="flex max-w-reading flex-col gap-snug">
-      {query.data.map((c) => (
-        <li key={c.id} className="flex flex-col gap-snug rounded-surface border border-line p-group">
-          <div className="flex flex-wrap items-center gap-snug">
-            <Badge tone={c.motivo === "problema" ? "caution" : c.motivo === "duda" ? "info" : "neutral"} size="compact">
-              {MOTIVOS_DE_CONSULTA[c.motivo]}
-            </Badge>
-            <span className="text-label">{c.nombre ?? c.email}</span>
-            <span className="ml-auto text-meta text-ink-muted">{formatArgentinaTableDate(c.fecha)}</span>
-          </div>
-          <p className="text-body whitespace-pre-line">{c.mensaje}</p>
-          <p className="text-meta text-ink-muted">
-            {[c.obra, c.pantalla].filter(Boolean).join(" · ") || "Desde el centro de ayuda"}
-            {c.enviadaPorMail ? "" : " · No se pudo mandar por mail"}
-          </p>
-          <Button variant="outline" size="compact" asChild className="self-start">
-            <a href={`mailto:${c.email}?subject=${encodeURIComponent("Tu consulta a BuildOn")}`}>Responder a {c.email}</a>
-          </Button>
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-group">
+      <ListToolbar
+        count={lista.query.data ? `${lista.query.data.total} ${lista.query.data.total === 1 ? "consulta" : "consultas"}` : undefined}
+        selection={{
+          count: lista.elegidas.size,
+          onClear: () => lista.setElegidas(new Set()),
+          actions: (
+            <Button variant="outline" size="compact" onClick={() => setABorrar([...lista.elegidas])}>
+              <Icon icon={Trash2} size="xs" /> Borrar
+            </Button>
+          ),
+        }}
+      />
+      <DataTable
+        caption="Consultas del centro de ayuda"
+        rows={filas}
+        getRowId={(c) => c.id}
+        loading={lista.query.isPending}
+        selectedIds={lista.elegidas}
+        onSelectionChange={lista.setElegidas}
+        rowActions={(c) => (
+          <Menu>
+            <MenuTrigger asChild>
+              <IconButton icon={MoreHorizontal} label={`Acciones de la consulta de ${c.nombre ?? c.email}`} size="compact" tooltip={false} />
+            </MenuTrigger>
+            <MenuContent>
+              <MenuItem icon={Mail} onSelect={() => window.open(`mailto:${c.email}?subject=${encodeURIComponent("Tu consulta a BuildOn")}`, "_self")}>
+                Responder por mail
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem icon={Trash2} tone="danger" onSelect={() => setABorrar([c.id])}>
+                Borrar
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        )}
+        empty={
+          <EmptyState
+            icon={MessageSquareWarning}
+            title="Todavía no llegaron consultas"
+            description="Las que manden desde «Contacto» del centro de ayuda aparecen acá y llegan por mail."
+            size="compact"
+          />
+        }
+        columns={[
+          {
+            key: "motivo",
+            header: "Motivo",
+            width: "8rem",
+            cell: (c) => (
+              <Badge tone={c.motivo === "problema" ? "caution" : c.motivo === "duda" ? "info" : "neutral"} size="compact">
+                {MOTIVOS_DE_CONSULTA[c.motivo]}
+              </Badge>
+            ),
+          },
+          {
+            key: "de",
+            header: "De",
+            cell: (c) => (
+              <span className="flex min-w-0 flex-col">
+                <span className="text-label">{c.nombre ?? c.email}</span>
+                {c.nombre ? <span className="text-meta text-ink-muted">{c.email}</span> : null}
+              </span>
+            ),
+          },
+          {
+            key: "mensaje",
+            header: "Mensaje",
+            cell: (c) => (
+              <span className="flex flex-col gap-related">
+                <span className="whitespace-pre-line">{c.mensaje}</span>
+                <span className="text-meta text-ink-muted">
+                  {[c.obra, c.pantalla].filter(Boolean).join(" · ") || "Desde el centro de ayuda"}
+                  {c.enviadaPorMail ? "" : " · No se pudo mandar por mail"}
+                </span>
+              </span>
+            ),
+            hideBelow: "md",
+          },
+          { key: "fecha", header: "Fecha", cell: (c) => formatArgentinaTableDate(c.fecha), hideBelow: "sm" },
+        ]}
+      />
+      <Paginacion pagina={lista.pagina} paginas={lista.paginas} onCambiar={lista.setPagina} cargando={lista.query.isFetching} />
+      <ConfirmDialog
+        open={aBorrar !== null}
+        onOpenChange={(abierto) => {
+          if (!abierto) setABorrar(null)
+        }}
+        title={aBorrar?.length === 1 ? "¿Borrar la consulta?" : `¿Borrar ${aBorrar?.length ?? 0} consultas?`}
+        description="Se borran del backoffice. No se puede deshacer; el mail que llegó a soporte queda."
+        confirmLabel="Borrar"
+        tone="danger"
+        onConfirm={async () => {
+          const resultado = await borrarConsultasDeAyuda(aBorrar ?? []).catch(() => ({ ok: false as const, error: "No pudimos borrar las consultas. Probá de nuevo." }))
+          if (!resultado.ok) return void toast.error(resultado.error)
+          toast.success(resultado.borradas === 1 ? "Consulta borrada." : `${resultado.borradas} consultas borradas.`)
+          setABorrar(null)
+          await lista.releer()
+        }}
+      />
+    </div>
   )
 }
 
 /* ------------------------------------------------------------------ Métricas */
 
 function Metricas() {
-  const query = useQuery({
-    queryKey: backofficeQueryKeys.metricasDeAyuda,
-    queryFn: leerMetricasDeAyuda,
+  const resumen = useQuery({
+    queryKey: [...backofficeQueryKeys.metricasDeAyuda, "resumen"],
+    queryFn: () => leerResumenDeMetricas(),
     staleTime: BACKOFFICE_QUERY_STALE_MS,
     gcTime: BACKOFFICE_QUERY_GC_MS,
   })
-  const datos = query.data
-  if (query.isError) return <Notice tone="danger">No pudimos cargar las métricas.</Notice>
-  if (!datos) return <p className="text-body text-ink-muted">Cargando…</p>
-  const sinResultados = datos.sinResultados.reduce((suma, s) => suma + s.veces, 0)
+  const datos = resumen.data
+  if (resumen.isError) return <Notice tone="danger">No pudimos cargar las métricas.</Notice>
   return (
     <div className="flex flex-col gap-block">
       <MetricStrip>
-        <MetricCard label={`Búsquedas (últimos ${datos.dias} días)`} value={String(datos.busquedas)} />
+        <MetricCard label={`Búsquedas (últimos ${datos?.dias ?? 30} días)`} value={datos ? String(datos.busquedas) : "—"} />
         <MetricCard
           label="Sin resultados"
-          value={String(sinResultados)}
-          hint={datos.busquedas > 0 ? `${Math.round((sinResultados / datos.busquedas) * 100)}% de las búsquedas` : undefined}
+          value={datos ? String(datos.sinResultados) : "—"}
+          hint={datos && datos.busquedas > 0 ? `${Math.round((datos.sinResultados / datos.busquedas) * 100)}% de las búsquedas` : undefined}
         />
-        <MetricCard label="Comentarios «no me sirvió»" value={String(datos.comentarios.length)} />
+        <MetricCard label="Comentarios «no me sirvió»" value={datos ? String(datos.comentarios) : "—"} />
       </MetricStrip>
-      <section className="flex flex-col gap-snug" aria-labelledby="sin-resultados">
-        <div className="flex flex-col gap-related">
-          <h2 id="sin-resultados" className="text-section">
-            Lo que buscaron y no encontraron
-          </h2>
-          <p className="text-body text-ink-muted">Son las guías que conviene escribir primero.</p>
-        </div>
-        {datos.sinResultados.length === 0 ? (
-          <EmptyState icon={SearchX} title="Ninguna búsqueda sin resultados" size="compact" />
-        ) : (
-          <DataTable
-            caption="Búsquedas sin resultados"
-            rows={datos.sinResultados}
-            getRowId={(s) => s.texto}
-            density="compact"
-            columns={[
-              { key: "texto", header: "Buscaron", cell: (s) => `«${s.texto}»` },
-              {
-                key: "veces",
-                header: "Veces",
-                align: "end",
-                cell: (s) => s.veces,
-              },
-              {
-                key: "ultima",
-                header: "Última vez",
-                cell: (s) => formatArgentinaTableDate(s.ultima),
-                hideBelow: "sm",
-              },
-            ]}
-          />
-        )}
-      </section>
-      <section className="flex flex-col gap-snug" aria-labelledby="comentarios">
-        <h2 id="comentarios" className="text-section">
-          Qué les faltó
-        </h2>
-        {datos.comentarios.length === 0 ? (
-          <EmptyState icon={MessageSquareWarning} title="Todavía no hay comentarios" size="compact" />
-        ) : (
-          <ul className="flex flex-col gap-snug">
-            {datos.comentarios.map((c, i) => (
-              <li key={i} className="flex flex-col gap-related rounded-surface border border-line p-group">
-                <span className="flex flex-wrap items-baseline justify-between gap-snug">
-                  <LinkAFicha tipo="ayuda" id={c.guiaId}>
-                    {c.titulo}
-                  </LinkAFicha>
-                  <span className="text-meta text-ink-muted">{formatArgentinaTableDate(c.fecha)}</span>
-                </span>
-                <p className="text-body">{c.comentario}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <BusquedasSinResultado />
+      <ComentariosDeAyuda />
     </div>
+  )
+}
+
+/** Lista de métricas por página, con selección y borrado. */
+function useListaDeMetricas<T>(clave: string, leer: (pagina: number) => Promise<Pagina<T>>) {
+  const [pagina, setPagina] = useState(1)
+  const [elegidas, setElegidas] = useState<Set<string>>(new Set())
+  const query = useQuery({
+    queryKey: [...backofficeQueryKeys.metricasDeAyuda, clave, pagina],
+    queryFn: () => leer(pagina),
+    staleTime: BACKOFFICE_QUERY_STALE_MS,
+    gcTime: BACKOFFICE_QUERY_GC_MS,
+    placeholderData: keepPreviousData,
+  })
+  const queryClient = useQueryClient()
+  const releer = async () => {
+    setElegidas(new Set())
+    await queryClient.invalidateQueries({ queryKey: backofficeQueryKeys.metricasDeAyuda })
+  }
+  // Si se borró todo lo de la última página, volver a la anterior.
+  const paginas = query.data?.paginas ?? 1
+  const paginaActual = Math.min(pagina, paginas)
+  return { query, pagina: paginaActual, paginas, setPagina, elegidas, setElegidas, releer }
+}
+
+function BusquedasSinResultado() {
+  const toast = useToast()
+  const lista = useListaDeMetricas("busquedas", leerBusquedasSinResultado)
+  const [aBorrar, setABorrar] = useState<string[] | null>(null)
+  const filas = lista.query.data?.filas ?? []
+  return (
+    <section className="flex flex-col gap-snug" aria-labelledby="sin-resultados">
+      <div className="flex flex-col gap-related">
+        <h2 id="sin-resultados" className="text-section">
+          Lo que buscaron y no encontraron
+        </h2>
+        <p className="text-body text-ink-muted">Son las guías que conviene escribir primero. Cuando la escribas, borrá la búsqueda de la lista.</p>
+      </div>
+      <ListToolbar
+        count={lista.query.data ? `${lista.query.data.total} ${lista.query.data.total === 1 ? "búsqueda" : "búsquedas"}` : undefined}
+        selection={{
+          count: lista.elegidas.size,
+          onClear: () => lista.setElegidas(new Set()),
+          actions: (
+            <Button variant="outline" size="compact" onClick={() => setABorrar([...lista.elegidas])}>
+              <Icon icon={Trash2} size="xs" /> Borrar
+            </Button>
+          ),
+        }}
+      />
+      <DataTable
+        caption="Búsquedas sin resultados"
+        rows={filas}
+        getRowId={(s) => s.texto}
+        density="compact"
+        loading={lista.query.isPending}
+        selectedIds={lista.elegidas}
+        onSelectionChange={lista.setElegidas}
+        rowActions={(s) => <IconButton icon={Trash2} label={`Borrar «${s.texto}»`} size="compact" onClick={() => setABorrar([s.texto])} />}
+        empty={<EmptyState icon={SearchX} title="Ninguna búsqueda sin resultados" size="compact" />}
+        columns={[
+          { key: "texto", header: "Buscaron", cell: (s) => `«${s.texto}»` },
+          { key: "veces", header: "Veces", align: "end", cell: (s) => s.veces },
+          { key: "ultima", header: "Última vez", cell: (s) => formatArgentinaTableDate(s.ultima), hideBelow: "sm" },
+        ]}
+      />
+      <Paginacion pagina={lista.pagina} paginas={lista.paginas} onCambiar={lista.setPagina} cargando={lista.query.isFetching} />
+      <ConfirmDialog
+        open={aBorrar !== null}
+        onOpenChange={(abierto) => {
+          if (!abierto) setABorrar(null)
+        }}
+        title={aBorrar?.length === 1 ? `¿Borrar «${aBorrar[0]}»?` : `¿Borrar ${aBorrar?.length ?? 0} búsquedas?`}
+        description="Salen de la lista y de los números de búsquedas sin resultado. Si alguien la vuelve a buscar y no encuentra nada, aparece de nuevo."
+        confirmLabel="Borrar"
+        tone="danger"
+        onConfirm={async () => {
+          const resultado = await borrarBusquedasSinResultado(aBorrar ?? []).catch(() => ({ ok: false as const, error: "No pudimos borrar las búsquedas. Probá de nuevo." }))
+          if (!resultado.ok) return void toast.error(resultado.error)
+          toast.success((aBorrar?.length ?? 0) === 1 ? "Búsqueda borrada." : `${aBorrar?.length} búsquedas borradas.`)
+          setABorrar(null)
+          await lista.releer()
+        }}
+      />
+    </section>
+  )
+}
+
+function ComentariosDeAyuda() {
+  const toast = useToast()
+  const lista = useListaDeMetricas("comentarios", leerComentariosDeAyuda)
+  const [aBorrar, setABorrar] = useState<string[] | null>(null)
+  const filas = lista.query.data?.filas ?? []
+  return (
+    <section className="flex flex-col gap-snug" aria-labelledby="comentarios">
+      <h2 id="comentarios" className="text-section">
+        Qué les faltó
+      </h2>
+      <ListToolbar
+        count={lista.query.data ? `${lista.query.data.total} ${lista.query.data.total === 1 ? "comentario" : "comentarios"}` : undefined}
+        selection={{
+          count: lista.elegidas.size,
+          onClear: () => lista.setElegidas(new Set()),
+          actions: (
+            <Button variant="outline" size="compact" onClick={() => setABorrar([...lista.elegidas])}>
+              <Icon icon={Trash2} size="xs" /> Borrar
+            </Button>
+          ),
+        }}
+      />
+      <DataTable
+        caption="Comentarios de «no me sirvió»"
+        rows={filas}
+        getRowId={(c) => c.id}
+        loading={lista.query.isPending}
+        selectedIds={lista.elegidas}
+        onSelectionChange={lista.setElegidas}
+        rowActions={(c) => <IconButton icon={Trash2} label="Borrar comentario" size="compact" onClick={() => setABorrar([c.id])} />}
+        empty={<EmptyState icon={MessageSquareWarning} title="Todavía no hay comentarios" size="compact" />}
+        columns={[
+          { key: "comentario", header: "Comentario", cell: (c) => <span className="whitespace-pre-line">{c.comentario}</span> },
+          {
+            key: "guia",
+            header: "Guía",
+            cell: (c) => (
+              <LinkAFicha tipo="ayuda" id={c.guiaId}>
+                {c.titulo}
+              </LinkAFicha>
+            ),
+            hideBelow: "md",
+          },
+          { key: "fecha", header: "Fecha", cell: (c) => formatArgentinaTableDate(c.fecha), hideBelow: "sm" },
+        ]}
+      />
+      <Paginacion pagina={lista.pagina} paginas={lista.paginas} onCambiar={lista.setPagina} cargando={lista.query.isFetching} />
+      <ConfirmDialog
+        open={aBorrar !== null}
+        onOpenChange={(abierto) => {
+          if (!abierto) setABorrar(null)
+        }}
+        title={aBorrar?.length === 1 ? "¿Borrar el comentario?" : `¿Borrar ${aBorrar?.length ?? 0} comentarios?`}
+        description="Se borra el texto. El voto «no me sirvió» sigue contando en la guía."
+        confirmLabel="Borrar"
+        tone="danger"
+        onConfirm={async () => {
+          const resultado = await borrarComentariosDeAyuda(aBorrar ?? []).catch(() => ({ ok: false as const, error: "No pudimos borrar los comentarios. Probá de nuevo." }))
+          if (!resultado.ok) return void toast.error(resultado.error)
+          toast.success(resultado.borrados === 1 ? "Comentario borrado." : `${resultado.borrados} comentarios borrados.`)
+          setABorrar(null)
+          await lista.releer()
+        }}
+      />
+    </section>
   )
 }

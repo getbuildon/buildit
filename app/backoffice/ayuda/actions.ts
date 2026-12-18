@@ -90,6 +90,86 @@ export async function leerMetricasDeAyudaAction(): Promise<MetricasDeAyuda> {
   }
 }
 
+/* ------------------------------------------------------------------ Métricas por página */
+
+const METRICAS_POR_PAGINA = 20
+
+export type ResumenDeMetricas = { dias: number; busquedas: number; sinResultados: number; comentarios: number }
+export type BusquedaSinResultado = { texto: string; veces: number; ultima: string }
+export type ComentarioDeAyuda = { id: string; guiaId: string; titulo: string; comentario: string; fecha: string }
+export type Pagina<T> = { filas: T[]; total: number; pagina: number; paginas: number }
+
+const desdeDeMetricas = () => new Date(Date.now() - DIAS * 86_400_000).toISOString()
+const paginaValida = (pagina: number) => (Number.isFinite(pagina) && pagina >= 1 ? Math.floor(pagina) : 1)
+const armarPagina = <T,>(filas: T[], total: number, pagina: number): Pagina<T> => ({ filas, total, pagina, paginas: Math.max(1, Math.ceil(total / METRICAS_POR_PAGINA)) })
+
+export async function leerResumenDeMetricas(): Promise<ResumenDeMetricas> {
+  await requireBackofficeUser()
+  const { data, error } = await createAdminClient().rpc("help_metrics_summary", { p_desde: desdeDeMetricas() }).maybeSingle()
+  if (error) throw new Error("No pudimos leer las métricas.")
+  const fila = (data ?? {}) as { searches?: number; empty_searches?: number; comments?: number }
+  return { dias: DIAS, busquedas: Number(fila.searches ?? 0), sinResultados: Number(fila.empty_searches ?? 0), comentarios: Number(fila.comments ?? 0) }
+}
+
+export async function leerBusquedasSinResultado(pagina: number): Promise<Pagina<BusquedaSinResultado>> {
+  await requireBackofficeUser()
+  const p = paginaValida(pagina)
+  const { data, error } = await createAdminClient().rpc("help_search_gaps_page", {
+    p_desde: desdeDeMetricas(),
+    p_limit: METRICAS_POR_PAGINA,
+    p_offset: (p - 1) * METRICAS_POR_PAGINA,
+  })
+  if (error) throw new Error("No pudimos leer las búsquedas.")
+  const filas = (data ?? []) as { query: string; times: number; last_at: string; total: number }[]
+  return armarPagina(
+    filas.map((h) => ({ texto: h.query, veces: Number(h.times), ultima: h.last_at })),
+    Number(filas[0]?.total ?? 0),
+    p,
+  )
+}
+
+export async function leerComentariosDeAyuda(pagina: number): Promise<Pagina<ComentarioDeAyuda>> {
+  await requireBackofficeUser()
+  const p = paginaValida(pagina)
+  const desde = (p - 1) * METRICAS_POR_PAGINA
+  const { data, error, count } = await createAdminClient()
+    .from("help_feedback")
+    .select("id, article_id, comment, updated_at, article:help_articles ( title )", { count: "exact" })
+    .eq("useful", false)
+    .not("comment", "is", null)
+    .order("updated_at", { ascending: false })
+    .range(desde, desde + METRICAS_POR_PAGINA - 1)
+  if (error) throw new Error("No pudimos leer los comentarios.")
+  return armarPagina(
+    (data ?? []).map((f) => {
+      const articulo = (Array.isArray(f.article) ? f.article[0] : f.article) as { title: string } | null
+      return { id: f.id as string, guiaId: f.article_id as string, titulo: articulo?.title ?? "", comentario: f.comment as string, fecha: f.updated_at as string }
+    }),
+    count ?? 0,
+    p,
+  )
+}
+
+/** Saca de la lista las búsquedas sin resultado con esos textos (ya atendidas). */
+export async function borrarBusquedasSinResultado(textos: string[]): Promise<Resultado<{ borradas: number }>> {
+  await requireBackofficeUser()
+  const lista = [...new Set(textos.map((t) => t.trim().toLowerCase()).filter(Boolean))]
+  if (lista.length === 0) return { ok: false, error: "Elegí al menos una búsqueda." }
+  const { data, error } = await createAdminClient().rpc("help_delete_search_gaps", { p_queries: lista })
+  if (error) return { ok: false, error: "No pudimos borrar las búsquedas. Probá de nuevo." }
+  return { ok: true, borradas: Number(data ?? 0) }
+}
+
+/** Quita el comentario de esos votos. El voto «no me sirvió» sigue contando en la guía. */
+export async function borrarComentariosDeAyuda(ids: string[]): Promise<Resultado<{ borrados: number }>> {
+  await requireBackofficeUser()
+  const lista = [...new Set(ids)].filter(Boolean)
+  if (lista.length === 0) return { ok: false, error: "Elegí al menos un comentario." }
+  const { data, error } = await createAdminClient().from("help_feedback").update({ comment: null }).in("id", lista).select("id")
+  if (error) return { ok: false, error: "No pudimos borrar los comentarios. Probá de nuevo." }
+  return { ok: true, borrados: data?.length ?? 0 }
+}
+
 /* ------------------------------------------------------------------ Guías */
 
 /** Una guía nueva, en borrador, en el tema pedido (o el primero). Devuelve su id para abrir el editor. */
@@ -284,15 +364,17 @@ export type ConsultaDeAyuda = {
 }
 
 /** Las últimas consultas del formulario de contacto, las más nuevas primero. */
-export async function leerConsultasDeAyuda(): Promise<ConsultaDeAyuda[]> {
+export async function leerConsultasDeAyuda(pagina: number): Promise<Pagina<ConsultaDeAyuda>> {
   await requireBackofficeUser()
-  const { data, error } = await createAdminClient()
+  const p = paginaValida(pagina)
+  const desde = (p - 1) * METRICAS_POR_PAGINA
+  const { data, error, count } = await createAdminClient()
     .from("help_contact_requests")
-    .select("id, created_at, name, email, reason, message, screen, url, emailed, project:projects ( name )")
+    .select("id, created_at, name, email, reason, message, screen, url, emailed, project:projects ( name )", { count: "exact" })
     .order("created_at", { ascending: false })
-    .limit(100)
+    .range(desde, desde + METRICAS_POR_PAGINA - 1)
   if (error) throw new Error("No pudimos leer las consultas.")
-  return (data ?? []).map((f) => {
+  const filas = (data ?? []).map((f) => {
     const obra = (Array.isArray(f.project) ? f.project[0] : f.project) as { name: string } | null
     return {
       id: f.id as string,
@@ -307,4 +389,15 @@ export async function leerConsultasDeAyuda(): Promise<ConsultaDeAyuda[]> {
       enviadaPorMail: Boolean(f.emailed),
     }
   })
+  return armarPagina(filas, count ?? 0, p)
+}
+
+/** Borra consultas ya atendidas. */
+export async function borrarConsultasDeAyuda(ids: string[]): Promise<Resultado<{ borradas: number }>> {
+  await requireBackofficeUser()
+  const lista = [...new Set(ids)].filter(Boolean)
+  if (lista.length === 0) return { ok: false, error: "Elegí al menos una consulta." }
+  const { data, error } = await createAdminClient().from("help_contact_requests").delete().in("id", lista).select("id")
+  if (error) return { ok: false, error: "No pudimos borrar las consultas. Probá de nuevo." }
+  return { ok: true, borradas: data?.length ?? 0 }
 }
