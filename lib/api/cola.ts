@@ -42,6 +42,8 @@ export type AvanceEnCola = {
     estado: EstadoDeTarea
     comentario: string | null
     unidades: { unidadId: string; avanceId: string }[]
+    /** Solo en «cambio»: subtareas que se marcan o desmarcan con el cambio de estado. */
+    subtareas?: { id: string; subtareaId: string; hecha: boolean }[]
   }[]
   /** Fotos de cada tarea: se suben una vez y se vinculan a todos los avances de esa tarea. */
   fotos: { id: string; tareaId: string; archivo: Blob; nombre: string; tipo: string; tamano: number }[]
@@ -202,6 +204,7 @@ async function enviar(item: EscrituraEnCola): Promise<void> {
         hechoEn: item.hechoEn,
         estado: tarea.estado,
         comentario: tarea.comentario,
+        ...(tarea.subtareas?.length ? { subtareas: tarea.subtareas } : {}),
       })
     } else {
       await enviarALaApi(`${base}/avances`, {

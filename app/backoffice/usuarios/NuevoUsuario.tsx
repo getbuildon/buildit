@@ -9,6 +9,8 @@ import { Button } from "@/library/atoms/button/Button"
 import { Input } from "@/library/atoms/input/Input"
 import { Sheet, SheetContent } from "@/library/organisms/sheet/Sheet"
 import { Field } from "@/library/molecules/field/Field"
+import { conFormato } from "@/components/backoffice-shell/conFormato"
+import { FormattedInput } from "@/library/molecules/formatted-input/FormattedInput"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { useInvalidateBackoffice } from "@/lib/backoffice/invalidateBackofficeQueries"
 import { errorDeMail, errorDeTelefono } from "@/lib/backoffice/validaciones"
@@ -83,10 +85,10 @@ export function NuevoUsuario({ onClose }: { onClose: () => void }) {
             </Field>
           </div>
           <Field label="Correo electrónico" required error={errores.email}>
-            <Input type="email" autoComplete="off" placeholder="correo@ejemplo.com" {...campo("email")} />
+            <FormattedInput format="email" autoComplete="off" {...conFormato(campo("email"))} />
           </Field>
           <Field label="Teléfono" optional error={errores.phone}>
-            <Input type="tel" autoComplete="off" placeholder="+54 11 1234 5678" {...campo("phone")} />
+            <FormattedInput format="phone" autoComplete="off" {...conFormato(campo("phone"))} />
           </Field>
           <section aria-labelledby="accesos" className="flex flex-col gap-group border-t border-line pt-block">
             <div className="flex flex-col gap-related">

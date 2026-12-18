@@ -4,6 +4,8 @@
  * Todas llevan a la persona: al cambiar de usuario no se mezcla nada.
  */
 export const claves = {
+  /** Centro de ayuda: guías publicadas, contacto y tus votos (con copia en el dispositivo). */
+  ayuda: (userId: string) => ["api", userId, "ayuda"] as const,
   /** Persona, empresas y obras con permisos. Lo comparte toda la app. */
   arranque: (userId: string) => ["api", userId, "arranque"] as const,
   /** Avance general y semanal de cada obra (tarjetas del inicio). */
@@ -39,6 +41,8 @@ export const claves = {
 
 /** Cuánto vale cada lectura antes de volver a preguntarle al servidor. */
 export const FRESCO_MS = {
+  /** Se revalidan al minuto: lo que se publica en el backoffice se ve enseguida. */
+  ayuda: 60_000,
   /** Cambia poco (alta de obra, cambio de rol). Igual se revalida al volver a la app. */
   arranque: 60_000,
   /** Cambia cuando alguien certifica. */

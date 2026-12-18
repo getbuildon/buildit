@@ -80,3 +80,32 @@ const meta = { title: "Organismos/Gráficos" } satisfies Meta
 export default meta
 
 export const Ejemplos: StoryObj = { render: () => <ChartsDoc /> }
+
+/** Con `animated={false}` los gráficos aparecen ya dibujados: para pantallas que se abren en celular. */
+export const SinAnimacion: StoryObj = {
+  render: () => (
+    <div className="grid gap-group lg:grid-cols-2">
+      <DonutChart
+        animated={false}
+        label="Suscripciones por estado"
+        centerLabel="42"
+        data={[
+          { label: "Activas", value: 31, tone: "verde" },
+          { label: "Inactivas", value: 5, tone: "neutral" },
+          { label: "Vencidas", value: 4, tone: "amarillo" },
+          { label: "Dadas de baja", value: 2, tone: "rojo" },
+        ]}
+      />
+      <BarChart
+        animated={false}
+        label="Facturación por plan"
+        data={[
+          { label: "Obra", value: 684000 },
+          { label: "Constructora", value: 412000, tone: "azul" },
+          { label: "Inicial", value: 188000, tone: "verde" },
+        ]}
+      />
+      <ProgressCurve animated={false} label="Curva de avance de Torre Alamo" data={curve} className="lg:col-span-2" />
+    </div>
+  ),
+}

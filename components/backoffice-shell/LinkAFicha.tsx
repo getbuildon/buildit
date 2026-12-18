@@ -30,7 +30,7 @@ export function EnlaceDelBackoffice({
 }
 
 type Props = {
-  tipo: "usuarios" | "empresas" | "proyectos"
+  tipo: "usuarios" | "empresas" | "proyectos" | "ayuda"
   id: string
   children: ReactNode
   className?: string

@@ -13,6 +13,7 @@ import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { MarcoDeObra } from "@/components/obra/MarcoDeObra"
 import { ProjectAccessProvider } from "@/components/project-shell/ProjectAccessProvider"
 import { ProjectWorkspaceSkeleton } from "@/components/project-shell/ProjectWorkspaceSkeleton"
+import { useDatosDeLaSeccionYa } from "@/components/obra/useDatosDeLaSeccionYa"
 import { useAuth } from "@/context/AuthContextSupabase"
 import { claves, FRESCO_MS } from "@/lib/api/claves"
 import type { Arranque, ObraDelArranque } from "@/lib/api/tipos"
@@ -113,6 +114,8 @@ export function ObraEnElNavegador({ children }: { children: ReactNode }) {
   const router = useRouter()
   const { user, loading } = useAuth()
   const userId = user?.id ?? ""
+  // Los datos de la sección salen ya, junto con el arranque (no en fila detrás de él).
+  useDatosDeLaSeccionYa(userId)
 
   // La misma lectura (y la misma copia) que el Inicio: si ya entraste, abre al instante.
   const arranque = useLectura<Arranque>({

@@ -44,7 +44,9 @@ import {
   type BackofficeProjectsResult,
   type GetBackofficeProjectsParams,
 } from "@/app/backoffice/proyectos/actions"
+import { leerAyudaDelBackofficeAction, leerMetricasDeAyudaAction } from "@/app/backoffice/ayuda/actions"
 import { apiDisponible, pedirALaApi } from "@/lib/api/navegador"
+import type { AyudaDelBackoffice, MetricasDeAyuda } from "@/lib/ayuda/tipos"
 import { BACKOFFICE_QUERY_GC_MS, BACKOFFICE_QUERY_STALE_MS, backofficeQueryKeys } from "@/lib/backoffice/backofficeQueryKeys"
 import type { BackofficeDashboardMetrics } from "@/lib/backoffice/dashboardMetrics"
 import { getBackofficePlanFilterLabel } from "@/lib/backoffice/proyectosFilters"
@@ -298,4 +300,16 @@ export function buscarDuenos(texto: string): Promise<BackofficeOwnerCandidate[]>
 export function buscarMiembros(texto: string, opciones: { companyId?: string; role?: BackofficeCompanyRole }): Promise<BackofficeOwnerCandidate[]> {
   if (!apiDisponible()) return searchBackofficeMemberCandidates(texto, opciones)
   return buscar("personas", { q: texto, empresa: opciones.companyId, rol: opciones.role })
+}
+
+/* ------------------------------------------------------------------ Centro de ayuda */
+
+export async function leerAyudaDelBackoffice(): Promise<AyudaDelBackoffice> {
+  if (!apiDisponible()) return leerAyudaDelBackofficeAction()
+  return sinVersion(await pedirALaApi<AyudaDelBackoffice & { version?: string }>("/backoffice/ayuda"))
+}
+
+export async function leerMetricasDeAyuda(): Promise<MetricasDeAyuda> {
+  if (!apiDisponible()) return leerMetricasDeAyudaAction()
+  return sinVersion(await pedirALaApi<MetricasDeAyuda & { version?: string }>("/backoffice/ayuda/metricas"))
 }

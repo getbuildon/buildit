@@ -7,6 +7,7 @@ import { Button } from "@/library/atoms/button/Button"
 import { Input } from "@/library/atoms/input/Input"
 import { DatePicker } from "@/library/molecules/date-picker/DatePicker"
 import { Field } from "@/library/molecules/field/Field"
+import { FormattedInput } from "@/library/molecules/formatted-input/FormattedInput"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { Select, SelectItem } from "@/library/molecules/select/Select"
 import { useInvalidateBackoffice } from "@/lib/backoffice/invalidateBackofficeQueries"
@@ -85,7 +86,7 @@ export function FormularioDeMovimiento({ tipo, obra, onListo, onCancelar }: Prop
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <div className="grid gap-group sm:grid-cols-2">
         <Field label="Monto (USD)" required error={errorDeMonto}>
-          <Input inputMode="decimal" value={monto} placeholder="200" onChange={(e) => setMonto(e.target.value)} />
+          <FormattedInput format="number" value={monto} placeholder="200" onValueChange={setMonto} />
         </Field>
         <Field label={esPago ? "Fecha de pago" : "Fecha del cargo"} required error={fechaConError}>
           <DatePicker
@@ -98,10 +99,10 @@ export function FormularioDeMovimiento({ tipo, obra, onListo, onCancelar }: Prop
           />
         </Field>
         <Field label="Descuento (USD)" optional>
-          <Input inputMode="decimal" value={descuento} placeholder="0" onChange={(e) => setDescuento(e.target.value)} />
+          <FormattedInput format="number" value={descuento} placeholder="0" onValueChange={setDescuento} />
         </Field>
         <Field label="Interés (USD)" optional>
-          <Input inputMode="decimal" value={interes} placeholder="0" onChange={(e) => setInteres(e.target.value)} />
+          <FormattedInput format="number" value={interes} placeholder="0" onValueChange={setInteres} />
         </Field>
         {esPago ? (
           <Field label="Método" required>

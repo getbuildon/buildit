@@ -1,6 +1,7 @@
 "use client"
 
 import { EnlaceDelBackoffice } from "@/components/backoffice-shell/LinkAFicha"
+import dynamic from "next/dynamic"
 import { usePathname } from "next/navigation"
 import { useState } from "react"
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -17,9 +18,9 @@ import { DateRangePicker } from "@/library/molecules/date-picker/DateRangePicker
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { Segmented } from "@/library/molecules/segmented/Segmented"
-import { BarChart, DonutChart } from "@/library/organisms/chart/Charts"
 import { MetricCard, MetricStrip } from "@/library/organisms/metric/Metric"
 import { PageHeader } from "@/library/organisms/page-header/PageHeader"
+import { EsqueletoDeMetrica, EsqueletoDelResumenDeAbajo } from "@/app/backoffice/skeletons/EsqueletoDeSeccion"
 import { BACKOFFICE_QUERY_GC_MS, BACKOFFICE_QUERY_STALE_MS, backofficeQueryKeys } from "@/lib/backoffice/backofficeQueryKeys"
 import { formatDashboardUsd } from "@/lib/backoffice/clientesBilling"
 import { buildDashboardComparison, formatMetricDelta, formatMetricValue, getDeltaTone, type MetricDelta } from "@/lib/backoffice/dashboardComparison"
@@ -29,6 +30,17 @@ import type { BackofficeProjectStatusKind } from "@/lib/backoffice/proyectosQuer
 import { periodoDelResumen } from "@/lib/backoffice/rangoDelResumen"
 
 /** Resumen del backoffice: cómo viene el negocio y qué necesita atención (Propuesta del catálogo). */
+
+// La librería de gráficos baja aparte: los números del Resumen no la esperan. Mientras llega,
+// un esqueleto del mismo alto para que no salte nada.
+const BarChart = dynamic(() => import("@/library/organisms/chart/Charts").then((m) => m.BarChart), {
+  ssr: false,
+  loading: () => <Skeleton className="h-60 w-full rounded-control" />,
+})
+const DonutChart = dynamic(() => import("@/library/organisms/chart/Charts").then((m) => m.DonutChart), {
+  ssr: false,
+  loading: () => <Skeleton className="h-52 w-full rounded-control" />,
+})
 
 const ESTADOS: { id: BackofficeProjectStatusKind; tono: "verde" | "neutral" | "amarillo" | "rojo" }[] = [
   { id: "active", tono: "verde" },
@@ -162,7 +174,7 @@ export function Resumen() {
             />
           </>
         ) : (
-          Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-30" />)
+          [false, false, true, true].map((ayuda, i) => <EsqueletoDeMetrica key={i} ayuda={ayuda} />)
         )}
       </MetricStrip>
 
@@ -171,7 +183,7 @@ export function Resumen() {
           <CardHeader as="h2" title="Facturación por mes" description="Lo que se facturó cada mes en los últimos 6 meses." />
           <CardBody>
             {extras.data ? (
-              <BarChart label="Facturación por mes" categoryLabel="Mes" data={extras.data.meses} format={formatDashboardUsd} />
+              <BarChart label="Facturación por mes" categoryLabel="Mes" data={extras.data.meses} format={formatDashboardUsd} animated={false} />
             ) : extras.isError ? (
               <ErrorDeBloque reintentar={() => void extras.refetch()} />
             ) : (
@@ -231,6 +243,7 @@ export function Resumen() {
               <CardBody>
                 {ESTADOS.some((e) => d.actual.subscriptionStatus[e.id] > 0) ? (
                   <DonutChart
+                    animated={false}
                     label="Suscripciones por estado"
                     data={ESTADOS.map((e) => ({ label: getBackofficeStatusFilterLabel(e.id), value: d.actual.subscriptionStatus[e.id], tone: e.tono }))}
                   />
@@ -259,6 +272,7 @@ export function Resumen() {
               />
               <CardBody>
                 <BarChart
+                  animated={false}
                   label="Suscripciones por plan"
                   categoryLabel="Plan"
                   data={
@@ -285,7 +299,9 @@ export function Resumen() {
             />
           </div>
         </>
-      ) : null}
+      ) : metricas.isError ? null : (
+        <EsqueletoDelResumenDeAbajo />
+      )}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 /* Piezas de la configuración de la obra (estructura, rubros, tareas por unidad), en las
    dos versiones. Las usan Configuración y Crear obra. Es de los ejemplos del catálogo. */
 import { useState, type ReactNode } from "react";
+import { leerNumero } from "../../lib/formatos";
 import {
   ArrowDown,
   ArrowUp,
@@ -211,8 +212,8 @@ export const initialGroups: GroupRow[] = [
   },
 ];
 
-export const toNumber = (value: string) =>
-  Number(value.replace(/\./g, "").replace(",", ".")) || 0;
+/** Como se escribe acá: «2.500» son dos mil quinientos, «2,5» y «2.5» dos y medio. */
+export const toNumber = (value: string) => leerNumero(value) ?? 0;
 
 /** El reparto de hoy: los rubros en Auto se reparten en partes iguales lo que dejan los manuales. */
 export function weightsOf(groups: GroupRow[]) {

@@ -31,6 +31,8 @@ export type BackofficeUsuariosQueryParams = BackofficeListQueryParams & {
 
 export const backofficeQueryKeys = {
   all: [BACKOFFICE_QUERY_ROOT] as const,
+  ayuda: [BACKOFFICE_QUERY_ROOT, "ayuda"] as const,
+  metricasDeAyuda: [BACKOFFICE_QUERY_ROOT, "ayuda", "metricas"] as const,
   dashboard: (params: BackofficeDashboardQueryParams) =>
     [BACKOFFICE_QUERY_ROOT, "dashboard", params] as const,
   clientes: (params: BackofficeListQueryParams) =>

@@ -56,6 +56,8 @@ export type CrudosDelDetalle = {
   /** Sin permiso de ver el historial, viene vacío. */
   historial: FilaDeHistorial[]
   validaciones: { id: string; validated_by: string; validated_at: string; comment: string | null }[]
+  /** Tildes y destildes de las subtareas (del más nuevo al más viejo). Puede no venir (copias viejas). */
+  tildes?: { id: string; progress_state: string; created_at: string; created_by: string; subtarea: string }[]
   adjuntos: Record<string, TrabajoDiarioTaskAttachment[]>
   /** Nombre para mostrar de cada autor o certificador. */
   nombres: Record<string, string>
@@ -94,13 +96,48 @@ export function armarDetalleDeTrabajo(crudos: CrudosDelDetalle): TrabajoDiarioTa
     attachments: [],
   }))
 
-  const historial = crudos.veHistorial
-    ? [...deAvances, ...deCertificaciones].sort(
-        (a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
-      )
-    : []
+  const masNuevoPrimero = (a: TrabajoDiarioTaskHistoryItem, b: TrabajoDiarioTaskHistoryItem) =>
+    new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime()
+  const historial = crudos.veHistorial ? [...deAvances, ...deCertificaciones].sort(masNuevoPrimero) : []
 
+  // Lo de arriba del detalle (comentario, fotos, quién) sale del último cambio de estado.
   const ultimo = historial[0]
+  const anteriores = historial.slice(1).map((item) => ({ ...item }))
+
+  // Las subtareas se guardan con la misma hora y autor que su cambio de estado: así se
+  // agrupan con él. Las que no tienen cambio en la lista (tildes sueltos de antes, o las del
+  // último cambio, que está arriba) van como una línea propia, agrupadas por hora y autor.
+  const autorDe = new Map(crudos.historial.map((f) => [f.id, f.created_by]))
+  const sueltas = new Map<string, TrabajoDiarioTaskHistoryItem>()
+  if (crudos.veHistorial) {
+    for (const t of [...(crudos.tildes ?? [])].reverse()) {
+      const cuando = new Date(t.created_at).getTime()
+      const marca = { nombre: t.subtarea, hecha: t.progress_state === "completed" }
+      const delCambio = anteriores.find(
+        (item) => autorDe.get(item.id) === t.created_by && new Date(item.occurredAt).getTime() === cuando,
+      )
+      if (delCambio) {
+        delCambio.subtareas = [...(delCambio.subtareas ?? []), marca]
+        continue
+      }
+      const clave = `${t.created_by}:${cuando}`
+      const grupo = sueltas.get(clave)
+      if (grupo) grupo.subtareas = [...(grupo.subtareas ?? []), marca]
+      else
+        sueltas.set(clave, {
+          id: `subtareas-${t.id}`,
+          status: "En Proceso",
+          comment: null,
+          occurredAt: t.created_at,
+          formattedDate: formatArgentinaDateTime(t.created_at),
+          authorName: nombre(t.created_by),
+          attachments: [],
+          subtareas: [marca],
+          soloSubtareas: true,
+        })
+    }
+  }
+
   const cuando = ultimo?.occurredAt ?? avance.submitted_at ?? avance.created_at
   return {
     entryId: avance.id,
@@ -117,6 +154,6 @@ export function armarDetalleDeTrabajo(crudos: CrudosDelDetalle): TrabajoDiarioTa
     status: mapProgressStatus(avance.status, avance.progress_state),
     comment: ultimo ? ultimo.comment : avance.comment,
     attachments: ultimo?.attachments ?? [],
-    history: historial.slice(1),
+    history: [...anteriores, ...sueltas.values()].sort(masNuevoPrimero),
   }
 }

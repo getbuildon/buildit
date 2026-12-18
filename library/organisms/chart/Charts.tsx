@@ -58,6 +58,12 @@ export type BarChartProps = {
   tone?: ChartTone
   height?: number
   className?: string
+  /**
+   * Si el gráfico se dibuja animado al aparecer. Por defecto sí (salvo «reducir movimiento»).
+   * En false aparece ya dibujado: la animación vuelve a dibujar el gráfico en cada cuadro
+   * durante ~1,5 s, y en un celular eso se siente justo cuando la pantalla se está armando.
+   */
+  animated?: boolean
 }
 
 /** Barras verticales: comparar cantidades entre categorías. */
@@ -70,8 +76,9 @@ export function BarChart({
   tone = "naranja",
   height = 240,
   className,
+  animated = true,
 }: BarChartProps) {
-  const animate = useChartAnimation()
+  const animate = useChartAnimation() && animated
   return (
     <figure className={cn("m-0", className)}>
       <div aria-hidden style={{ height }}>
@@ -105,14 +112,20 @@ export type DonutChartProps = {
   /** Texto en el centro: el total. */
   centerLabel?: ReactNode
   className?: string
+  /**
+   * Si el gráfico se dibuja animado al aparecer. Por defecto sí (salvo «reducir movimiento»).
+   * En false aparece ya dibujado: la animación vuelve a dibujar el gráfico en cada cuadro
+   * durante ~1,5 s, y en un celular eso se siente justo cuando la pantalla se está armando.
+   */
+  animated?: boolean
 }
 
 /**
  * Dona: cómo se reparte un total (suscripciones por estado). Con leyenda escrita al
  * lado (valor y porcentaje): el color solo no alcanza para leerla.
  */
-export function DonutChart({ data, label, format = (value) => formatNumber(value), centerLabel, className }: DonutChartProps) {
-  const animate = useChartAnimation()
+export function DonutChart({ data, label, format = (value) => formatNumber(value), centerLabel, className, animated = true }: DonutChartProps) {
+  const animate = useChartAnimation() && animated
   const total = data.reduce((sum, item) => sum + item.value, 0)
   const visible = data.filter((item) => item.value > 0)
   return (
@@ -167,14 +180,20 @@ export type ProgressCurveProps = {
   label: string
   height?: number
   className?: string
+  /**
+   * Si la línea se dibuja animada al aparecer. Por defecto sí (salvo «reducir movimiento»).
+   * En false aparece ya dibujada: la animación vuelve a dibujar el gráfico en cada cuadro
+   * durante ~1,5 s, y en un celular eso se siente justo cuando la pantalla se está armando.
+   */
+  animated?: boolean
 }
 
 /**
  * Curva de avance («curva S»): lo planificado contra lo real, mes a mes, en %.
  * Planificado en línea punteada gris; real en naranja. Si la real queda abajo, hay atraso.
  */
-export function ProgressCurve({ data, label, height = 260, className }: ProgressCurveProps) {
-  const animate = useChartAnimation()
+export function ProgressCurve({ data, label, height = 260, className, animated = true }: ProgressCurveProps) {
+  const animate = useChartAnimation() && animated
   const format = (value: number) => `${formatNumber(value, 1)}%`
   return (
     <figure className={cn("m-0", className)}>

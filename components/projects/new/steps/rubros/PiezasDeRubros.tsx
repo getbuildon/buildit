@@ -67,7 +67,7 @@ type FilaDeTareaProps = {
   onCancelEditing: () => void
   onUpdateName: (name: string) => void
   onRemove: () => void
-  /** Sin esto la tarea no muestra subtareas (por ejemplo, el diseño anterior). */
+  /** Sin esto la tarea no muestra subtareas. */
   onChangeSubtasks?: (subtasks: RubroSubtaskDraft[]) => void
   isHighlighted?: boolean
 }

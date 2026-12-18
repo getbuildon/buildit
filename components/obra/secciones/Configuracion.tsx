@@ -8,15 +8,11 @@ import { claves, FRESCO_MS } from "@/lib/api/claves"
 import { useLecturaConCopia } from "@/lib/api/useLecturaConCopia"
 import { leerConfiguracion } from "@/lib/api/configuracion"
 import { ConfiguracionView } from "@/app/project/[projectId]/configuracion/ConfiguracionView"
-import { ConfiguracionSectionsSkeleton } from "@/app/project/[projectId]/configuracion/ConfiguracionSectionsSkeleton"
-import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
-import { ConfiguracionView as ConfiguracionViewAnterior } from "@/components/disenio-anterior/ConfiguracionView"
-import { InterruptorDeDiseno, useDisenoAnterior } from "@/components/disenio-anterior/InterruptorDeDiseno"
+import { ConfiguracionCargando } from "@/components/obra/EsqueletosDeLaObra"
 
 /** Configuración: la misma lectura de siempre, con copia en el dispositivo (se ve sin señal). */
 export function ConfiguracionSection({ projectId }: { projectId: string }) {
   const { user } = useAuth()
-  const anterior = useDisenoAnterior()
   const query = useLecturaConCopia({
     clave: claves.configuracionDeObra(user?.id ?? "", projectId),
     leer: async () => {
@@ -43,44 +39,20 @@ export function ConfiguracionSection({ projectId }: { projectId: string }) {
 
   if (!query.data) {
     if (query.isError) return <p className="py-chapter text-center text-body text-ink-muted">No pudimos cargar la configuración.</p>
-    return (
-      <div role="status" aria-busy className="flex flex-col gap-group py-compact sm:gap-block sm:py-block">
-        <span className="sr-only">Cargando la configuración…</span>
-        <Skeleton className="h-9 w-72 max-w-full" />
-        <ConfiguracionSectionsSkeleton />
-      </div>
-    )
-  }
-  // Diseño anterior o propuesta, mientras el cliente valida (ver InterruptorDeDiseno).
-  const interruptor = <InterruptorDeDiseno className="mt-block mb-group" />
-  if (!anterior) {
-    return (
-      <ConfiguracionView
-        key={`${vuelta}:${versionMostrada ?? ""}`}
-        configVersion={query.data.configVersion}
-        alVerLoUltimo={verLoUltimo}
-        project={query.data.project}
-        planSurfaceMaxM2={query.data.planSurfaceMaxM2}
-        initialFloors={query.data.floors}
-        initialUnits={query.data.units}
-        initialGroups={query.data.groups}
-        initialAssignmentsByUnit={query.data.assignments.byUnit}
-        conAvance={query.data.conAvance}
-        pie={interruptor}
-      />
-    )
+    return <ConfiguracionCargando />
   }
   return (
-    <div className="flex flex-col">
-      <ConfiguracionViewAnterior
-        project={query.data.project}
-        planSurfaceMaxM2={query.data.planSurfaceMaxM2}
-        initialFloors={query.data.floors}
-        initialUnits={query.data.units}
-        initialGroups={query.data.groups}
-        initialAssignmentsByUnit={query.data.assignments.byUnit}
-      />
-      {interruptor}
-    </div>
+    <ConfiguracionView
+      key={`${vuelta}:${versionMostrada ?? ""}`}
+      configVersion={query.data.configVersion}
+      alVerLoUltimo={verLoUltimo}
+      project={query.data.project}
+      planSurfaceMaxM2={query.data.planSurfaceMaxM2}
+      initialFloors={query.data.floors}
+      initialUnits={query.data.units}
+      initialGroups={query.data.groups}
+      initialAssignmentsByUnit={query.data.assignments.byUnit}
+      conAvance={query.data.conAvance}
+    />
   )
 }

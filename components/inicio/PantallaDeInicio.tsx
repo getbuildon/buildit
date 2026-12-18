@@ -2,9 +2,10 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ChevronDown, LayoutDashboard, LogOut, Plus, UserCircle, X } from "lucide-react"
+import { ChevronDown, CircleHelp, LayoutDashboard, LogOut, Plus, UserCircle, X } from "lucide-react"
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react"
 
+import { abrirAyuda } from "@/components/ayuda/abrirAyuda"
 import { Avatar } from "@/library/atoms/avatar/Avatar"
 import { Button } from "@/library/atoms/button/Button"
 import { Icon } from "@/library/atoms/icon/Icon"
@@ -152,6 +153,9 @@ function MenuDeUsuario({ nombre, avatarUrl }: { nombre: string; avatarUrl: strin
         <MenuItem icon={UserCircle} onSelect={() => navigate(PERFIL_HREF)}>
           Editar perfil
         </MenuItem>
+        <MenuItem icon={CircleHelp} onSelect={() => abrirAyuda()}>
+          Ayuda
+        </MenuItem>
         <MenuItem icon={LogOut} onSelect={() => void salir()}>
           Cerrar sesión
         </MenuItem>
@@ -237,11 +241,17 @@ export function EsqueletoDeInicio() {
       header={
         <>
           <Skeleton className="h-control-compact w-28 bg-earth-veil sm:w-36" />
-          <Skeleton shape="circle" className="size-avatar-sm bg-earth-veil" />
+          <Skeleton className="size-control-compact shrink-0 bg-earth-veil" />
+          <span className="flex shrink-0 items-center gap-related py-related pr-related pl-related sm:gap-compact sm:pr-compact">
+            <Skeleton shape="circle" className="size-avatar-sm bg-earth-veil" />
+            <Skeleton shape="text" className="hidden w-20 bg-earth-veil text-label sm:block" />
+          </span>
         </>
       }
     >
-      <Skeleton className="h-10 w-64 max-w-full bg-earth-veil sm:w-80" />
+      <div className="flex w-full max-w-reading flex-col items-center gap-compact px-related text-center sm:gap-snug">
+        <Skeleton className="h-[1.875rem] w-64 max-w-full bg-earth-veil sm:h-[2.4rem] sm:w-80 md:h-[2.7rem]" />
+      </div>
       <ListaDeObras>
         {Array.from({ length: CANTIDAD_DE_ESQUELETOS }, (_, i) => (
           <li key={i} className="flex w-full max-w-60 sm:w-60">

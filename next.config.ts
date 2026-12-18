@@ -1,9 +1,16 @@
 import type { NextConfig } from "next"
 
+// Vercel la define al publicar: "production" en getbuildon.com, "preview" en test.getbuildon.com.
+const esProduccion = process.env.VERCEL_ENV === "production"
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   async headers() {
     return [
+      // Fuera de producción (test y local) se les pide a Google y compañía que no muestren nada en búsquedas.
+      ...(esProduccion
+        ? []
+        : [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] }]),
       {
         // El service worker no se guarda en caché: así cada versión nueva llega enseguida.
         source: "/sw.js",

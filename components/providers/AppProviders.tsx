@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools"
 
+import { AyudaGlobal } from "@/components/ayuda/AyudaGlobal"
 import { AppRouteLoadingProvider } from "@/components/navigation/AppRouteLoadingProvider"
 import { TemaPorPantalla } from "@/components/providers/TemaPorPantalla"
 import { SoloEnLaApp } from "@/components/providers/SoloEnLaApp"
@@ -30,7 +31,10 @@ export function AppProviders({ children }: AppProvidersProps) {
   return (
     <QueryClientProvider client={queryClient}>
       <AppRouteLoadingProvider>
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          {children}
+          <AyudaGlobal />
+        </ToastProvider>
       </AppRouteLoadingProvider>
       <SoloEnLaApp />
       <TemaPorPantalla />

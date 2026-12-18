@@ -4,7 +4,7 @@ import { EnlaceDelBackoffice } from "@/components/backoffice-shell/LinkAFicha"
 import { ChevronLeft, SearchX } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { EsqueletoDeSeccion } from "@/app/backoffice/skeletons/EsqueletoDeSeccion"
+import { EsqueletoDeSeccion, type FormaDeSeccion } from "@/app/backoffice/skeletons/EsqueletoDeSeccion"
 import { Button } from "@/library/atoms/button/Button"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
@@ -12,8 +12,16 @@ import { Notice } from "@/library/molecules/notice/Notice"
 import { PageHeader, type PageHeaderProps } from "@/library/organisms/page-header/PageHeader"
 import { backofficeHref } from "@/lib/backoffice/navigation"
 
-const LISTAS = { usuarios: "Usuarios", empresas: "Empresas", proyectos: "Obras y suscripciones" } as const
+const LISTAS = { usuarios: "Usuarios", empresas: "Empresas", proyectos: "Obras y suscripciones", ayuda: "Centro de ayuda" } as const
 type Tipo = keyof typeof LISTAS
+
+/** La forma del esqueleto de cada ficha mientras carga. */
+const ESQUELETOS: Record<Tipo, FormaDeSeccion | undefined> = {
+  usuarios: "ficha-usuario",
+  empresas: "ficha-empresa",
+  proyectos: "ficha-obra",
+  ayuda: undefined,
+}
 
 /** El encabezado de una ficha, con «volver» a su lista. */
 export function EncabezadoDeFicha({ tipo, ...props }: Omit<PageHeaderProps, "back"> & { tipo: Tipo }) {
@@ -40,7 +48,7 @@ export function EstadoDeFicha<T>({
   children: (datos: T) => ReactNode
 }) {
   if (query.data) return children(query.data)
-  if (query.isPending) return <EsqueletoDeSeccion />
+  if (query.isPending) return <EsqueletoDeSeccion forma={ESQUELETOS[tipo]} />
   if (query.isError) {
     return (
       <Notice

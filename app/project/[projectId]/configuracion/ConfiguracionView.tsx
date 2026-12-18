@@ -3,7 +3,7 @@
 import { nombresJuntos, useOtrosEditando } from "@/lib/api/canal"
 import { CampoDeDireccion } from "@/components/CampoDeDireccion"
 import { useQueryClient } from "@tanstack/react-query"
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { CircleAlert, GitMerge, WifiOff } from "lucide-react"
 import { useToast } from "@/components/ui/toast"
 import { useAuth } from "@/context/AuthContextSupabase"
@@ -98,8 +98,6 @@ type ConfiguracionViewProps = {
   initialUnits: UnitData[]
   initialGroups: RubroGroupData[]
   initialAssignmentsByUnit: Record<string, string[]>
-  /** Algo al final del contenido, arriba de la barra de guardar (el interruptor de diseño). */
-  pie?: ReactNode
   /** Unidad → tareas que ya tienen avance cargado: para avisar antes de quitarlas. */
   conAvance?: Record<string, string[]>
   /** De qué versión de la configuración parte esta edición (se manda al guardar). */
@@ -222,7 +220,6 @@ export function ConfiguracionView({
   initialUnits,
   initialGroups,
   initialAssignmentsByUnit,
-  pie,
   conAvance,
   configVersion,
   alVerLoUltimo,
@@ -1238,7 +1235,6 @@ export function ConfiguracionView({
               )}
             </TabsContent>
           </Tabs>
-          {pie}
         </div>
       </div>
 

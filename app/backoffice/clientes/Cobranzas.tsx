@@ -13,7 +13,7 @@ import { Paginacion } from "@/components/backoffice-shell/Paginacion"
 import { useListaEnLaDireccion } from "@/components/backoffice-shell/useListaEnLaDireccion"
 import { Button } from "@/library/atoms/button/Button"
 import { IconButton } from "@/library/atoms/button/IconButton"
-import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
+import { EsqueletoDeMetrica } from "@/app/backoffice/skeletons/EsqueletoDeSeccion"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/library/molecules/menu/Menu"
 import { Notice } from "@/library/molecules/notice/Notice"
@@ -191,8 +191,8 @@ export function Cobranzas() {
           </>
         ) : (
           <>
-            <Skeleton className="h-28" />
-            <Skeleton className="h-28" />
+            <EsqueletoDeMetrica ayuda />
+            <EsqueletoDeMetrica ayuda />
           </>
         )}
         {mes.data ? (
@@ -200,7 +200,7 @@ export function Cobranzas() {
         ) : mes.isError ? (
           <MetricCard label="Cobrado este mes" icon={HandCoins} value="—" hint="No pudimos cargarlo" />
         ) : (
-          <Skeleton className="h-28" />
+          <EsqueletoDeMetrica />
         )}
       </MetricStrip>
 

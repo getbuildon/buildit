@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronDown,
   CircleDashed,
+  ListChecks,
   Clock,
   Pencil,
   ShieldCheck,
@@ -33,7 +34,7 @@ import {
   type TrabajoDiarioTaskDetail,
   type TrabajoDiarioTaskHistoryStatus,
 } from "@/app/project/[projectId]/trabajo-diario/actions"
-import { SubtareasDelLocal } from "@/components/obra/detalle/SubtareasDelLocal"
+import { SubtareasDelLocal, useSubtareasDelLocal } from "@/components/obra/detalle/SubtareasDelLocal"
 import { useStrictProjectPermission } from "@/components/project-shell/ProjectAccessProvider"
 import { useToast } from "@/components/ui/toast"
 import { useAuth } from "@/context/AuthContextSupabase"
@@ -129,6 +130,26 @@ function Galeria({
   )
 }
 
+/** «Marcó: A, B · Desmarcó: C», dentro de un cambio del historial. */
+function CambiosDeSubtareas({ subtareas }: { subtareas: { nombre: string; hecha: boolean }[] }) {
+  const hechas = subtareas.filter((s) => s.hecha).map((s) => s.nombre)
+  const desmarcadas = subtareas.filter((s) => !s.hecha).map((s) => s.nombre)
+  return (
+    <div className="mt-compact flex flex-col gap-related text-body">
+      {hechas.length > 0 ? (
+        <p>
+          <span className="text-ink-muted">Marcó:</span> {hechas.join(", ")}
+        </p>
+      ) : null}
+      {desmarcadas.length > 0 ? (
+        <p>
+          <span className="text-ink-muted">Desmarcó:</span> {desmarcadas.join(", ")}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
 /* ------------------------------------------------------------------ Lectura */
 
 /** El detalle, por el servidor de datos (con copia) o por la server action. */
@@ -179,7 +200,6 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
   const { user } = useAuth()
   const puedeEditar = useStrictProjectPermission("editTasks")
   const puedeCertificar = useStrictProjectPermission("certifyTasks")
-  const puedeTildar = useStrictProjectPermission("loadProgress")
   const { detalle, crudos, error: falloLaLectura, reintentar, releer } = useDetalle(projectId, entryId, open)
 
   const [modo, setModo] = useState<"ver" | "editar">("ver")
@@ -213,6 +233,27 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
   const [notas, setNotas] = useState("")
   const [enviandoCertificacion, setEnviandoCertificacion] = useState(false)
 
+  const subtareas = useSubtareasDelLocal({
+    projectId,
+    unitId: detalle?.unitId ?? "",
+    taskId: open ? (detalle?.taskId ?? null) : null,
+  })
+  // Lo que se marca o desmarca en «Editar Estado»: se guarda junto con el cambio.
+  const [marcadas, setMarcadas] = useState<Record<string, boolean>>({})
+  const subtareasDelBorrador = subtareas.subtareas.map((sub) => ({ ...sub, hecha: marcadas[sub.id] ?? sub.hecha }))
+  const faltanEnElBorrador = subtareasDelBorrador.filter((sub) => !sub.hecha).length
+  const cambiosDeSubtareas = subtareasDelBorrador
+    .filter((sub) => sub.hecha !== subtareas.subtareas.find((s) => s.id === sub.id)?.hecha)
+    .map((sub) => ({ id: crypto.randomUUID(), subtareaId: sub.id, hecha: sub.hecha }))
+  // «Completado» solo con todas las subtareas hechas (si ya estaba completada, se puede volver a guardar).
+  const yaCompleta = detalle?.status === "Completado" || detalle?.status === "Certificada"
+  const completarBloqueado = !yaCompleta && (subtareas.cargando || faltanEnElBorrador > 0)
+  const marcarSubtarea = (subtareaId: string, hecha: boolean) => {
+    setMarcadas((actuales) => ({ ...actuales, [subtareaId]: hecha }))
+    // Si se desmarca una con «Completado» elegido, vuelve a «En Proceso».
+    if (!hecha && estado === "completed") setEstado("in_progress")
+  }
+
   const puedeCambiarEstado = puedeEditar && (detalle?.status !== "Certificada" || puedeCertificar)
   const muestraCertificar = puedeCertificar && modo === "ver" && detalle?.status === "Completado"
 
@@ -224,6 +265,7 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
     soltarFotos()
     setModo("ver")
     setComentario("")
+    setMarcadas({})
     setError(null)
     setEstadoDelGuardado(null)
   }
@@ -284,6 +326,7 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
             estado,
             comentario: comentario.trim() || null,
             unidades: [{ unidadId: a.unit_id, avanceId: crypto.randomUUID() }],
+            ...(estado !== "blocked" && cambiosDeSubtareas.length > 0 ? { subtareas: cambiosDeSubtareas } : {}),
           },
         ],
         fotos: fotos.map((f) => ({ id: crypto.randomUUID(), tareaId: a.task_id!, archivo: f.archivo, nombre: f.nombre, tipo: f.tipo, tamano: f.tamano })),
@@ -312,7 +355,13 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
     if (!entryId) return
     setGuardando(true)
     setEstadoDelGuardado("Guardando cambio…")
-    const resultado = await updateTrabajoDiarioTask({ projectId, entryId, taskStatus: estado, comment: comentario })
+    const resultado = await updateTrabajoDiarioTask({
+      projectId,
+      entryId,
+      taskStatus: estado,
+      comment: comentario,
+      subtareas: estado !== "blocked" && cambiosDeSubtareas.length > 0 ? cambiosDeSubtareas : undefined,
+    })
     if (!resultado.ok) {
       setGuardando(false)
       setEstadoDelGuardado(null)
@@ -411,12 +460,29 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
                 </Button>
               </div>
             ) : (
+              // La misma forma que «ver»: estado, rubro, comentarios, fotos y quién lo registró.
               <div role="status" aria-busy className="flex flex-col gap-block">
                 <span className="sr-only">Cargando el trabajo…</span>
-                <Skeleton className="h-6 w-28" />
-                <Skeleton className="h-10" />
-                <Skeleton className="h-16" />
-                <Skeleton className="h-10" />
+                <div className="flex items-start justify-between gap-snug">
+                  <div className="flex flex-col gap-1.5">
+                    <Skeleton shape="text" className="w-12 text-meta" />
+                    <Skeleton className="h-6 w-28 rounded-compact" />
+                  </div>
+                  <Skeleton className="h-8 w-28" />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Skeleton shape="text" className="w-12 text-meta" />
+                  <Skeleton shape="text" className="h-[1lh] w-40 text-label" />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Skeleton shape="text" className="w-24 text-meta" />
+                  <Skeleton className="h-11 rounded-control" />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Skeleton shape="text" className="w-20 text-meta" />
+                  <Skeleton className="h-11 rounded-control" />
+                </div>
+                <Skeleton shape="text" className="w-44 text-meta" />
               </div>
             )
           ) : modo === "ver" ? (
@@ -446,16 +512,20 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
               </div>
               {detalle.taskId ? (
                 <SubtareasDelLocal
-                  projectId={projectId}
-                  unitId={detalle.unitId}
-                  taskId={detalle.taskId}
-                  puedeTildar={puedeTildar}
-                  tareaCompleta={detalle.status === "Completado" || detalle.status === "Certificada"}
-                  onCompletarTarea={
-                    puedeCambiarEstado
-                      ? () => {
-                          setEstado("completed")
-                          setModo("editar")
+                  subtareas={subtareas.subtareas}
+                  cargando={subtareas.cargando}
+                  sinEnviar={subtareas.sinEnviar}
+                  sugerencia={
+                    puedeCambiarEstado && detalle.status === "En Proceso"
+                      ? {
+                          texto: "Están todas hechas. ¿Marcás la tarea como completada?",
+                          accion: {
+                            etiqueta: "Marcar completada",
+                            alHacer: () => {
+                              setEstado("completed")
+                              setModo("editar")
+                            },
+                          },
                         }
                       : undefined
                   }
@@ -504,15 +574,24 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
                         <li key={item.id} className="flex items-start gap-snug rounded-control bg-canvas-sunken px-group py-snug">
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-snug">
-                              <span className={cn("inline-flex items-center gap-1.5 text-meta font-medium", COLOR[item.status])}>
-                                <Icon icon={ICONO[item.status]} />
-                                {item.status}
-                              </span>
+                              {item.soloSubtareas ? (
+                                <span className="inline-flex items-center gap-1.5 text-meta font-medium text-ink">
+                                  <Icon icon={ListChecks} className="text-ink-muted" />
+                                  Subtareas
+                                </span>
+                              ) : (
+                                <span className={cn("inline-flex items-center gap-1.5 text-meta font-medium", COLOR[item.status])}>
+                                  <Icon icon={ICONO[item.status]} />
+                                  {item.status}
+                                </span>
+                              )}
                               <span className="shrink-0 text-meta text-ink-muted">{item.formattedDate}</span>
                             </div>
                             {item.comment ? <p className="mt-compact text-body whitespace-pre-wrap">{item.comment}</p> : null}
+                            {item.subtareas?.length ? <CambiosDeSubtareas subtareas={item.subtareas} /> : null}
                             <p className="mt-1.5 text-meta text-ink-muted">Por: {item.authorName}</p>
                           </div>
+                          {item.soloSubtareas ? null : (
                           <button
                             type="button"
                             disabled={item.attachments.length === 0}
@@ -528,6 +607,7 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
                           >
                             <Icon icon={Camera} />
                           </button>
+                          )}
                         </li>
                       ))}
                     </ul>
@@ -552,15 +632,18 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
                 <div className="grid grid-cols-1 gap-compact sm:grid-cols-3">
                   {OPCIONES.map((o) => {
                     const activo = estado === o.estado
+                    const bloqueada = o.estado === "completed" && completarBloqueado
                     return (
                       <button
                         key={o.estado}
                         type="button"
                         aria-pressed={activo}
+                        disabled={bloqueada}
+                        aria-describedby={bloqueada ? "completar-bloqueado" : undefined}
                         onClick={() => setEstado(o.estado)}
                         className={cn(
-                          "focus-ring motion-color flex h-11 cursor-pointer items-center justify-center gap-compact rounded-control border-2 px-compact text-label",
-                          activo ? o.activo : "border-line bg-canvas-raised text-ink-muted hover:bg-surface-hover",
+                          "focus-ring motion-color flex h-11 cursor-pointer items-center justify-center gap-compact rounded-control border-2 px-compact text-label disabled:cursor-not-allowed disabled:opacity-50",
+                          activo ? o.activo : "border-line bg-canvas-raised text-ink-muted hover:bg-surface-hover disabled:hover:bg-canvas-raised",
                         )}
                       >
                         <Icon icon={ICONO[o.etiqueta]} size="md" className={activo ? undefined : "text-ink-disabled"} />
@@ -570,6 +653,33 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
                   })}
                 </div>
               </div>
+              {detalle.taskId ? (
+                <SubtareasDelLocal
+                  subtareas={subtareasDelBorrador}
+                  cargando={subtareas.cargando}
+                  alCambiar={marcarSubtarea}
+                  deshabilitada={estado === "blocked"}
+                  aviso={
+                    estado === "blocked" ? (
+                      "Con la tarea bloqueada no se marcan subtareas."
+                    ) : completarBloqueado && faltanEnElBorrador > 0 ? (
+                      <span id="completar-bloqueado">
+                        {faltanEnElBorrador === 1
+                          ? "Falta 1 subtarea para poder marcar la tarea como Completado."
+                          : `Faltan ${faltanEnElBorrador} subtareas para poder marcar la tarea como Completado.`}
+                      </span>
+                    ) : null
+                  }
+                  sugerencia={
+                    estado === "in_progress" && !yaCompleta
+                      ? {
+                          texto: "Están todas hechas: ya podés marcar la tarea como Completado.",
+                          accion: { etiqueta: "Completado", alHacer: () => setEstado("completed") },
+                        }
+                      : undefined
+                  }
+                />
+              ) : null}
               <Field label="Comentarios sobre el cambio">
                 <Textarea
                   value={comentario}

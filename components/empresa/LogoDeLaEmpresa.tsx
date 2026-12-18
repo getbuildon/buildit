@@ -1,11 +1,9 @@
-import { Building2 } from "lucide-react"
-
-import { Icon } from "@/library/atoms/icon/Icon"
-import { cn } from "@/library/lib/cn"
+import { LogoMark } from "@/library/atoms/logo-mark/LogoMark"
 
 /**
  * El logo de la empresa, o el edificio sobre naranja si todavía no tiene. Se usa en el
- * menú de la empresa (chico) y en Información (grande, para cambiarlo).
+ * menú de la empresa (chico) y en Información (grande, para cambiarlo). Cualquier imagen
+ * se ve entera y prolija: ver LogoMark.
  */
 export function LogoDeLaEmpresa({
   logoUrl,
@@ -19,21 +17,5 @@ export function LogoDeLaEmpresa({
   tamano?: "sm" | "lg"
   className?: string
 }) {
-  return (
-    <span
-      className={cn(
-        "flex shrink-0 items-center justify-center overflow-hidden rounded-control",
-        tamano === "sm" ? "size-9" : "size-16",
-        logoUrl ? "border border-line bg-canvas-raised" : "bg-action text-action-ink",
-        className,
-      )}
-    >
-      {logoUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- logos subidos por la empresa, sin optimizar
-        <img src={logoUrl} alt={nombre ? `Logo de ${nombre}` : ""} className="size-full object-cover" />
-      ) : (
-        <Icon icon={Building2} size={tamano === "sm" ? "sm" : "lg"} />
-      )}
-    </span>
-  )
+  return <LogoMark src={logoUrl} alt={nombre ? `Logo de ${nombre}` : ""} size={tamano} className={className} />
 }

@@ -3,6 +3,7 @@
 import { createAdminClient } from "@/utils/supabase/admin"
 import { createClient } from "@/utils/supabase/server"
 import { requireAuthenticatedUser } from "@/lib/authHelpers"
+import { errorDeTelefono } from "@/lib/validaciones"
 
 export type ProfileData = {
   first_name: string
@@ -78,6 +79,8 @@ export async function updateProfileData(
   if (!trimmedFirst || !trimmedLast) {
     return { ok: false, error: "El nombre y apellido son obligatorios." }
   }
+  const problemaDeTelefono = errorDeTelefono(trimmedPhone)
+  if (problemaDeTelefono) return { ok: false, error: problemaDeTelefono }
 
   const { data, error } = await supabase
     .from("profiles")

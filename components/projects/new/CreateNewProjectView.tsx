@@ -25,7 +25,6 @@ import { CreateProjectTasksStep } from "@/components/projects/new/steps/CreatePr
 import { CreateProjectTeamStep } from "@/components/projects/new/steps/CreateProjectTeamStep"
 import { CreateProjectWorkStatusStep } from "@/components/projects/new/steps/CreateProjectWorkStatusStep"
 import { CreateProjectReviewStep } from "@/components/projects/new/steps/CreateProjectReviewStep"
-import { InterruptorDeDiseno } from "@/components/disenio-anterior/InterruptorDeDiseno"
 import {
   getCreateProjectStepConfig,
   getCreateProjectStepperSteps,
@@ -485,15 +484,11 @@ export function CreateNewProjectView() {
         />
       }
       steps={
-        <div className="flex flex-col gap-block">
-          <Stepper
-            steps={pasos.map((paso) => ({ id: paso.id, label: paso.label, description: paso.description }))}
-            current={pasoActual}
-            onStepClick={(indice) => setActiveStepId(pasos[indice].id)}
-          />
-          {/* Temporal, mientras el cliente valida la propuesta. */}
-          <InterruptorDeDiseno className="hidden self-start md:block" />
-        </div>
+        <Stepper
+          steps={pasos.map((paso) => ({ id: paso.id, label: paso.label, description: paso.description }))}
+          current={pasoActual}
+          onStepClick={(indice) => setActiveStepId(pasos[indice].id)}
+        />
       }
       footer={
         !isSuccess ? (

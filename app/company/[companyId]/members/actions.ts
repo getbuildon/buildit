@@ -3,6 +3,7 @@
 import { createClient } from "@/utils/supabase/server"
 import { createAdminClient } from "@/utils/supabase/admin"
 import { requireAuthenticatedUser } from "@/lib/authHelpers"
+import { errorDeMail } from "@/lib/validaciones"
 
 export type CompanyMember = {
   id: string
@@ -183,11 +184,8 @@ export async function inviteMember(
 
   const trimmedEmail = email.trim().toLowerCase()
 
-  // Validar formato básico de email
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-  if (!trimmedEmail || !emailRegex.test(trimmedEmail)) {
-    return { ok: false, error: "Por favor ingresá un email válido." }
-  }
+  const problemaDeMail = errorDeMail(trimmedEmail)
+  if (problemaDeMail) return { ok: false, error: problemaDeMail }
 
   // Buscar si el usuario ya existe — usando admin client para bypassear RLS en profiles
   const adminClient = createAdminClient()

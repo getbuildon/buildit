@@ -1,31 +1,31 @@
 "use client"
 
 import { AlertTriangle } from "lucide-react"
+import { usePathname } from "next/navigation"
 import { useEffect, useState, useSyncExternalStore, type ComponentType } from "react"
 
 import { Button } from "@/library/atoms/button/Button"
-import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
+
+import { EsqueletoDeLaSeccion } from "@/components/obra/EsqueletosDeLaObra"
+import { useProjectAccess } from "@/components/project-shell/ProjectAccessProvider"
 
 /** Si la sección tarda en bajar más que esto, recién ahí se muestra un esqueleto. */
 const DEMORA_MS = 300
 
+/** Mientras baja la sección: el esqueleto de esa misma pantalla (sale de la dirección). */
 function Esperando() {
+  const pathname = usePathname()
+  const { loginAudience } = useProjectAccess()
   const [visible, setVisible] = useState(false)
   useEffect(() => {
     const reloj = window.setTimeout(() => setVisible(true), DEMORA_MS)
     return () => window.clearTimeout(reloj)
   }, [])
+  if (visible) return <EsqueletoDeLaSeccion ruta={pathname} cliente={loginAudience === "cliente"} />
   return (
-    <div role="status" aria-busy className="flex flex-col gap-group py-compact sm:gap-block sm:py-block">
+    <div role="status" aria-busy>
       <span className="sr-only">Cargando…</span>
-      {visible ? (
-        <>
-          <Skeleton className="h-9 w-72 max-w-full" />
-          <Skeleton className="h-28" />
-          <Skeleton className="h-70" />
-        </>
-      ) : null}
     </div>
   )
 }

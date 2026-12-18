@@ -3,6 +3,8 @@
 import { Input } from "@/library/atoms/input/Input"
 import { DatePicker } from "@/library/molecules/date-picker/DatePicker"
 import { Field } from "@/library/molecules/field/Field"
+import { conFormato } from "@/components/backoffice-shell/conFormato"
+import { FormattedInput } from "@/library/molecules/formatted-input/FormattedInput"
 import { Segmented } from "@/library/molecules/segmented/Segmented"
 import { Select, SelectItem } from "@/library/molecules/select/Select"
 import { formatDashboardInputDate, parseDashboardInputDate } from "@/lib/backoffice/dashboardPeriodClient"
@@ -104,13 +106,13 @@ export function CamposDeSuscripcion({ valor, planes, onCambiar, editando = false
           </Field>
           <div className="grid gap-group sm:grid-cols-3">
             <Field label="Superficie máx. (m²)" optional>
-              <Input inputMode="numeric" placeholder="800" {...campo("surfaceMaxM2")} />
+              <FormattedInput format="number" decimals={0} placeholder="800" {...conFormato(campo("surfaceMaxM2"))} />
             </Field>
             <Field label="Precio mensual (USD)" required={!personalizado.annualMonthlyPriceUsd}>
-              <Input inputMode="decimal" placeholder="900" {...campo("monthlyPriceUsd")} />
+              <FormattedInput format="number" placeholder="900" {...conFormato(campo("monthlyPriceUsd"))} />
             </Field>
             <Field label="Por mes, pagando el año (USD)" required={!personalizado.monthlyPriceUsd}>
-              <Input inputMode="decimal" placeholder="720" {...campo("annualMonthlyPriceUsd")} />
+              <FormattedInput format="number" placeholder="720" {...conFormato(campo("annualMonthlyPriceUsd"))} />
             </Field>
           </div>
           <p className="text-meta text-ink-muted">Alcanza con uno de los dos precios.</p>

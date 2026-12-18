@@ -10,6 +10,8 @@ import { Icon } from "@/library/atoms/icon/Icon"
 import { Input } from "@/library/atoms/input/Input"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { Field } from "@/library/molecules/field/Field"
+import { FormattedInput } from "@/library/molecules/formatted-input/FormattedInput"
+import { errorDeMail, ordenarMail } from "@/lib/validaciones"
 import { Select, SelectGroup, SelectItem } from "@/library/molecules/select/Select"
 import { personasDeLaEmpresa } from "@/lib/api/obraNueva"
 import {
@@ -35,7 +37,6 @@ type CreateProjectTeamStepProps = {
 
 type MemberFormErrors = Partial<Record<"firstName" | "lastName" | "role" | "email", string>>
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const ROLE_GROUPS = PROJECT_TEAM_SELECTABLE_USER_TYPES.map((userType) => ({
   userType,
@@ -115,7 +116,7 @@ export function CreateProjectTeamStep({
   const addMember = () => {
     const trimmedFirst = firstName.trim()
     const trimmedLast = lastName.trim()
-    const trimmedEmail = email.trim().toLowerCase()
+    const trimmedEmail = ordenarMail(email)
     const selectedRole = decodeTeamRoleSelection(roleSelection)
 
     // Se marcan todos los campos que faltan a la vez, cada uno con su mensaje debajo.
@@ -123,8 +124,9 @@ export function CreateProjectTeamStep({
     if (!trimmedFirst) errors.firstName = "Ingresá el nombre."
     if (!trimmedLast) errors.lastName = "Ingresá el apellido."
     if (!selectedRole) errors.role = "Elegí el rol."
-    if (!trimmedEmail || !EMAIL_PATTERN.test(trimmedEmail)) {
-      errors.email = "Ingresá un mail válido."
+    const emailError = errorDeMail(trimmedEmail)
+    if (emailError) {
+      errors.email = emailError
     } else if (assignedEmails.has(trimmedEmail)) {
       errors.email = "Ese mail ya está en el equipo."
     }
@@ -229,13 +231,11 @@ export function CreateProjectTeamStep({
               error={formErrors.email}
               className="min-w-0 flex-1"
             >
-              <Input
-                type="email"
-                autoComplete="email"
-                placeholder="correo@ejemplo.com"
+              <FormattedInput
+                format="email"
                 value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value)
+                onValueChange={(valor) => {
+                  setEmail(valor)
                   clearError("email")
                 }}
                 onKeyDown={(e) => {

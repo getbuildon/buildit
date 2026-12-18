@@ -25,6 +25,7 @@ import { getUnitTaskAssignments } from "../configuracion/actions"
 import { armarTrabajoDiario, type FilaDeGrupo } from "@/lib/projects/armarTrabajoDiario"
 import { armarDetalleDeTrabajo } from "@/lib/projects/armarDetalleDeTrabajo"
 import { cargarConteosDeSubtareas } from "@/lib/projects/subtareas"
+import { avisoDeFaltantes, subtareasQueFaltan, ultimoEstadoPorPar } from "@/lib/projects/reglasDeSubtareas"
 
 export type SaveCargarAvanceInput = {
   projectId: string
@@ -75,6 +76,10 @@ export type TrabajoDiarioTaskHistoryItem = {
   formattedDate: string
   authorName: string
   attachments: TrabajoDiarioTaskAttachment[]
+  /** Subtareas que se marcaron o desmarcaron en este cambio. */
+  subtareas?: { nombre: string; hecha: boolean }[]
+  /** Solo subtareas, sin cambio de estado (tildes sueltos de antes, o los del último cambio). */
+  soloSubtareas?: boolean
 }
 
 export type TrabajoDiarioTaskDetail = {
@@ -101,6 +106,8 @@ export type UpdateTrabajoDiarioTaskInput = {
   entryId: string
   taskStatus: CargarAvanceTaskStatus
   comment: string | null
+  /** Subtareas que se marcan o desmarcan en este cambio (solo con «En proceso» o «Completado»). */
+  subtareas?: { id: string; subtareaId: string; hecha: boolean }[]
 }
 
 export type UpdateTrabajoDiarioTaskResult =
@@ -164,6 +171,8 @@ export type TrabajoDiarioData = {
   assignmentsByUnit: Record<string, string[]>
   loadedUnitTaskKeys: string[]
   unitTaskStatuses: Record<string, CargarAvanceTaskStatus>
+  /** Cuántas subtareas tiene cada tarea y cuántas hay hechas por `unidad:tarea` (para Cargar avance). */
+  subtareas?: { totales: Record<string, number>; hechas: Record<string, number> }
 }
 
 const CERTIFIED_STATUS_LOCKED_ERROR =
@@ -369,7 +378,7 @@ export async function saveCargarAvance(
 
   const { data: units, error: unitsError } = await supabase
     .from("project_units")
-    .select("id, floor_id")
+    .select("id, floor_id, code")
     .eq("project_id", projectId)
     .in("id", allTargetUnitIds)
 
@@ -450,6 +459,32 @@ export async function saveCargarAvance(
       ok: false,
       error:
         "Las tareas seleccionadas ya están completadas para estas unidades.",
+    }
+  }
+
+  // «Completado» solo con todas las subtareas hechas en ese local.
+  const aCompletar = rows.filter((row) => row.progress_state === "completed")
+  if (aCompletar.length > 0) {
+    let faltan: Map<string, number>
+    try {
+      faltan = await subtareasQueFaltan(
+        supabase,
+        projectId,
+        aCompletar.map((row) => ({ unidad: row.unit_id, tarea: row.task_id })),
+      )
+    } catch {
+      return { ok: false, error: "No se pudieron leer las subtareas." }
+    }
+    if (faltan.size > 0) {
+      const codigoDe = new Map((units as { id: string; code?: string | null }[]).map((u) => [u.id, u.code ?? null]))
+      const locales = [
+        ...new Set(aCompletar.filter((row) => faltan.has(`${row.unit_id}:${row.task_id}`)).map((row) => row.unit_id)),
+      ]
+      const nombres = locales.map((u) => codigoDe.get(u) ?? "sin código")
+      return {
+        ok: false,
+        error: `Faltan subtareas en ${locales.length === 1 ? "el local" : "los locales"} ${nombres.join(", ")}. Para completar una tarea, tienen que estar todas hechas.`,
+      }
     }
   }
 
@@ -603,6 +638,32 @@ export async function getTrabajoDiarioTaskDetail(
 
   if (historyError || !historyRows) return null
 
+  // Los tildes y destildes de las subtareas de esta tarea en este local, para el historial.
+  const { data: tildeRows, error: tildesError } = canViewHistory
+    ? await supabase
+        .from("subtask_progress_entries")
+        .select("id, progress_state, created_at, created_by, rubro_subtasks:subtask_id (name)")
+        .eq("project_id", id)
+        .eq("unit_id", entry.unit_id)
+        .eq("task_id", entry.task_id)
+        .order("created_at", { ascending: false })
+        .limit(500)
+    : { data: [], error: null }
+  if (tildesError) return null
+  const tildes = ((tildeRows ?? []) as unknown as {
+    id: string
+    progress_state: string
+    created_at: string
+    created_by: string
+    rubro_subtasks: { name: string } | { name: string }[] | null
+  }[]).map((t) => ({
+    id: t.id,
+    progress_state: t.progress_state,
+    created_at: t.created_at,
+    created_by: t.created_by,
+    subtarea: (Array.isArray(t.rubro_subtasks) ? t.rubro_subtasks[0]?.name : t.rubro_subtasks?.name) ?? "Subtarea",
+  }))
+
   const historyEntryIds = historyRows.map((row) => row.id)
   const attachmentsByEntry = await getAttachmentsByEntry(supabase, id, [
     ...historyEntryIds,
@@ -621,6 +682,7 @@ export async function getTrabajoDiarioTaskDetail(
   const nameById = await loadProjectMemberDisplayNames(admin, id, [
     ...authorIds,
     ...validatorIds,
+    ...tildes.map((t) => t.created_by),
   ])
 
   const uno = <T,>(valor: T | T[] | null): T | null => (Array.isArray(valor) ? (valor[0] ?? null) : valor)
@@ -649,6 +711,7 @@ export async function getTrabajoDiarioTaskDetail(
     unidadesDelPiso,
     historial: historyRows,
     validaciones: validationRows ?? [],
+    tildes,
     adjuntos: Object.fromEntries(attachmentsByEntry),
     nombres: Object.fromEntries(nameById),
     veHistorial: canViewHistory,
@@ -701,8 +764,66 @@ export async function updateTrabajoDiarioTask(
     return { ok: false, error: "La tarea no está asignada a esta unidad." }
   }
 
+  // Las subtareas se marcan con el cambio de estado, y solo hacia «En proceso» o «Completado».
+  const tildes = input.subtareas ?? []
+  if (tildes.length > 0) {
+    if (input.taskStatus === "blocked") return { ok: false, error: "Con la tarea bloqueada no se pueden marcar subtareas." }
+    const { data: deLaTarea, error } = await supabase
+      .from("rubro_subtasks")
+      .select("id")
+      .eq("project_id", projectId)
+      .eq("task_id", entry.task_id)
+      .in("id", [...new Set(tildes.map((t) => t.subtareaId))])
+    if (error) return { ok: false, error: "No se pudieron leer las subtareas." }
+    const validas = new Set((deLaTarea ?? []).map((f) => f.id as string))
+    if (tildes.some((t) => !validas.has(t.subtareaId))) {
+      return { ok: false, error: "Una de las subtareas ya no existe. Volvé a abrir la tarea." }
+    }
+  }
+  const nuevosTildes = tildes.map((t) => ({
+    unit_id: entry.unit_id,
+    subtask_id: t.subtareaId,
+    progress_state: t.hecha ? "completed" : "pending",
+  }))
+
+  // «Completado» solo con todas las subtareas hechas (contando las de este cambio). Si ya
+  // estaba completada, se puede volver a guardar igual (por ejemplo, para sumar un comentario).
+  if (input.taskStatus === "completed") {
+    try {
+      const par = { unidad: entry.unit_id, tarea: entry.task_id }
+      const actual = (await ultimoEstadoPorPar(supabase, projectId, [par])).get(`${par.unidad}:${par.tarea}`)
+      const yaCompleta = actual ? isUnitTaskCompletedForLoading(actual.status, actual.progress_state) : false
+      if (!yaCompleta) {
+        const faltan = (await subtareasQueFaltan(supabase, projectId, [par], nuevosTildes)).get(`${par.unidad}:${par.tarea}`)
+        if (faltan) return { ok: false, error: avisoDeFaltantes(faltan) }
+      }
+    } catch {
+      return { ok: false, error: "No se pudieron leer las subtareas." }
+    }
+  }
+
   const mapped = mapTaskStatusToDb(input.taskStatus)
   const now = new Date().toISOString()
+
+  // Primero las subtareas, con la misma hora que el avance: el historial las muestra como
+  // parte de este cambio.
+  if (tildes.length > 0) {
+    const { error } = await supabase.from("subtask_progress_entries").upsert(
+      tildes.map((t) => ({
+        id: t.id,
+        project_id: projectId,
+        unit_id: entry.unit_id,
+        task_id: entry.task_id,
+        subtask_id: t.subtareaId,
+        status: "submitted",
+        progress_state: t.hecha ? "completed" : "pending",
+        created_by: user.id,
+        created_at: now,
+      })),
+      { onConflict: "id", ignoreDuplicates: true },
+    )
+    if (error) return { ok: false, error: "No se pudieron guardar las subtareas." }
+  }
 
   const { data: inserted, error: insertError } = await supabase
     .from("progress_entries")

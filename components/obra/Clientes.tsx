@@ -10,7 +10,6 @@ import { Button } from "@/library/atoms/button/Button"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { Input } from "@/library/atoms/input/Input"
-import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
 import { Tag } from "@/library/atoms/tag/Tag"
 import { Link } from "@/library/atoms/link/Link"
 import { Tooltip } from "@/library/atoms/tooltip/Tooltip"
@@ -18,6 +17,7 @@ import { ConfirmDialog } from "@/library/molecules/confirm-dialog/ConfirmDialog"
 import { Dialog, DialogContent } from "@/library/molecules/dialog/Dialog"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { Field } from "@/library/molecules/field/Field"
+import { FormattedInput } from "@/library/molecules/formatted-input/FormattedInput"
 import { InputGroup } from "@/library/molecules/input-group/InputGroup"
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/library/molecules/menu/Menu"
 import { Notice } from "@/library/molecules/notice/Notice"
@@ -49,6 +49,7 @@ import {
 import { AVISO_SIN_SENAL_PARA_CAMBIOS, useEnLinea } from "@/lib/api/useEnLinea"
 import type { ClientSeatSummary } from "@/lib/company/subscriptionTypes"
 import { invalidateProjectQueries } from "@/lib/project/invalidateProjectQueries"
+import { errorDeMail, errorDeTelefono, ordenarMail, ordenarTelefono } from "@/lib/validaciones"
 
 /**
  * Clientes con la librería BuildOn: es «Pantallas/Obra/Clientes · Propuesta» del catálogo con
@@ -59,7 +60,6 @@ import { invalidateProjectQueries } from "@/lib/project/invalidateProjectQueries
  */
 
 const ENVOLTORIO = "mx-auto flex w-full max-w-255.5 flex-col gap-group py-compact sm:gap-block sm:py-block"
-const PATRON_DE_MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const SIN_CONEXION = "No pudimos conectarnos. Revisá la señal y probá de nuevo."
 
 type Persona = { firstName: string; lastName: string; email: string }
@@ -70,26 +70,29 @@ const tieneNombre = (p: Persona) => `${p.firstName} ${p.lastName}`.trim() !== ""
 type Objetivo = { tipo: "cliente"; id: string } | { tipo: "invitacion"; id: string }
 
 type Formulario = { nombre: string; apellido: string; mail: string; telefono: string; unidades: string[] }
-type Campo = "nombre" | "apellido" | "mail" | "unidades"
+type Campo = "nombre" | "apellido" | "mail" | "telefono" | "unidades"
 type ErrorDeFormulario = { campo?: Campo; mensaje: string } | null
 
 const FORMULARIO_VACIO: Formulario = { nombre: "", apellido: "", mail: "", telefono: "", unidades: [] }
 
-/** Las mismas reglas de hoy, en el mismo orden. Devuelve el primer problema o los datos limpios. */
+/** Reglas comunes (lib/validaciones), en el orden del formulario. Devuelve el primer problema o los datos limpios. */
 function validar(
   f: Formulario,
   { conMail, mailsUsados }: { conMail: boolean; mailsUsados: Set<string> },
 ): { error: NonNullable<ErrorDeFormulario> } | { datos: { firstName: string; lastName: string; email: string; phone: string | null; unitIds: string[] } } {
   const firstName = f.nombre.trim()
   const lastName = f.apellido.trim()
-  const email = f.mail.trim().toLowerCase()
-  const phone = f.telefono.trim() || null
+  const email = ordenarMail(f.mail)
+  const phone = ordenarTelefono(f.telefono) || null
   if (!firstName) return { error: { campo: "nombre", mensaje: "Ingresá el nombre." } }
   if (!lastName) return { error: { campo: "apellido", mensaje: "Ingresá el apellido." } }
   if (conMail) {
-    if (!email || !PATRON_DE_MAIL.test(email)) return { error: { campo: "mail", mensaje: "Ingresá un correo electrónico válido." } }
+    const errorDelMail = errorDeMail(email)
+    if (errorDelMail) return { error: { campo: "mail", mensaje: errorDelMail } }
     if (mailsUsados.has(email)) return { error: { campo: "mail", mensaje: "Ese correo ya está registrado." } }
   }
+  const errorDelTelefono = errorDeTelefono(phone)
+  if (errorDelTelefono) return { error: { campo: "telefono", mensaje: errorDelTelefono } }
   if (f.unidades.length === 0) return { error: { campo: "unidades", mensaje: "Seleccioná al menos una unidad." } }
   return { datos: { firstName, lastName, email, phone, unitIds: f.unidades } }
 }
@@ -318,17 +321,16 @@ function EditarCliente({
             error={errorDe("mail")}
             description={fila.tipo === "cliente" ? "El mail de un cliente que ya entró no se puede cambiar." : undefined}
           >
-            <Input
-              type="email"
+            <FormattedInput
+              format="email"
               value={form.mail}
-              onChange={(e) => cambiar("mail", e.target.value)}
-              placeholder="correo@ejemplo.com"
+              onValueChange={(valor) => cambiar("mail", valor)}
               autoComplete="off"
               disabled={fila.tipo === "cliente"}
             />
           </Field>
-          <Field label="Celular" optional>
-            <Input type="tel" value={form.telefono} onChange={(e) => cambiar("telefono", e.target.value)} placeholder="+54 9 351 123 4567" autoComplete="off" />
+          <Field label="Celular" optional error={errorDe("telefono")}>
+            <FormattedInput format="phone" value={form.telefono} onValueChange={(valor) => cambiar("telefono", valor)} placeholder="+54 9 351 123 4567" autoComplete="off" />
           </Field>
           <Field label="Unidades" required error={errorDe("unidades")} className="sm:col-span-2">
             <ElegirUnidades opciones={unidades} ocupadas={ocupadas} value={form.unidades} onChange={(ids) => cambiar("unidades", ids)} disabled={guardando} />
@@ -423,10 +425,10 @@ function InvitarCliente({
             </Field>
           </div>
           <Field label="Mail" required error={errorDe("mail")}>
-            <Input type="email" value={form.mail} onChange={(e) => cambiar("mail", e.target.value)} placeholder="correo@ejemplo.com" autoComplete="off" />
+            <FormattedInput format="email" value={form.mail} onValueChange={(valor) => cambiar("mail", valor)} autoComplete="off" />
           </Field>
-          <Field label="Celular" optional>
-            <Input type="tel" value={form.telefono} onChange={(e) => cambiar("telefono", e.target.value)} placeholder="+54 9 351 123 4567" autoComplete="off" />
+          <Field label="Celular" optional error={errorDe("telefono")}>
+            <FormattedInput format="phone" value={form.telefono} onValueChange={(valor) => cambiar("telefono", valor)} placeholder="+54 9 351 123 4567" autoComplete="off" />
           </Field>
           <Field
             label="Unidades"
@@ -860,42 +862,8 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
 
 /* ------------------------------------------------------------------ Estados */
 
-/** Clientes mientras carga: la misma forma que la pantalla. */
-export function ClientesCargando() {
-  return (
-    <div role="status" aria-busy className={ENVOLTORIO}>
-      <span className="sr-only">Cargando los clientes…</span>
-      <div className="flex flex-col gap-group sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-compact">
-          <Skeleton className="h-8 w-40" />
-          <Skeleton className="h-4 w-[min(100%,360px)]" />
-        </div>
-        <Skeleton className="h-10 w-full sm:w-40" />
-      </div>
-      <div className="grid gap-snug lg:grid-cols-3">
-        {Array.from({ length: 3 }, (_, i) => (
-          <Skeleton key={i} className="h-24 w-full rounded-surface" />
-        ))}
-      </div>
-      <div className="flex flex-col gap-snug md:flex-row">
-        <Skeleton className="h-10 w-72" />
-        <Skeleton className="h-10 w-full md:flex-1" />
-      </div>
-      <div className="rounded-surface border border-line bg-canvas-raised">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="flex items-center gap-snug border-b border-line p-group last:border-b-0">
-            <Skeleton className="size-8 shrink-0 rounded-pill" />
-            <div className="flex flex-1 flex-col gap-related">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-3 w-56" />
-            </div>
-            <Skeleton className="h-5 w-20" />
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
+/** La pantalla mientras carga: vive aparte, liviana, para que el marco la muestre sin bajar esta. */
+export { ClientesCargando } from "@/components/obra/EsqueletosDeLaObra"
 
 export function ClientesError({ reintentar }: { reintentar: () => void }) {
   return (

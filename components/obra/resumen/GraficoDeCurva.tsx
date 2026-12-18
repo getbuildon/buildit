@@ -21,5 +21,6 @@ export function GraficoDeCurva({ curva }: { curva: DashboardCurve }) {
       actual: p.real ?? undefined,
     }
   })
-  return <ProgressCurve data={datos} label="Avance planificado y real por mes" height={220} />
+  // Sin animación: al abrir la obra en celular, animar la curva era el trabajo más pesado de la carga.
+  return <ProgressCurve data={datos} label="Avance planificado y real por mes" height={220} animated={false} />
 }

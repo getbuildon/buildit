@@ -11,11 +11,11 @@ import { Badge } from "@/library/atoms/badge/Badge"
 import { Button } from "@/library/atoms/button/Button"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { Input } from "@/library/atoms/input/Input"
-import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
+import { MiPerfilCargando } from "./MiPerfilCargando"
 import { Spinner } from "@/library/atoms/spinner/Spinner"
 import { cn } from "@/library/lib/cn"
 import { Field } from "@/library/molecules/field/Field"
-import { InputGroup } from "@/library/molecules/input-group/InputGroup"
+import { FormattedInput } from "@/library/molecules/formatted-input/FormattedInput"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { PasswordInput } from "@/library/molecules/password-input/PasswordInput"
 
@@ -27,6 +27,7 @@ import { AVISO_SIN_SENAL_PARA_CAMBIOS, useEnLinea } from "@/lib/api/useEnLinea"
 import { updateEmailClient, updatePasswordClient, verifyCurrentPasswordClient } from "@/lib/auth/clientAuth"
 import { PASSWORD_REQUIREMENTS_HINT, validateNewPasswordFields } from "@/lib/auth/passwordValidation"
 import { compressProfileAvatar, uploadProfileAvatar } from "@/lib/profile/profileAvatar.client"
+import { errorDeMail, errorDeTelefono, ordenarMail, ordenarTelefono } from "@/lib/validaciones"
 
 /*
  * Mi perfil: datos personales y foto, correo y contraseña.
@@ -106,39 +107,7 @@ function Volver() {
   )
 }
 
-/** Mientras cargan los datos: la forma de la pantalla, sin contenido. */
-function MiPerfilCargando({ showBackButton }: { showBackButton: boolean }) {
-  return (
-    <div aria-busy="true" aria-label="Cargando tu perfil" className="mx-auto flex w-full max-w-reading flex-col gap-5.5">
-      {showBackButton ? <Skeleton className="h-8 w-24" /> : null}
-      <div className="flex flex-col gap-compact">
-        <Skeleton className="h-8 w-40" />
-        <Skeleton className="h-4 w-[min(100%,320px)]" />
-      </div>
-      <div className="flex flex-col gap-group rounded-surface border border-line bg-canvas-raised p-group sm:p-block">
-        <Skeleton className="h-6 w-48" />
-        <div className="flex items-center gap-group">
-          <Skeleton shape="circle" className="size-16 shrink-0" />
-          <div className="flex flex-1 flex-col gap-compact">
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-4 w-56" />
-          </div>
-        </div>
-        <div className="grid gap-snug sm:grid-cols-2">
-          <Skeleton className="h-control" />
-          <Skeleton className="h-control" />
-        </div>
-        <Skeleton className="h-control" />
-      </div>
-      {[0, 1].map((indice) => (
-        <div key={indice} className="flex flex-col gap-group rounded-surface border border-line bg-canvas-raised p-group sm:p-block">
-          <Skeleton className="h-6 w-48" />
-          <Skeleton className="h-control" />
-        </div>
-      ))}
-    </div>
-  )
-}
+export { MiPerfilCargando }
 
 export function MiPerfil({ projectId, showBackButton = false }: { projectId?: string; showBackButton?: boolean }) {
   const queryClient = useQueryClient()
@@ -154,6 +123,7 @@ export function MiPerfil({ projectId, showBackButton = false }: { projectId?: st
   const [nombre, setNombre] = useState("")
   const [apellido, setApellido] = useState("")
   const [telefono, setTelefono] = useState("")
+  const [errorTelefono, setErrorTelefono] = useState<string>()
   const [fotoUrl, setFotoUrl] = useState<string | null>(null)
   const [rolInsignia, setRolInsignia] = useState<string | null>(null)
   const [rolNombre, setRolNombre] = useState<string | null>(null)
@@ -250,9 +220,15 @@ export function MiPerfil({ projectId, showBackButton = false }: { projectId?: st
       setAvisoPerfil({ tipo: "error", mensaje: "El nombre y apellido son obligatorios." })
       return
     }
+    const telefonoOrdenado = ordenarTelefono(telefono)
+    const problemaDeTelefono = errorDeTelefono(telefonoOrdenado)
+    if (problemaDeTelefono) {
+      setErrorTelefono(problemaDeTelefono)
+      return
+    }
 
     setGuardandoPerfil(true)
-    const resultado = await updateProfileData(nombre, apellido, telefono || null)
+    const resultado = await updateProfileData(nombre, apellido, telefonoOrdenado || null)
     setGuardandoPerfil(false)
 
     if (resultado.ok) {
@@ -270,9 +246,10 @@ export function MiPerfil({ projectId, showBackButton = false }: { projectId?: st
     setAvisoCorreo(null)
     if (sinSenal) return
 
-    const limpio = correo.trim()
-    if (!limpio) {
-      setAvisoCorreo({ tipo: "error", mensaje: "Ingresá un correo válido." })
+    const limpio = ordenarMail(correo)
+    const problemaDeCorreo = errorDeMail(limpio)
+    if (problemaDeCorreo) {
+      setAvisoCorreo({ tipo: "error", mensaje: problemaDeCorreo })
       return
     }
     if (limpio === user?.email) {
@@ -433,15 +410,15 @@ export function MiPerfil({ projectId, showBackButton = false }: { projectId?: st
             />
           </Field>
         </div>
-        <Field label="Teléfono" optional>
-          <Input
-            type="tel"
+        <Field label="Teléfono" optional error={errorTelefono}>
+          <FormattedInput
+            format="phone"
             value={telefono}
-            autoComplete="tel"
             placeholder="+54 9 1234 567890"
             disabled={guardandoPerfil}
-            onChange={(event) => {
-              setTelefono(event.target.value)
+            onValueChange={(valor) => {
+              setTelefono(valor)
+              setErrorTelefono(undefined)
               setAvisoPerfil(null)
             }}
           />
@@ -458,14 +435,14 @@ export function MiPerfil({ projectId, showBackButton = false }: { projectId?: st
 
       <Tarjeta icono={Mail} titulo="Correo electrónico" onSubmit={guardarCorreo} ocupada={guardandoCorreo}>
         <Field label="Correo electrónico" error={avisoCorreo?.tipo === "error" ? avisoCorreo.mensaje : undefined}>
-          <InputGroup
-            type="email"
+          <FormattedInput
+            format="email"
             start={<Icon icon={Mail} size="xs" />}
             value={correo}
-            autoComplete="email"
+            placeholder=""
             disabled={guardandoCorreo}
-            onChange={(event) => {
-              setCorreo(event.target.value)
+            onValueChange={(valor) => {
+              setCorreo(valor)
               setAvisoCorreo(null)
             }}
           />

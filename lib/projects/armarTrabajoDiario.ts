@@ -183,5 +183,6 @@ export function armarTrabajoDiario(crudos: DatosCrudosDeTrabajo): TrabajoDiarioD
     assignmentsByUnit: assignments.byUnit,
     loadedUnitTaskKeys: [...loadedUnitTaskKeys],
     unitTaskStatuses,
+    subtareas: crudos.subtasks,
   }
 }

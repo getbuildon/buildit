@@ -5,7 +5,6 @@ import { useMemo, type ReactNode } from "react"
 
 import { Button } from "@/library/atoms/button/Button"
 import { Icon } from "@/library/atoms/icon/Icon"
-import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 
 import { HitosDeConstruccion } from "@/components/obra/mi-unidad/HitosDeConstruccion"
@@ -31,7 +30,6 @@ type MiUnidadProps = {
   hitoResaltado?: string
 }
 
-const CONTENIDO = "flex flex-col gap-group py-compact sm:gap-block sm:py-block"
 /** La pantalla se acomoda al lugar que tiene (no a la ventana): así la vista previa del editor,
  *  angosta, se ve como en el celular. */
 const CONTENIDO_ADAPTABLE = "flex flex-col gap-group py-compact @xl:gap-block @xl:py-block"
@@ -104,34 +102,8 @@ export function MiUnidad({ data, greetingName, topSlot, novedadVisible, hitoResa
   )
 }
 
-export function MiUnidadCargando() {
-  return (
-    <div role="status" aria-busy className={CONTENIDO}>
-      <span className="sr-only">Cargando tu unidad…</span>
-      <div className="flex flex-col gap-group sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-col gap-compact">
-          <Skeleton className="h-9 w-[min(100%,260px)]" />
-          <Skeleton className="h-5 w-64 max-w-full" />
-        </div>
-        <Skeleton className="h-16 w-44" />
-      </div>
-      <div className="flex flex-col gap-snug">
-        <Skeleton className="h-6 w-56" />
-        <Skeleton className="h-28" />
-      </div>
-      <div className="flex flex-col gap-snug">
-        <Skeleton className="h-6 w-44" />
-        <Skeleton className="h-70 sm:h-95" />
-      </div>
-      <div className="flex flex-col gap-group rounded-surface border border-line bg-canvas-raised p-block shadow-hint">
-        <Skeleton className="h-6 w-52" />
-        {Array.from({ length: 3 }, (_, i) => (
-          <Skeleton key={i} className="h-12" />
-        ))}
-      </div>
-    </div>
-  )
-}
+/** La pantalla mientras carga: vive aparte, liviana, para que el marco la muestre sin bajar esta. */
+export { MiUnidadCargando } from "@/components/obra/EsqueletosDeLaObra"
 
 export function MiUnidadError({ reintentar }: { reintentar: () => void }) {
   return (

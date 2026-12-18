@@ -74,7 +74,7 @@ export function MembersView({ companyId }: MembersViewProps) {
   }, [companyId])
 
   if (loading) {
-    return <PantallaDeEmpresaCargando etiqueta="Cargando los miembros…" />
+    return <PantallaDeEmpresaCargando etiqueta="Cargando los miembros…" forma="miembros" />
   }
 
   if (error) {

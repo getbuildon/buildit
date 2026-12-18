@@ -128,7 +128,17 @@ function MenuLateral({ perfil, alNavegar }: { perfil: Promise<SidebarUserProfile
         </a>
       }
       footer={
-        <Suspense fallback={<Skeleton className="h-10" />}>
+        <Suspense
+          fallback={
+            <div className="flex items-center gap-compact p-related">
+              <Skeleton shape="circle" className="size-avatar-sm shrink-0" />
+              <div className="flex min-w-0 flex-1 flex-col gap-related">
+                <Skeleton shape="text" className="w-28 text-label" />
+                <Skeleton shape="text" className="w-36 max-w-full text-meta" />
+              </div>
+            </div>
+          }
+        >
           <MenuDeLaPersona perfil={perfil} />
         </Suspense>
       }

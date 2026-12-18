@@ -11,7 +11,6 @@ import { Badge, type BadgeProps } from "@/library/atoms/badge/Badge"
 import { Button } from "@/library/atoms/button/Button"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { cn } from "@/library/lib/cn"
-import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
 import { Combobox } from "@/library/molecules/combobox/Combobox"
 import { DateRangePicker } from "@/library/molecules/date-picker/DateRangePicker"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
@@ -358,6 +357,7 @@ export function TrabajoDiario({ projectId, data, aviso, pendientes }: TrabajoDia
           assignmentsByUnit={data.assignmentsByUnit}
           loadedUnitTaskKeys={data.loadedUnitTaskKeys}
           unitTaskStatuses={data.unitTaskStatuses}
+          subtareas={data.subtareas}
           onClose={salirDeCargar}
           onSaved={(resultado) => {
             salirDeCargar()
@@ -388,42 +388,8 @@ export function TrabajoDiario({ projectId, data, aviso, pendientes }: TrabajoDia
   )
 }
 
-/** Trabajo diario mientras carga: la misma pantalla con lugares vacíos. */
-export function TrabajoDiarioCargando() {
-  return (
-    <div role="status" aria-busy className={ENVOLTORIO}>
-      <span className="sr-only">Cargando el trabajo diario…</span>
-      <div className="flex flex-col gap-group sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-compact">
-          <Skeleton className="h-8 w-50" />
-          <Skeleton className="h-4 w-[min(100%,360px)]" />
-        </div>
-        <Skeleton className="h-10 w-full sm:w-40" />
-      </div>
-      <div className="flex flex-col gap-snug">
-        <div className="grid gap-snug sm:grid-cols-2 lg:grid-cols-4">
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-        </div>
-      </div>
-      <div className="rounded-surface border border-line bg-canvas-raised">
-        {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="flex items-center gap-group border-b border-line p-group last:border-b-0">
-            <Skeleton className="h-4 w-16" />
-            <div className="flex flex-1 flex-col gap-related">
-              <Skeleton className="h-4 w-[min(100%,240px)]" />
-              <Skeleton className="h-3 w-20" />
-            </div>
-            <Skeleton className="hidden h-4 w-28 md:block" />
-            <Skeleton className="h-6 w-24" />
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
+/** La pantalla mientras carga: vive aparte, liviana, para que el marco la muestre sin bajar esta. */
+export { TrabajoDiarioCargando } from "@/components/obra/EsqueletosDeLaObra"
 
 /** No se pudo cargar y no hay nada guardado para mostrar. */
 export function TrabajoDiarioError({ reintentar }: { reintentar: () => void }) {

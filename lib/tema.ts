@@ -72,6 +72,8 @@ export const MIGRADAS: RegExp[] = [
   /^\/company\/.+/,
   // Backoffice.
   /^\/backoffice(\/|$)/,
+  // Centro de ayuda.
+  /^\/ayuda(\/|$)/,
   // La obra: el resumen y las secciones ya migradas.
   /^\/project\/[^/]+\/?$/,
   /^\/project\/[^/]+\/(trabajo-diario|certificaciones|unidades|equipo|clientes|configuracion|mi-unidad|perfil|portal-clientes)(\/|$)/,

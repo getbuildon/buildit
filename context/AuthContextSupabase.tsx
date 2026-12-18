@@ -78,8 +78,20 @@ export function AuthProvider({ children, supabasePublicConfig }: AuthProviderPro
     }
 
     void init()
-    // Una vez por apertura y sin frenar nada: si la cuenta fue eliminada, se sale con aviso.
-    void import("@/lib/auth/cuentaEliminada").then((m) => m.revisarQueLaCuentaExista()).catch(() => undefined)
+    // Una vez por apertura: si la cuenta fue eliminada, se sale con aviso. Se demora unos
+    // segundos porque la consulta toma el candado de la sesión y frenaría los primeros
+    // pedidos de datos (el servidor de datos ya valida cada pedido por su cuenta).
+    const revisarCuenta = () => {
+      if (cancelled) return
+      void import("@/lib/auth/cuentaEliminada").then((m) => m.revisarQueLaCuentaExista()).catch(() => undefined)
+    }
+    const demora = window.setTimeout(() => {
+      if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(revisarCuenta, { timeout: 5000 })
+      } else {
+        revisarCuenta()
+      }
+    }, 3000)
 
     const {
       data: { subscription },
@@ -89,6 +101,7 @@ export function AuthProvider({ children, supabasePublicConfig }: AuthProviderPro
 
     return () => {
       cancelled = true
+      window.clearTimeout(demora)
       subscription.unsubscribe()
     }
   }, [supabase])

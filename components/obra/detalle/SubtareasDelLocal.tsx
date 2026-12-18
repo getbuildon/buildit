@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query"
 import { CheckCircle2, CloudOff } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useMemo, type ReactNode } from "react"
 
 import { Button } from "@/library/atoms/button/Button"
 import { Checkbox } from "@/library/atoms/checkbox/Checkbox"
@@ -11,111 +11,130 @@ import { Progress } from "@/library/atoms/progress/Progress"
 import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
 import { cn } from "@/library/lib/cn"
 
-import { getSubtareasDelLocal, saveSubtareasDelLocal } from "@/app/project/[projectId]/trabajo-diario/subtareas"
+import { getSubtareasDelLocal } from "@/app/project/[projectId]/trabajo-diario/subtareas"
 import { useAuth } from "@/context/AuthContextSupabase"
 import { claves, FRESCO_MS } from "@/lib/api/claves"
-import { descartarDeLaCola, encolarSubtareas, type SubtareasEnCola } from "@/lib/api/cola"
+import { type AvanceEnCola, type SubtareasEnCola } from "@/lib/api/cola"
 import { apiDisponible } from "@/lib/api/navegador"
 import { useColaDeObra } from "@/lib/api/useColaDeObra"
 import { useLectura } from "@/lib/api/useLectura"
 import { subtareasConEstado, type SubtareasDelLocal as Datos, type TildeDeSubtarea } from "@/lib/projects/subtareas"
 
+export type SubtareaConEstado = { id: string; name: string; hecha: boolean }
+
 /**
- * La lista de chequeo de una tarea en un local, dentro del detalle del trabajo. Cada tilde se
- * guarda al instante (con el servidor de datos, por la cola: anda sin señal). Al quedar todas
- * hechas y la tarea sin completar, sugiere marcarla completa; no lo hace sola.
- * No cuentan para el avance ni se certifican (etapa 1 de docs/plan-etapa-2/subtareas.md).
+ * Las subtareas de una tarea en un local, con cuáles están hechas. Lo que todavía está en la
+ * cola del dispositivo (un cambio de estado sin enviar) cuenta como lo último.
+ * Se marcan dentro de «Editar Estado», junto con el cambio (docs/plan-etapa-2/subtareas.md).
  */
-export function SubtareasDelLocal({
-  projectId,
-  unitId,
-  taskId,
-  puedeTildar,
-  tareaCompleta,
-  onCompletarTarea,
-}: {
-  projectId: string
-  unitId: string
-  taskId: string
-  puedeTildar: boolean
-  /** Completada o certificada: no hace falta sugerir nada. */
-  tareaCompleta: boolean
-  /** Abre el cambio de estado con «Completado» elegido. Sin esto no se sugiere. */
-  onCompletarTarea?: () => void
-}) {
+export function useSubtareasDelLocal({ projectId, unitId, taskId }: { projectId: string; unitId: string; taskId: string | null }) {
   const { user } = useAuth()
   const userId = user?.id ?? ""
   const conApi = apiDisponible()
+  const tarea = taskId ?? ""
 
   const api = useLectura<Datos>({
-    clave: claves.subtareasDelLocal(userId, projectId, unitId, taskId),
-    ruta: `/obras/${projectId}/locales/${unitId}/tareas/${taskId}/subtareas`,
+    clave: claves.subtareasDelLocal(userId, projectId, unitId, tarea),
+    ruta: `/obras/${projectId}/locales/${unitId}/tareas/${tarea}/subtareas`,
     userId,
     frescoMs: FRESCO_MS.subtareasDelLocal,
-    habilitada: conApi,
+    habilitada: conApi && Boolean(taskId),
   })
   const viejo = useQuery({
-    queryKey: ["trabajo-diario", projectId, "subtareas", unitId, taskId],
-    queryFn: () => getSubtareasDelLocal(projectId, unitId, taskId),
-    enabled: !conApi,
+    queryKey: ["trabajo-diario", projectId, "subtareas", unitId, tarea],
+    queryFn: () => getSubtareasDelLocal(projectId, unitId, tarea),
+    enabled: !conApi && Boolean(taskId),
   })
   const datos = conApi ? api.data : (viejo.data ?? undefined)
-  const cargando = conApi ? api.isPending : viejo.isPending
+  const cargando = Boolean(taskId) && (conApi ? api.isPending : viejo.isPending)
 
-  // Lo que todavía no llegó al servidor (sin señal o saliendo) manda sobre lo leído.
   const cola = useColaDeObra(userId, projectId)
-  const enCola = useMemo(
+  const enCola = useMemo<TildeDeSubtarea[]>(
     () =>
-      cola
-        .filter((item): item is SubtareasEnCola => item.tipo === "subtareas")
-        .flatMap((item) => item.tildes.filter((t) => t.unidadId === unitId && t.tareaId === taskId)),
-    [cola, unitId, taskId],
+      cola.flatMap((item) => {
+        if (item.error) return []
+        if (item.tipo === "subtareas") {
+          return (item as SubtareasEnCola).tildes.filter((t) => t.unidadId === unitId && t.tareaId === tarea)
+        }
+        if (item.tipo !== "cambio") return []
+        const t = (item as AvanceEnCola).tareas[0]
+        if (!t || t.tareaId !== tarea || t.unidades[0]?.unidadId !== unitId) return []
+        return (t.subtareas ?? []).map((s) => ({ id: s.id, unidadId: unitId, tareaId: tarea, subtareaId: s.subtareaId, hecha: s.hecha }))
+      }),
+    [cola, unitId, tarea],
   )
-  // Sin servidor de datos: lo tildado se ve al toque mientras se guarda.
-  const [locales, setLocales] = useState<TildeDeSubtarea[]>([])
-  const [error, setError] = useState<string | null>(null)
 
-  const subtareas = subtareasConEstado(datos, [...enCola, ...locales])
-  const hechas = subtareas.filter((sub) => sub.hecha).length
-  const sinEnviar = enCola.length > 0
+  const subtareas: SubtareaConEstado[] = subtareasConEstado(datos, enCola)
+  return { subtareas, cargando, sinEnviar: enCola.length > 0, releer: () => void (conApi ? api.refetch() : viejo.refetch()) }
+}
 
+/**
+ * La lista de chequeo de una tarea en un local. Sin `alCambiar` es de solo lectura (al abrir
+ * el detalle); con `alCambiar`, se tilda (en «Editar Estado»).
+ */
+export function SubtareasDelLocal({
+  subtareas,
+  cargando,
+  sinEnviar,
+  alCambiar,
+  deshabilitada,
+  aviso,
+  sugerencia,
+}: {
+  subtareas: SubtareaConEstado[]
+  cargando: boolean
+  sinEnviar?: boolean
+  /** Editable: marcar o desmarcar una subtarea (todavía sin guardar). */
+  alCambiar?: (subtareaId: string, hecha: boolean) => void
+  /** Editable, pero bloqueada por el estado elegido. */
+  deshabilitada?: boolean
+  /** Una línea debajo de la lista (por qué está bloqueada, qué falta). */
+  aviso?: ReactNode
+  /** Con todas hechas: el atajo para completar la tarea. */
+  sugerencia?: { texto: string; accion?: { etiqueta: string; alHacer: () => void } }
+}) {
   if (cargando) {
     return (
-      <div role="status" aria-busy className="flex flex-col gap-compact">
+      // La misma forma que la lista: título con barra y cantidad, y las filas (con casilla si se pueden tildar).
+      <div role="status" aria-busy className="flex flex-col gap-snug">
         <span className="sr-only">Cargando las subtareas…</span>
-        <Skeleton className="h-4 w-32" />
-        <Skeleton className="h-9" />
+        <div className="flex items-center gap-snug">
+          <Skeleton shape="text" className="h-[1lh] w-20 text-label" />
+          <Skeleton className="h-1.5 max-w-32 flex-1" />
+          <Skeleton shape="text" className="w-10" />
+        </div>
+        {alCambiar ? (
+          <div className="flex flex-col overflow-hidden rounded-control border border-line">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex min-h-11 items-center gap-snug border-b border-line px-group py-related last:border-b-0">
+                <Skeleton className="size-4 rounded-compact" />
+                <Skeleton shape="text" className={i === 1 ? "w-2/5" : "w-3/5"} />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-related">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex items-center gap-compact">
+                <Skeleton shape="circle" className="size-5" />
+                <Skeleton shape="text" className={i === 1 ? "w-2/5" : "w-3/5"} />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     )
   }
   if (subtareas.length === 0) return null
 
-  const tildar = async (subtareaId: string, hecha: boolean) => {
-    if (!puedeTildar || !user) return
-    setError(null)
-    const tilde: TildeDeSubtarea = { id: crypto.randomUUID(), unidadId: unitId, tareaId: taskId, subtareaId, hecha }
-    if (conApi) {
-      const envioId = crypto.randomUUID()
-      const resultado = await encolarSubtareas({ id: envioId, userId: user.id, obraId: projectId, hechoEn: new Date().toISOString(), tildes: [tilde] })
-      if (resultado.estado === "rechazado") {
-        await descartarDeLaCola(envioId)
-        setError(resultado.error)
-      }
-      return
-    }
-    setLocales((actuales) => [...actuales, tilde])
-    const resultado = await saveSubtareasDelLocal(projectId, [tilde])
-    if (!resultado.ok) setError(resultado.error)
-    await viejo.refetch()
-    setLocales((actuales) => actuales.filter((t) => t.id !== tilde.id))
-  }
-
+  const hechas = subtareas.filter((sub) => sub.hecha).length
+  const editable = Boolean(alCambiar) && !deshabilitada
   const todasHechas = hechas === subtareas.length
 
   return (
     <section aria-labelledby="subtareas-del-local" className="flex flex-col gap-snug">
       <div className="flex items-center gap-snug">
-        <h3 id="subtareas-del-local" className="text-meta text-ink-muted">
+        <h3 id="subtareas-del-local" className={alCambiar ? "text-label" : "text-meta text-ink-muted"}>
           Subtareas
         </h3>
         <Progress
@@ -135,41 +154,52 @@ export function SubtareasDelLocal({
         ) : null}
       </div>
 
-      <ul className="flex flex-col overflow-hidden rounded-control border border-line">
-        {subtareas.map((sub) => (
-          <li key={sub.id} className="border-b border-line last:border-b-0">
-            <label
-              className={cn(
-                "flex min-h-11 items-center gap-snug px-group py-related",
-                puedeTildar ? "cursor-pointer hover:bg-canvas-sunken" : "cursor-default",
-              )}
-            >
-              <Checkbox
-                checked={sub.hecha}
-                disabled={!puedeTildar}
-                onCheckedChange={(valor) => void tildar(sub.id, valor === true)}
+      {alCambiar ? (
+        <ul className="flex flex-col overflow-hidden rounded-control border border-line">
+          {subtareas.map((sub) => (
+            <li key={sub.id} className="border-b border-line last:border-b-0">
+              <label
+                className={cn(
+                  "flex min-h-11 items-center gap-snug px-group py-related",
+                  editable ? "cursor-pointer hover:bg-canvas-sunken" : "cursor-default",
+                )}
+              >
+                <Checkbox checked={sub.hecha} disabled={!editable} onCheckedChange={(valor) => alCambiar(sub.id, valor === true)} />
+                <span className={cn("text-body", sub.hecha ? "text-ink-muted line-through decoration-ink-subtle" : "text-ink")}>
+                  {sub.name}
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        // Solo lectura: qué está hecho y qué falta, sin casillas para tocar.
+        <ul className="flex flex-col gap-related">
+          {subtareas.map((sub) => (
+            <li key={sub.id} className="flex items-center gap-compact text-body">
+              <Icon
+                icon={CheckCircle2}
+                size="sm"
+                className={sub.hecha ? "text-fn-ok" : "text-ink-disabled"}
+                label={sub.hecha ? "Hecha" : "Pendiente"}
               />
-              <span className={cn("text-body", sub.hecha ? "text-ink-muted line-through decoration-ink-subtle" : "text-ink")}>
-                {sub.name}
-              </span>
-            </label>
-          </li>
-        ))}
-      </ul>
+              <span className={sub.hecha ? "text-ink" : "text-ink-muted"}>{sub.name}</span>
+            </li>
+          ))}
+        </ul>
+      )}
 
-      {error ? (
-        <p role="alert" className="text-meta text-fn-danger">
-          {error}
-        </p>
-      ) : null}
+      {aviso ? <p className="inline-flex items-center gap-related text-meta text-ink-muted">{aviso}</p> : null}
 
-      {todasHechas && !tareaCompleta && onCompletarTarea ? (
+      {todasHechas && sugerencia ? (
         <div className="flex flex-wrap items-center gap-snug rounded-control bg-fn-ok-canvas px-group py-snug">
           <Icon icon={CheckCircle2} className="text-fn-ok" />
-          <p className="min-w-0 flex-1 text-body">Están todas hechas. ¿Marcás la tarea como completada?</p>
-          <Button size="compact" variant="outline" onClick={onCompletarTarea}>
-            Marcar completada
-          </Button>
+          <p className="min-w-0 flex-1 text-body">{sugerencia.texto}</p>
+          {sugerencia.accion ? (
+            <Button size="compact" variant="outline" onClick={sugerencia.accion.alHacer}>
+              {sugerencia.accion.etiqueta}
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </section>

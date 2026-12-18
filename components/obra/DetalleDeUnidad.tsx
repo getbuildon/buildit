@@ -20,7 +20,6 @@ import { Badge } from "@/library/atoms/badge/Badge"
 import { Button } from "@/library/atoms/button/Button"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { Progress } from "@/library/atoms/progress/Progress"
-import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
 import { formatPercent } from "@/library/foundations/format/format"
 import { Accordion, AccordionItem } from "@/library/molecules/accordion/Accordion"
 import { Dialog, DialogContent } from "@/library/molecules/dialog/Dialog"
@@ -312,19 +311,8 @@ export function DetalleDeUnidad({ projectId, data, pendientes, aviso }: DetalleD
   )
 }
 
-export function DetalleDeUnidadCargando() {
-  return (
-    <div role="status" aria-busy className={ENVOLTORIO}>
-      <span className="sr-only">Cargando la unidad…</span>
-      <Skeleton className="h-8 w-36" />
-      <div className="flex flex-col gap-group lg:flex-row">
-        <Skeleton className="h-44 flex-1 rounded-surface" />
-        <Skeleton className="h-44 rounded-surface lg:w-45" />
-      </div>
-      <Skeleton className="h-72 rounded-surface" />
-    </div>
-  )
-}
+/** La pantalla mientras carga: vive aparte, liviana, para que el marco la muestre sin bajar esta. */
+export { DetalleDeUnidadCargando } from "@/components/obra/EsqueletosDeLaObra"
 
 export function DetalleDeUnidadError({ reintentar }: { reintentar: () => void }) {
   return (

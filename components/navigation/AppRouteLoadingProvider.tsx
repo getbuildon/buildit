@@ -108,7 +108,7 @@ export function AppRouteLoadingProvider({ children }: { children: ReactNode }) {
           ) : loadingType === "create-project" ? (
             <CreateProjectLoadingScreen />
           ) : (
-            <ProjectWorkspaceSkeleton />
+            <ProjectWorkspaceSkeleton href={pendingHref ?? undefined} />
           )}
         </div>
       ) : null}

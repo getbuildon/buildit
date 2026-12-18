@@ -22,7 +22,10 @@ export function PendingAuthSetupGuard() {
 
     const supabase = createClient()
 
-    void supabase.auth.getUser().then(({ data: { user } }) => {
+    // getSession lee la sesión guardada (el token trae user_metadata): sin viaje a Auth.
+    // getUser viajaría y tomaría el candado de la sesión, frenando los pedidos de datos.
+    void supabase.auth.getSession().then(({ data: { session } }) => {
+      const user = session?.user
       if (!user) return
 
       const destination = resolvePendingAuthSetupPath(user.user_metadata)

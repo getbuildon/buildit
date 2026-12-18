@@ -18,7 +18,7 @@ import { CamposDeSuscripcion, suscripcionVacia } from "@/app/backoffice/proyecto
 import { DatosDeObra, erroresDeObra, valorDeObra, type ErroresDeObra } from "@/app/backoffice/proyectos/DatosDeObra"
 import { useToast } from "@/components/ui/toast"
 import { Button } from "@/library/atoms/button/Button"
-import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
+import { EsqueletoDeSuscripcion } from "@/app/backoffice/skeletons/EsqueletoDeSeccion"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { Sheet, SheetContent } from "@/library/organisms/sheet/Sheet"
 import { backofficeQueryKeys } from "@/lib/backoffice/backofficeQueryKeys"
@@ -137,7 +137,7 @@ export function NuevaObra({ onClose }: { onClose: () => void }) {
                 No pudimos cargar los planes.
               </Notice>
             ) : (
-              <Skeleton className="h-40" />
+              <EsqueletoDeSuscripcion />
             )}
           </section>
         </form>

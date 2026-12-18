@@ -262,6 +262,8 @@ export type CargarAvanceProps = {
   assignmentsByUnit: Record<string, string[]>
   loadedUnitTaskKeys: string[]
   unitTaskStatuses: Record<string, CargarAvanceTaskStatus>
+  /** Subtareas por tarea y hechas por `unidad:tarea`: «Completado» solo con todas hechas. */
+  subtareas?: { totales: Record<string, number>; hechas: Record<string, number> }
   onClose: () => void
   /** enCola: quedó guardado en el dispositivo y sale cuando haya señal. */
   onSaved: (resultado?: { enCola: boolean }) => void
@@ -274,6 +276,7 @@ export function CargarAvance({
   assignmentsByUnit,
   loadedUnitTaskKeys,
   unitTaskStatuses,
+  subtareas,
   onClose,
   onSaved,
 }: CargarAvanceProps) {
@@ -328,8 +331,18 @@ export function CargarAvance({
   const actualizar = (tareaId: string, cambio: Partial<CargarAvanceTaskDraft>) =>
     setBorradores((actual) => ({ ...actual, [tareaId]: { ...borradorDe(tareaId), ...cambio } }))
 
+  // Los locales donde la tarea todavía tiene subtareas sin hacer: ahí no se puede completar.
+  const conSubtareasPendientes = (tareaId: string, unidadIds: string[]) => {
+    const total = subtareas?.totales[tareaId] ?? 0
+    if (total === 0) return []
+    return unidadIds.filter((u) => (subtareas?.hechas[getUnitTaskKey(u, tareaId)] ?? 0) < total)
+  }
+
   const conContenido = tareas.filter((t) => borradores[t.id] && hasTaskDraftContent(borradores[t.id]!))
-  const puedeGuardar = conContenido.length > 0
+  const completanConPendientes = conContenido.some(
+    (t) => borradores[t.id]!.taskStatus === "completed" && conSubtareasPendientes(t.id, borradores[t.id]!.targetUnitIds).length > 0,
+  )
+  const puedeGuardar = conContenido.length > 0 && !completanConPendientes
 
   // Al salir del formulario se liberan las vistas previas de las fotos (solo entonces:
   // mientras tanto las mismas fotos siguen en uso).
@@ -598,6 +611,7 @@ export function CargarAvance({
                   >
                     {tareas.map((tarea) => {
                       const b = borradorDe(tarea.id)
+                      const pendientes = conSubtareasPendientes(tarea.id, b.targetUnitIds)
                       const unidadesDeLaTarea = sortUnitIdsByDisplayOrder(
                         getAssignedSelectedUnitIdsForTask(tarea.id, unidades, assignmentsByUnit),
                         ordenDeUnidades,
@@ -669,15 +683,18 @@ export function CargarAvance({
                                     <div className="grid grid-cols-1 gap-compact sm:grid-cols-3">
                                       {OPCIONES_DE_ESTADO.map((opcion) => {
                                         const activo = b.taskStatus === opcion.estado
+                                        const bloqueada = opcion.estado === "completed" && !activo && pendientes.length > 0
                                         return (
                                           <button
                                             key={opcion.estado}
                                             type="button"
                                             aria-pressed={activo}
+                                            disabled={bloqueada}
+                                            aria-describedby={pendientes.length > 0 ? `pendientes-${tarea.id}` : undefined}
                                             onClick={() => actualizar(tarea.id, { taskStatus: activo ? "pending" : opcion.estado })}
                                             className={cn(
-                                              "focus-ring motion-color inline-flex cursor-pointer items-center justify-center gap-compact rounded-control border-2 px-snug py-2.5 text-label",
-                                              activo ? opcion.activo : "border-line bg-canvas-raised text-ink-muted hover:bg-surface-hover",
+                                              "focus-ring motion-color inline-flex cursor-pointer items-center justify-center gap-compact rounded-control border-2 px-snug py-2.5 text-label disabled:cursor-not-allowed disabled:opacity-50",
+                                              activo ? opcion.activo : "border-line bg-canvas-raised text-ink-muted hover:bg-surface-hover disabled:hover:bg-canvas-raised",
                                             )}
                                           >
                                             <Icon icon={ICONO[opcion.estado]} size="md" className={activo ? undefined : "text-ink-disabled"} />
@@ -687,6 +704,20 @@ export function CargarAvance({
                                       })}
                                     </div>
                                   </div>
+                                  {pendientes.length > 0 ? (
+                                    <p
+                                      id={`pendientes-${tarea.id}`}
+                                      role={b.taskStatus === "completed" ? "alert" : undefined}
+                                      className={cn(
+                                        "text-meta",
+                                        b.taskStatus === "completed" ? "text-fn-danger" : "text-ink-muted",
+                                      )}
+                                    >
+                                      {una
+                                        ? "Todavía faltan subtareas. Para completar la tarea, tienen que estar todas hechas."
+                                        : `Faltan subtareas en ${pendientes.map((u) => etiquetaDeUnidad[u] ?? u.slice(0, 8)).join(", ")}. Para completar la tarea, tienen que estar todas hechas: sacá ${pendientes.length === 1 ? "ese local" : "esos locales"} o elegí otro estado.`}
+                                    </p>
+                                  ) : null}
                                   <Field label="Comentarios y Observaciones">
                                     <Textarea
                                       value={b.comment}

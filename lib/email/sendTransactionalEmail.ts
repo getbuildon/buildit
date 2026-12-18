@@ -2,6 +2,8 @@ type SendTransactionalEmailInput = {
   to: string[]
   subject: string
   html: string
+  /** A quién se responde (el mail de quien escribió). Opcional. */
+  replyTo?: string
 }
 
 type SendTransactionalEmailResult =
@@ -78,6 +80,7 @@ export async function sendTransactionalEmail(
       to: input.to,
       subject: input.subject,
       html: input.html,
+      ...(input.replyTo ? { reply_to: input.replyTo } : {}),
     }),
   })
 

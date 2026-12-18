@@ -48,7 +48,6 @@ import { IconButton } from "@/library/atoms/button/IconButton"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { Input, Textarea } from "@/library/atoms/input/Input"
 import { Progress } from "@/library/atoms/progress/Progress"
-import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
 import { formatDate } from "@/library/foundations/format/format"
 import { cn } from "@/library/lib/cn"
 import { ConfirmDialog } from "@/library/molecules/confirm-dialog/ConfirmDialog"
@@ -1218,32 +1217,8 @@ function ElementoOrdenable({
 
 /* ------------------------------------------------------------------ Carga y error */
 
-/** Portal de Clientes mientras carga: el mismo armado de columnas. */
-export function PortalClientesCargando() {
-  return (
-    <div role="status" aria-busy className="@container flex w-full flex-col gap-group sm:gap-block">
-      <span className="sr-only">Cargando el portal de clientes…</span>
-      <div className="flex flex-col gap-compact">
-        <Skeleton className="h-8 w-[min(100%,260px)]" />
-        <Skeleton className="h-4 w-[min(100%,420px)]" />
-      </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-block @3xl:grid-cols-[15rem_minmax(0,1fr)]">
-        <div className="flex flex-col gap-compact">
-          <Skeleton className="h-9" />
-          {Array.from({ length: 3 }, (_, i) => (
-            <Skeleton key={i} className="h-11" />
-          ))}
-        </div>
-        <div className="flex flex-col gap-group">
-          <Skeleton className="h-10 w-64" />
-          <Skeleton className="aspect-video max-w-2xl" />
-          <Skeleton className="h-14 max-w-2xl" />
-          <Skeleton className="h-24 max-w-2xl" />
-        </div>
-      </div>
-    </div>
-  )
-}
+/** La pantalla mientras carga: vive aparte, liviana, para que el marco la muestre sin bajar esta. */
+export { PortalClientesCargando } from "@/components/obra/EsqueletosDeLaObra"
 
 export function PortalClientesError({ reintentar }: { reintentar: () => void }) {
   return (

@@ -15,7 +15,7 @@ import { Card, CardBody, CardFooter, CardHeader } from "@/library/molecules/card
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { Segmented } from "@/library/molecules/segmented/Segmented"
 import { FloorPlan, FloorPlanCell, type FloorUnitStatus } from "@/library/organisms/floor-plan/FloorPlan"
-import { FloorItem, FloorList, FloorListSkeleton, UnitTile } from "@/library/organisms/floor-progress/FloorProgress"
+import { FloorItem, FloorList, UnitTile } from "@/library/organisms/floor-progress/FloorProgress"
 import { MetricCard, MetricStrip } from "@/library/organisms/metric/Metric"
 import { PageHeader } from "@/library/organisms/page-header/PageHeader"
 
@@ -365,31 +365,8 @@ export function ResumenDeObra({ project, dashboard, aviso }: ResumenDeObraProps)
   )
 }
 
-/** El Resumen mientras carga: la misma pantalla con lugares vacíos. */
-export function ResumenDeObraCargando() {
-  return (
-    <div role="status" aria-busy className={CONTENIDO}>
-      <span className="sr-only">Cargando el resumen de la obra…</span>
-      <div className="flex flex-col gap-group sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-compact">
-          <Skeleton className="h-8 w-[min(100%,280px)] sm:h-9" />
-          <Skeleton className="h-4 w-[min(100%,200px)]" />
-        </div>
-        <Skeleton className="h-10 w-full sm:w-40" />
-      </div>
-      <div className="grid gap-group sm:grid-cols-2 lg:grid-cols-4">
-        {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} className="h-28 w-full rounded-surface" />
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-snug">
-        <Skeleton className="h-6 w-36" />
-        <Skeleton className="h-8 w-64" />
-      </div>
-      <FloorListSkeleton />
-    </div>
-  )
-}
+/** La pantalla mientras carga: vive aparte, liviana, para que el marco la muestre sin bajar esta. */
+export { ResumenDeObraCargando } from "@/components/obra/EsqueletosDeLaObra"
 
 /** No se pudo cargar y no hay nada para mostrar. */
 export function ResumenDeObraError({ reintentar }: { reintentar: () => void }) {

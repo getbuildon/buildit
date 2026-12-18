@@ -1,12 +1,14 @@
 "use client"
 
 import Link from "next/link"
+import { abrirAyuda } from "@/components/ayuda/abrirAyuda"
 import { usePathname, useRouter } from "next/navigation"
 import {
   BadgeCheck,
   Building2,
   CheckCircle2,
   ChevronsUpDown,
+  CircleHelp,
   ClipboardList,
   Contact,
   Globe,
@@ -25,6 +27,7 @@ import { useEffect, type MouseEvent, type ReactNode } from "react"
 import { Avatar } from "@/library/atoms/avatar/Avatar"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Icon } from "@/library/atoms/icon/Icon"
+import { LogoMark } from "@/library/atoms/logo-mark/LogoMark"
 import { installFocusModality } from "@/library/foundations/focus/modality"
 import { WorkspaceLayout } from "@/library/layouts/workspace/WorkspaceLayout"
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/library/molecules/menu/Menu"
@@ -96,14 +99,7 @@ type DatosDelMarco = {
 
 function MarcaDeLaEmpresa({ logoUrl }: { logoUrl: string | null | undefined }) {
   return (
-    <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-control bg-action text-action-ink">
-      {logoUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element -- logos de afuera, sin optimizar
-        <img src={logoUrl} alt="" className="size-full object-cover" />
-      ) : (
-        <Icon icon={Building2} />
-      )}
-    </span>
+    <LogoMark src={logoUrl} size="sm" />
   )
 }
 
@@ -206,6 +202,15 @@ function MenuDelUsuario({ project, userProfile, alNavegar }: DatosDelMarco & { a
           }}
         >
           Mi perfil
+        </MenuItem>
+        <MenuItem
+          icon={CircleHelp}
+          onSelect={() => {
+            alNavegar?.()
+            abrirAyuda()
+          }}
+        >
+          Ayuda
         </MenuItem>
         <MenuSeparator />
         <OpcionesDeTema mantenerAbierto />

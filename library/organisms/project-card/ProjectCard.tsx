@@ -1,9 +1,9 @@
 import { Slot } from "@radix-ui/react-slot"
-import { Building2, TrendingDown, TrendingUp } from "lucide-react"
+import { TrendingDown, TrendingUp } from "lucide-react"
 import type { ReactNode } from "react"
 import { cn } from "../../lib/cn"
 import { Badge } from "../../atoms/badge/Badge"
-import { Icon } from "../../atoms/icon/Icon"
+import { LogoMark } from "../../atoms/logo-mark/LogoMark"
 import { Progress } from "../../atoms/progress/Progress"
 import { Skeleton } from "../../atoms/skeleton/Skeleton"
 import { Tooltip } from "../../atoms/tooltip/Tooltip"
@@ -12,7 +12,7 @@ import { formatPercent } from "../../foundations/format/format"
 export type ProjectCardProps = {
   name: string
   address?: string
-  /** Logo de la empresa. Sin logo: el edificio sobre naranja, como hoy. */
+  /** Logo de la empresa, entero sea cual sea la imagen. Sin logo: el edificio sobre naranja. */
   logoUrl?: string | null
   /** Cantidad de niveles. */
   floors: number
@@ -54,14 +54,7 @@ export function ProjectCard({ name, address, logoUrl, floors, progress, weeklyDe
     >
       <div className="flex flex-col gap-group">
         <div className="flex h-12 items-start justify-between">
-          <span className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-mark bg-action text-action-ink shadow-hint">
-            {logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element -- la librería no depende de Next
-              <img src={logoUrl} alt="" className="size-full object-cover" />
-            ) : (
-              <Icon icon={Building2} size="lg" />
-            )}
-          </span>
+          <LogoMark src={logoUrl} size="md" className="shadow-hint" />
           {draft ? (
             <Badge tone="info" className="rounded-control">
               Borrador

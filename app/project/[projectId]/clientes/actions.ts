@@ -10,6 +10,12 @@ import type { ClientSeatSummary } from "@/lib/company/subscriptionTypes"
 import { getUnitPillLabel } from "@/lib/projects/floorLabels"
 import { loadProjectCatalogIds } from "@/lib/projects/projectCatalogServer"
 import { PROJECT_ROLE_SLUG } from "@/lib/projects/catalogSlugs"
+import { errorDeMail, errorDeTelefono } from "@/lib/validaciones"
+
+/** Las mismas reglas que la pantalla: el primer problema de correo o teléfono, o null. */
+function errorDeContacto(data: { email?: string; phone: string | null }): string | null {
+  return (data.email !== undefined ? errorDeMail(data.email) : undefined) ?? errorDeTelefono(data.phone) ?? null
+}
 import {
   assertPendingInvitationInProject,
   buildInvitationInsertExtras,
@@ -471,6 +477,9 @@ export async function addProjectClientInvitation(
   const permission = await checkProjectPermission(projectId, "manageClients")
   if (!permission.ok) return permission
 
+  const problemaDeContacto = errorDeContacto(data)
+  if (problemaDeContacto) return { ok: false, error: problemaDeContacto }
+
   const user = await requireAuthenticatedUser()
   const supabase = await createClient()
   const admin = createAdminClient()
@@ -654,6 +663,9 @@ export async function updateProjectClientInvitation(
   const permission = await checkProjectPermission(projectId, "manageClients")
   if (!permission.ok) return permission
 
+  const problemaDeContacto = errorDeContacto(data)
+  if (problemaDeContacto) return { ok: false, error: problemaDeContacto }
+
   await requireAuthenticatedUser()
   const supabase = await createClient()
   const admin = createAdminClient()
@@ -717,6 +729,9 @@ export async function updateProjectClient(
 ): Promise<{ ok: true; client: ProjectClient } | { ok: false; error: string }> {
   const permission = await checkProjectPermission(projectId, "manageClients")
   if (!permission.ok) return permission
+
+  const problemaDeContacto = errorDeContacto(data)
+  if (problemaDeContacto) return { ok: false, error: problemaDeContacto }
 
   await requireAuthenticatedUser()
   const admin = createAdminClient()

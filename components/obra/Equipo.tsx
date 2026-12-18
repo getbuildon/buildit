@@ -11,12 +11,12 @@ import { IconButton } from "@/library/atoms/button/IconButton"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { Input } from "@/library/atoms/input/Input"
 import { Link } from "@/library/atoms/link/Link"
-import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
 import { cn } from "@/library/lib/cn"
 import { ConfirmDialog } from "@/library/molecules/confirm-dialog/ConfirmDialog"
 import { Dialog, DialogContent } from "@/library/molecules/dialog/Dialog"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { Field } from "@/library/molecules/field/Field"
+import { FormattedInput } from "@/library/molecules/formatted-input/FormattedInput"
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/library/molecules/menu/Menu"
 import { InputGroup } from "@/library/molecules/input-group/InputGroup"
 import { Notice } from "@/library/molecules/notice/Notice"
@@ -55,6 +55,7 @@ import {
   isProtectedProjectOwnerMember,
   PROJECT_TEAM_SELECTABLE_USER_TYPES,
 } from "@/lib/projects/projectUserTypeDisplay"
+import { errorDeMail, ordenarMail } from "@/lib/validaciones"
 
 /**
  * Equipo con la librería BuildOn: es «Pantallas/Obra/Equipo · Propuesta» del catálogo con los
@@ -66,7 +67,6 @@ import {
  */
 
 const ENVOLTORIO = "mx-auto flex w-full max-w-252.75 flex-col gap-group py-compact pb-10 sm:gap-block sm:py-block"
-const PATRON_DE_MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const ERROR_DE_RED = "No pudimos guardar el cambio. Revisá la conexión y probá de nuevo."
 
 const nombreDe = (persona: { firstName: string; lastName: string }) => `${persona.firstName} ${persona.lastName}`.trim()
@@ -288,8 +288,9 @@ function Invitar({
     if (sinSenal) return setError({ campo: null, mensaje: AVISO_SIN_SENAL_PARA_CAMBIOS })
     const firstName = datos.nombre.trim()
     const lastName = datos.apellido.trim()
-    const email = datos.mail.trim().toLowerCase()
-    if (!email || !PATRON_DE_MAIL.test(email)) return setError({ campo: "mail", mensaje: "Ingresá un mail válido." })
+    const email = ordenarMail(datos.mail)
+    const errorDelMail = errorDeMail(email)
+    if (errorDelMail) return setError({ campo: "mail", mensaje: errorDelMail })
     if (yaEstan.includes(email)) return setError({ campo: "mail", mensaje: "Ese mail ya está en el equipo." })
     if (!firstName) return setError({ campo: "nombre", mensaje: "Ingresá el nombre." })
     if (!lastName) return setError({ campo: "apellido", mensaje: "Ingresá el apellido." })
@@ -321,7 +322,7 @@ function Invitar({
       >
         <form id="invitar-al-equipo" noValidate onSubmit={(evento) => void enviar(evento)} className="flex flex-col gap-group">
           <Field label="Mail" required error={errorDe("mail")}>
-            <Input type="email" value={datos.mail} onChange={(e) => cambiar("mail", e.target.value)} placeholder="correo@ejemplo.com" autoComplete="email" />
+            <FormattedInput format="email" value={datos.mail} onValueChange={(valor) => cambiar("mail", valor)} />
           </Field>
           <div className="grid gap-snug sm:grid-cols-2">
             <Field label="Nombre" required error={errorDe("nombre")}>
@@ -832,43 +833,8 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
   )
 }
 
-/** Equipo mientras carga: la misma forma que la pantalla, para que no salte al llegar. */
-export function EquipoCargando() {
-  return (
-    <div role="status" aria-busy className={ENVOLTORIO}>
-      <span className="sr-only">Cargando el equipo…</span>
-      <div className="flex flex-col gap-group sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-compact">
-          <Skeleton className="h-8 w-40" />
-          <Skeleton className="h-4 w-[min(100%,360px)]" />
-        </div>
-        <Skeleton className="h-10 w-full sm:w-32" />
-      </div>
-      <div className="grid gap-snug lg:grid-cols-3">
-        {Array.from({ length: 3 }, (_, i) => (
-          <Skeleton key={i} className="h-24 w-full rounded-surface" />
-        ))}
-      </div>
-      <div className="grid gap-snug sm:grid-cols-2 lg:grid-cols-3">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full sm:col-span-2 lg:col-span-1" />
-      </div>
-      <div className="rounded-surface border border-line bg-canvas-raised">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="flex items-center gap-snug border-b border-line p-group last:border-b-0">
-            <Skeleton className="size-8 shrink-0 rounded-pill" />
-            <div className="flex flex-1 flex-col gap-related">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-3 w-56" />
-            </div>
-            <Skeleton className="h-5 w-20" />
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
+/** La pantalla mientras carga: vive aparte, liviana, para que el marco la muestre sin bajar esta. */
+export { EquipoCargando } from "@/components/obra/EsqueletosDeLaObra"
 
 export function EquipoError({ reintentar }: { reintentar: () => void }) {
   return (

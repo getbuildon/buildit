@@ -21,7 +21,7 @@ import { Avatar } from "@/library/atoms/avatar/Avatar"
 import { Button } from "@/library/atoms/button/Button"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Icon } from "@/library/atoms/icon/Icon"
-import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
+import { EsqueletoDePersonasDeEmpresa } from "@/app/backoffice/skeletons/EsqueletoDeSeccion"
 import { ConfirmDialog } from "@/library/molecules/confirm-dialog/ConfirmDialog"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { Segmented } from "@/library/molecules/segmented/Segmented"
@@ -63,7 +63,7 @@ export function PersonasDeEmpresa({ empresa }: { empresa: BackofficeCompanyRow }
   const ponerDueno = (persona: BackofficeOwnerCandidate) =>
     correr(() => addBackofficeCompanyMember(empresa.id, persona.id, "owner", anterior))
 
-  if (query.isPending) return <Skeleton className="h-48" />
+  if (query.isPending) return <EsqueletoDePersonasDeEmpresa />
   if (query.isError) {
     return (
       <Notice

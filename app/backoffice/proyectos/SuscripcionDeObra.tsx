@@ -11,6 +11,7 @@ import { Prorrateo } from "@/app/backoffice/proyectos/Prorrateo"
 import { useToast } from "@/components/ui/toast"
 import { Button } from "@/library/atoms/button/Button"
 import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
+import { EsqueletoDeSuscripcion } from "@/app/backoffice/skeletons/EsqueletoDeSeccion"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { backofficeQueryKeys } from "@/lib/backoffice/backofficeQueryKeys"
 import { useInvalidateBackoffice } from "@/lib/backoffice/invalidateBackofficeQueries"
@@ -50,7 +51,14 @@ export function SuscripcionDeObra({ obraId }: { obraId: string }) {
       </Notice>
     )
   }
-  if (!planes.data || query.data === undefined) return <Skeleton className="h-60" />
+  if (!planes.data || query.data === undefined) {
+    return (
+      <div className="flex flex-col gap-group">
+        <EsqueletoDeSuscripcion />
+        <Skeleton className="h-control w-36" />
+      </div>
+    )
+  }
   // Con cada cambio guardado el formulario arranca de lo que quedó.
   return <Formulario key={JSON.stringify(query.data)} obraId={obraId} planes={planes.data} actual={query.data} />
 }

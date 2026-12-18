@@ -8,6 +8,7 @@ import { CampoDeDireccion } from "@/components/CampoDeDireccion"
 import { Input } from "@/library/atoms/input/Input"
 import type { UbicacionElegida } from "@/lib/projects/ubicacion"
 import { Field } from "@/library/molecules/field/Field"
+import { FormattedInput } from "@/library/molecules/formatted-input/FormattedInput"
 import { errorDeNumero, escribirNumero } from "@/lib/backoffice/validaciones"
 import { Select, SelectItem } from "@/library/molecules/select/Select"
 
@@ -76,7 +77,7 @@ export function DatosDeObra({ valor, errores, editando, onCambiar, onCrearEmpres
       </Field>
       <div className="grid gap-group sm:grid-cols-2">
         <Field label="Superficie (m²)" optional error={errores.totalSurfaceM2}>
-          <Input inputMode="decimal" placeholder="2500" value={valor.totalSurfaceM2} onChange={(e) => cambiar({ totalSurfaceM2: e.target.value })} />
+          <FormattedInput format="number" placeholder="2.500" value={valor.totalSurfaceM2} onValueChange={(v) => cambiar({ totalSurfaceM2: v })} />
         </Field>
         {editando ? (
           <Field label="Estado de la obra">

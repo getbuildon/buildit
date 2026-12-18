@@ -12,7 +12,6 @@ import { Button } from "@/library/atoms/button/Button"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { Textarea } from "@/library/atoms/input/Input"
-import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
 import { formatDate } from "@/library/foundations/format/format"
 import { Combobox } from "@/library/molecules/combobox/Combobox"
 import { DateRangePicker } from "@/library/molecules/date-picker/DateRangePicker"
@@ -675,47 +674,8 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
   )
 }
 
-/** Certificaciones mientras carga: la misma forma que la pantalla. */
-export function CertificacionesCargando() {
-  return (
-    <div role="status" aria-busy className={ENVOLTORIO}>
-      <span className="sr-only">Cargando las certificaciones…</span>
-      <div className="flex flex-col gap-group sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-compact">
-          <Skeleton className="h-8 w-50" />
-          <Skeleton className="h-4 w-[min(100%,360px)]" />
-        </div>
-        <Skeleton className="h-10 w-full sm:w-48" />
-      </div>
-      <div className="grid gap-snug lg:grid-cols-3">
-        {Array.from({ length: 3 }, (_, i) => (
-          <Skeleton key={i} className="h-24 w-full rounded-surface" />
-        ))}
-      </div>
-      <div className="flex flex-col gap-snug">
-        <div className="grid gap-snug sm:grid-cols-2 lg:grid-cols-4">
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-        </div>
-      </div>
-      <div className="rounded-surface border border-line bg-canvas-raised">
-        {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="flex items-center gap-group border-b border-line p-group last:border-b-0">
-            <Skeleton className="size-4 rounded-compact" />
-            <div className="flex flex-1 flex-col gap-related">
-              <Skeleton className="h-4 w-[min(100%,240px)]" />
-              <Skeleton className="h-3 w-20" />
-            </div>
-            <Skeleton className="hidden h-4 w-28 md:block" />
-            <Skeleton className="h-6 w-24" />
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
+/** La pantalla mientras carga: vive aparte, liviana, para que el marco la muestre sin bajar esta. */
+export { CertificacionesCargando } from "@/components/obra/EsqueletosDeLaObra"
 
 export function CertificacionesError({ reintentar }: { reintentar: () => void }) {
   return (

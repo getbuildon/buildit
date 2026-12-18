@@ -158,7 +158,7 @@ export function InformacionView({ companyId }: InformacionViewProps) {
   }
 
   if (loading) {
-    return <PantallaDeEmpresaCargando etiqueta="Cargando la información de la empresa…" />
+    return <PantallaDeEmpresaCargando etiqueta="Cargando la información de la empresa…" forma="informacion" />
   }
 
   if (!company) {

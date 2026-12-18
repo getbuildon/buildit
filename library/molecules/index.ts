@@ -1,10 +1,12 @@
 /* Moléculas de la librería BuildOn: combinan átomos. La app todavía no las importa. */
 export { Accordion, AccordionItem, type AccordionItemProps } from "./accordion/Accordion"
+export { Breadcrumbs, type BreadcrumbItem, type BreadcrumbsProps } from "./breadcrumbs/Breadcrumbs"
 export { Card, CardBody, CardFooter, CardHeader, type CardHeaderProps, type CardProps } from "./card/Card"
 export { ConfirmDialog, type ConfirmDialogProps } from "./confirm-dialog/ConfirmDialog"
 export { Dialog, DialogClose, DialogContent, DialogTrigger, type DialogContentProps } from "./dialog/Dialog"
 export { EmptyState, type EmptyStateProps } from "./empty-state/EmptyState"
 export { Field, type FieldProps } from "./field/Field"
+export { FormattedInput, type FormattedInputProps } from "./formatted-input/FormattedInput"
 export { InputGroup, type InputGroupProps } from "./input-group/InputGroup"
 export { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, type MenuItemProps } from "./menu/Menu"
 export { Notice, type NoticeProps } from "./notice/Notice"
@@ -23,3 +25,5 @@ export { FileField, type FileFieldProps, type FileItem } from "./file-field/File
 export { InlineEdit, type InlineEditProps } from "./inline-edit/InlineEdit"
 export { PasswordInput, type PasswordInputProps } from "./password-input/PasswordInput"
 export { CodeField, type CodeFieldProps } from "./code-field/CodeField"
+export { LinkCard, type LinkCardProps } from "./link-card/LinkCard"
+export { LinkList, type LinkListItem, type LinkListProps } from "./link-list/LinkList"

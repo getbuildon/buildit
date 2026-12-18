@@ -82,8 +82,28 @@ export function Facturacion({ obra, registrarPago = false }: { obra: BackofficeP
         </Notice>
       ) : (
         <>
-          <Skeleton className="h-32" />
-          <Skeleton className="h-48" />
+          <div className="grid grid-cols-2 gap-compact">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="flex flex-col gap-related rounded-control border border-line p-snug">
+                <Skeleton shape="text" className="w-16 text-meta" />
+                <Skeleton className="h-4 w-24 max-w-full" />
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-col gap-compact">
+            <Skeleton shape="text" className="w-24 text-label" />
+            <div className="flex flex-col divide-y divide-line rounded-control border border-line">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-start justify-between gap-snug px-snug py-compact">
+                  <div className="flex min-w-0 flex-col gap-related">
+                    <Skeleton className="h-4 w-36" />
+                    <Skeleton shape="text" className="w-48 max-w-full text-meta" />
+                  </div>
+                  <Skeleton className="h-4 w-16" />
+                </div>
+              ))}
+            </div>
+          </div>
         </>
       )}
     </div>

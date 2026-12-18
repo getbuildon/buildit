@@ -11,8 +11,10 @@ import { Button } from "@/library/atoms/button/Button"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Input } from "@/library/atoms/input/Input"
 import { Field } from "@/library/molecules/field/Field"
+import { conFormato } from "@/components/backoffice-shell/conFormato"
+import { FormattedInput } from "@/library/molecules/formatted-input/FormattedInput"
 import { Segmented } from "@/library/molecules/segmented/Segmented"
-import { errorDeIdentificacion, errorDeMail, errorDeTelefono } from "@/lib/backoffice/validaciones"
+import { errorDeIdentificacion, errorDeMail, errorDeTelefono, esArgentina } from "@/lib/backoffice/validaciones"
 
 export type ValorDeEmpresaNueva = {
   name: string
@@ -94,7 +96,7 @@ export function CamposDeEmpresaNueva({ valor, errores, onCambiar, onElegirExiste
           <Input placeholder="Argentina" {...campo("country")} />
         </Field>
         <Field label="CUIT o identificación fiscal" optional error={errores.taxId}>
-          <Input placeholder="30-12345678-9" {...campo("taxId")} />
+          {esArgentina(valor.country) ? <FormattedInput format="cuit" {...conFormato(campo("taxId"))} /> : <Input {...campo("taxId")} />}
         </Field>
       </div>
       <div className="flex flex-col gap-compact">
@@ -126,10 +128,10 @@ export function CamposDeEmpresaNueva({ valor, errores, onCambiar, onElegirExiste
               <Input {...campo("lastName")} />
             </Field>
             <Field label="Correo electrónico" required error={errores.email} description="Le llega un correo para confirmar su cuenta.">
-              <Input type="email" placeholder="correo@ejemplo.com" {...campo("email")} />
+              <FormattedInput format="email" {...conFormato(campo("email"))} />
             </Field>
             <Field label="Teléfono" optional error={errores.phone}>
-              <Input type="tel" placeholder="+54 11 1234 5678" {...campo("phone")} />
+              <FormattedInput format="phone" {...conFormato(campo("phone"))} />
             </Field>
           </div>
         </>

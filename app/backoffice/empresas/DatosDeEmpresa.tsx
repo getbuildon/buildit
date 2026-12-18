@@ -15,8 +15,10 @@ import { BuscarPersona } from "@/app/backoffice/empresas/BuscarPersona"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Input } from "@/library/atoms/input/Input"
 import { Field } from "@/library/molecules/field/Field"
+import { conFormato } from "@/components/backoffice-shell/conFormato"
+import { FormattedInput } from "@/library/molecules/formatted-input/FormattedInput"
 import { Notice } from "@/library/molecules/notice/Notice"
-import { errorDeIdentificacion } from "@/lib/backoffice/validaciones"
+import { errorDeIdentificacion, esArgentina } from "@/lib/backoffice/validaciones"
 import { useInvalidateBackoffice } from "@/lib/backoffice/invalidateBackofficeQueries"
 
 type Props = {
@@ -86,7 +88,7 @@ export function DatosDeEmpresa({ id, empresa, onGuardando, onListo }: Props) {
           <Input placeholder="Argentina" {...campo("country")} />
         </Field>
         <Field label="CUIT o identificación fiscal" optional error={errorDeCuit}>
-          <Input placeholder="30-12345678-9" {...campo("taxId")} />
+          {esArgentina(datos.country) ? <FormattedInput format="cuit" {...conFormato(campo("taxId"))} /> : <Input {...campo("taxId")} />}
         </Field>
       </div>
       {empresa ? null : (

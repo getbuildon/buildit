@@ -171,7 +171,8 @@ export function DataTable<Row>({
             ? Array.from({ length: 5 }, (_, index) => (
                 <tr key={`skeleton-${index}`} className="border-b border-line last:border-b-0">
                   <td colSpan={span} className={cellPad}>
-                    <Skeleton shape="text" className="w-full" />
+                    {/* Del alto de una línea de texto (1lh), como las filas reales: así no salta al cargar. */}
+                    <Skeleton shape="text" className="h-[1lh] w-full" />
                   </td>
                 </tr>
               ))

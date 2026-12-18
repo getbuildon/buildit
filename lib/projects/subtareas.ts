@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
+import { estaEnProceso, ultimoEstadoPorPar } from "@/lib/projects/reglasDeSubtareas"
 import { todasLasFilas } from "@/lib/projects/todasLasFilas"
 
 /**
@@ -58,8 +59,30 @@ export async function guardarTildesDeSubtareas(
   if (tildes.some((t) => tareaDe.get(t.subtareaId) !== t.tareaId)) {
     return { ok: false, error: "Una de las subtareas ya no existe. Volvé a abrir la tarea." }
   }
+  // Solo con la tarea «En proceso» en ese local (un envío repetido vale igual).
+  const { data: yaEstan, error: errorAlLeer } = await supabase
+    .from("subtask_progress_entries")
+    .select("id")
+    .eq("project_id", obra)
+    .in("id", tildes.map((t) => t.id))
+  if (errorAlLeer) return { ok: false, error: "No se pudieron leer las subtareas." }
+  const existentes = new Set((yaEstan ?? []).map((f) => f.id as string))
+  const nuevos = tildes.filter((t) => !existentes.has(t.id))
+  if (nuevos.length === 0) return { ok: true }
+  try {
+    const estados = await ultimoEstadoPorPar(supabase, obra, nuevos.map((t) => ({ unidad: t.unidadId, tarea: t.tareaId })))
+    for (const t of nuevos) {
+      const e = estados.get(`${t.unidadId}:${t.tareaId}`)
+      if (!e || !estaEnProceso(e.status, e.progress_state)) {
+        return { ok: false, error: "Para marcar subtareas, la tarea tiene que estar En proceso." }
+      }
+    }
+  } catch {
+    return { ok: false, error: "No se pudo leer el estado de la tarea." }
+  }
+
   const { error: errorAlGuardar } = await supabase.from("subtask_progress_entries").upsert(
-    tildes.map((t) => ({
+    nuevos.map((t) => ({
       id: t.id,
       project_id: obra,
       unit_id: t.unidadId,

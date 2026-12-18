@@ -1,5 +1,6 @@
 import {
   Building2,
+  CircleHelp,
   FolderKanban,
   HandCoins,
   LayoutDashboard,
@@ -13,6 +14,7 @@ export type BackofficeNavSegment =
   | "usuarios"
   | "empresas"
   | "proyectos"
+  | "ayuda"
 
 export type BackofficeNavItem = {
   segment: BackofficeNavSegment
@@ -36,6 +38,10 @@ export const BACKOFFICE_NAV_SECTIONS: { title?: string; items: BackofficeNavItem
       { segment: "usuarios", label: "Usuarios", icon: UserRound },
     ],
   },
+  {
+    title: "Contenido",
+    items: [{ segment: "ayuda", label: "Centro de ayuda", icon: CircleHelp }],
+  },
 ]
 
 export const BACKOFFICE_NAV_ITEMS: BackofficeNavItem[] = BACKOFFICE_NAV_SECTIONS.flatMap((grupo) => grupo.items)
@@ -44,14 +50,14 @@ export function backofficeHref(segment: BackofficeNavSegment) {
   return `/backoffice/${segment}`
 }
 
-const CON_FICHA: readonly string[] = ["usuarios", "empresas", "proyectos"]
+const CON_FICHA: readonly string[] = ["usuarios", "empresas", "proyectos", "ayuda"]
 
 function esIdDeFicha(segment: string, id: string) {
   return CON_FICHA.includes(segment) && /^[0-9a-f-]{36}$/i.test(id)
 }
 
 /** /backoffice/empresas/{id}: la ficha de esa empresa. */
-export function fichaHref(segment: "usuarios" | "empresas" | "proyectos", id: string) {
+export function fichaHref(segment: "usuarios" | "empresas" | "proyectos" | "ayuda", id: string) {
   return `/backoffice/${segment}/${id}`
 }
 

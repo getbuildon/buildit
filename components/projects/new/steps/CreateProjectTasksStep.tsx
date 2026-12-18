@@ -188,6 +188,19 @@ export function CreateProjectTasksStep({ draft, onChange }: CreateProjectTasksSt
     setSelected({ groupId: destinoId, rubroId: rubro.id })
   }
 
+  // Grupos reordenados o rubros movidos (dentro de su grupo o a otro), desde la lista.
+  const reordenarGrupos = (nuevos: RubroGroupDraft[]) => {
+    const rubrosDe = (item: RubroGroupDraft) => item.rubros.map((r) => r.id).join("|")
+    const antes = new Map(draft.groups.map((item) => [item.id, rubrosDe(item)]))
+    onChange({
+      groups: nuevos.map((item) => (antes.get(item.id) === rubrosDe(item) ? item : { ...item, ...sinSemilla })),
+    })
+    if (rubro) {
+      const nuevoGrupo = nuevos.find((item) => item.rubros.some((r) => r.id === rubro.id))
+      if (nuevoGrupo && nuevoGrupo.id !== group?.id) setSelected({ groupId: nuevoGrupo.id, rubroId: rubro.id })
+    }
+  }
+
   const reordenarTareas = ({ active, over }: DragEndEvent) => {
     if (!group || !rubro || !over || active.id === over.id) return
     const desde = rubro.tasks.findIndex((task) => task.id === active.id)
@@ -276,7 +289,7 @@ export function CreateProjectTasksStep({ draft, onChange }: CreateProjectTasksSt
                 groups={draft.groups}
                 selectedRubroId={vista === "rubros" ? (rubro?.id ?? null) : null}
                 onSelect={irAlRubro}
-                onReorder={(groupId, rubros) => updateGroup(groupId, { rubros, ...sinSemilla })}
+                onReorder={reordenarGrupos}
                 incidencia={(item) => formatPercent(pesos.get(item.id) ?? 0, 1)}
                 conAviso={conAviso}
                 isHighlighted={isHighlighted}
