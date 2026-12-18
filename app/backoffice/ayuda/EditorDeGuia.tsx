@@ -1,8 +1,9 @@
 "use client"
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { ChevronLeft, ExternalLink, ImagePlus, SearchX, Trash2 } from "lucide-react"
-import { useRef, useState } from "react"
+import { ChevronLeft, ExternalLink, SearchX, Trash2 } from "lucide-react"
+import dynamic from "next/dynamic"
+import { useState } from "react"
 
 import { borrarGuia, guardarGuia, subirImagenDeAyuda, type DatosDeGuia } from "@/app/backoffice/ayuda/actions"
 import { EsqueletoDeSeccion } from "@/app/backoffice/skeletons/EsqueletoDeSeccion"
@@ -10,7 +11,7 @@ import { irEnElBackoffice } from "@/components/backoffice-shell/BackofficeNaviga
 import { EnlaceDelBackoffice } from "@/components/backoffice-shell/LinkAFicha"
 import { useToast } from "@/components/ui/toast"
 import { leerAyudaDelBackoffice } from "@/lib/api/backoffice"
-import { TextoDeGuia } from "@/lib/ayuda/markdown"
+import { documentoDesdeMarkdown, markdownDesdeDocumento, type Nodo } from "@/lib/ayuda/documentoDeGuia"
 import { PANTALLAS_DE_AYUDA } from "@/lib/ayuda/pantallas"
 import type { Audiencia, GuiaDelBackoffice, TemaDeAyuda } from "@/lib/ayuda/tipos"
 import { BACKOFFICE_QUERY_GC_MS, BACKOFFICE_QUERY_STALE_MS, backofficeQueryKeys } from "@/lib/backoffice/backofficeQueryKeys"
@@ -20,26 +21,35 @@ import { Badge } from "@/library/atoms/badge/Badge"
 import { Button } from "@/library/atoms/button/Button"
 import { Checkbox } from "@/library/atoms/checkbox/Checkbox"
 import { Icon } from "@/library/atoms/icon/Icon"
-import { Input, Textarea } from "@/library/atoms/input/Input"
+import { Input } from "@/library/atoms/input/Input"
 import { ConfirmDialog } from "@/library/molecules/confirm-dialog/ConfirmDialog"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { Field } from "@/library/molecules/field/Field"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { Segmented } from "@/library/molecules/segmented/Segmented"
+import { Skeleton } from "@/library/atoms/skeleton/Skeleton"
 import { Select, SelectItem } from "@/library/molecules/select/Select"
 import { PageHeader } from "@/library/organisms/page-header/PageHeader"
 
-/** Editar una guía: texto con vista previa, a quién va, en qué pantallas aparece y si está publicada. */
+/** El editor visual solo se baja al abrir una guía. */
+const RichTextEditor = dynamic(() => import("@/library/organisms/rich-text-editor/RichTextEditor").then((m) => m.RichTextEditor), {
+  ssr: false,
+  loading: () => <Skeleton className="h-[28rem] w-full rounded-surface" />,
+})
+
+/** Editar una guía: texto con formato visual, a quién va, en qué pantallas aparece y si está publicada. */
 export function EditorDeGuia({ id }: { id: string }) {
   const query = useQuery({
     queryKey: backofficeQueryKeys.ayuda,
     queryFn: leerAyudaDelBackoffice,
     staleTime: BACKOFFICE_QUERY_STALE_MS,
     gcTime: BACKOFFICE_QUERY_GC_MS,
+    // Al abrir una guía se vuelve a leer: si se acaba de crear, la lista guardada todavía no la tiene.
+    refetchOnMount: "always",
   })
   const guia = query.data?.guias.find((g) => g.id === id)
   if (guia && query.data) return <Formulario key={guia.id + guia.actualizadaEn} guia={guia} temas={query.data.temas} guias={query.data.guias} />
-  if (query.isPending) return <EsqueletoDeSeccion />
+  if (query.isPending || query.isFetching) return <EsqueletoDeSeccion />
   if (query.isError) {
     return (
       <Notice
@@ -68,20 +78,13 @@ export function EditorDeGuia({ id }: { id: string }) {
   )
 }
 
-const AYUDA_DEL_FORMATO = [
-  "## Título de sección",
-  "**negrita**, *cursiva*",
-  "- un punto de una lista",
-  "1. un paso numerado",
-  "> Importante: un aviso destacado",
-  "[texto](/ayuda/otra-guia) para enlazar otra guía",
-]
-
 function Formulario({ guia, temas, guias }: { guia: GuiaDelBackoffice; temas: TemaDeAyuda[]; guias: GuiaDelBackoffice[] }) {
   const queryClient = useQueryClient()
   const toast = useToast()
-  const cuerpoRef = useRef<HTMLTextAreaElement>(null)
-  const archivoRef = useRef<HTMLInputElement>(null)
+  // El documento del editor sale una vez del texto guardado; después manda el editor.
+  const [documento] = useState(() => documentoDesdeMarkdown(guia.cuerpo))
+  // El texto guardado, pasado por el editor: así abrir y no tocar nada no cuenta como cambio.
+  const [cuerpoOriginal] = useState(() => markdownDesdeDocumento(documentoDesdeMarkdown(guia.cuerpo)))
   const [d, setD] = useState<DatosDeGuia>({
     titulo: guia.titulo,
     resumen: guia.resumen ?? "",
@@ -95,14 +98,12 @@ function Formulario({ guia, temas, guias }: { guia: GuiaDelBackoffice; temas: Te
   })
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState<"guardar" | "publicar" | "despublicar" | null>(null)
-  const [subiendo, setSubiendo] = useState(false)
   const [borrar, setBorrar] = useState(false)
-  const [vista, setVista] = useState<"escribir" | "vista">("escribir")
 
   const cambiado =
     d.titulo !== guia.titulo ||
     d.resumen !== (guia.resumen ?? "") ||
-    d.cuerpo !== guia.cuerpo ||
+    d.cuerpo !== cuerpoOriginal ||
     d.temaId !== guia.temaId ||
     d.audiencia !== guia.audiencia ||
     d.orden !== guia.orden ||
@@ -119,25 +120,15 @@ function Formulario({ guia, temas, guias }: { guia: GuiaDelBackoffice; temas: Te
     void queryClient.invalidateQueries({ queryKey: backofficeQueryKeys.ayuda })
   }
 
-  /** Inserta texto donde está el cursor del cuerpo. */
-  const insertar = (texto: string) => {
-    const campo = cuerpoRef.current
-    const inicio = campo?.selectionStart ?? d.cuerpo.length
-    const fin = campo?.selectionEnd ?? d.cuerpo.length
-    const antes = d.cuerpo.slice(0, inicio)
-    const separador = antes && !antes.endsWith("\n\n") ? (antes.endsWith("\n") ? "\n" : "\n\n") : ""
-    setD({ ...d, cuerpo: `${antes}${separador}${texto}\n\n${d.cuerpo.slice(fin).replace(/^\n+/, "")}` })
-  }
-
-  const subir = async (archivo: File) => {
-    setSubiendo(true)
+  const subir = async (archivo: File): Promise<string | null> => {
     const formulario = new FormData()
     formulario.set("archivo", archivo)
     const resultado = await subirImagenDeAyuda(formulario)
-    setSubiendo(false)
-    if (!resultado.ok) return toast.error(resultado.error)
-    insertar(`![Describí la imagen](${resultado.url})`)
-    toast.success("Imagen agregada al texto. Cambiá «Describí la imagen» por lo que muestra.")
+    if (!resultado.ok) {
+      toast.error(resultado.error)
+      return null
+    }
+    return resultado.url
   }
 
   const publicada = guia.estado === "published"
@@ -195,68 +186,17 @@ function Formulario({ guia, temas, guias }: { guia: GuiaDelBackoffice; temas: Te
           </Field>
 
           <div className="flex flex-col gap-snug">
-            <div className="flex flex-wrap items-center justify-between gap-snug">
-              <span className="text-label">Texto de la guía</span>
-              <span className="flex items-center gap-snug">
-                <Button variant="outline" size="compact" loading={subiendo} loadingLabel="Subiendo" onClick={() => archivoRef.current?.click()}>
-                  <Icon icon={ImagePlus} size="xs" /> Imagen
-                </Button>
-                <input
-                  ref={archivoRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
-                  className="sr-only"
-                  tabIndex={-1}
-                  aria-hidden
-                  onChange={(e) => {
-                    const archivo = e.target.files?.[0]
-                    e.target.value = ""
-                    if (archivo) void subir(archivo)
-                  }}
-                />
-                <span className="lg:hidden">
-                  <Segmented
-                    label="Ver"
-                    size="compact"
-                    value={vista}
-                    onValueChange={(v) => setVista(v as "escribir" | "vista")}
-                    options={[
-                      { value: "escribir", label: "Escribir" },
-                      { value: "vista", label: "Vista previa" },
-                    ]}
-                  />
-                </span>
-              </span>
-            </div>
-            <div className="grid gap-group lg:grid-cols-2">
-              <Textarea
-                ref={cuerpoRef}
-                aria-label="Texto de la guía"
-                value={d.cuerpo}
-                rows={22}
-                onChange={(e) => setD({ ...d, cuerpo: e.target.value })}
-                className={vista === "vista" ? "max-lg:hidden font-mono text-meta" : "font-mono text-meta"}
-                placeholder={"Contá en pasos cortos cómo se hace.\n\n1. Entrá a …\n2. Tocá …"}
-              />
-              <div
-                className={`${vista === "escribir" ? "max-lg:hidden" : ""} min-h-64 overflow-auto rounded-surface border border-line bg-canvas-raised p-group`}
-                aria-label="Vista previa"
-              >
-                {d.cuerpo.trim() ? (
-                  <TextoDeGuia cuerpo={d.cuerpo} />
-                ) : (
-                  <p className="text-body text-ink-muted">Acá vas a ver cómo queda.</p>
-                )}
-              </div>
-            </div>
-            <details className="text-meta text-ink-muted">
-              <summary className="cursor-pointer">Cómo dar formato</summary>
-              <ul className="mt-related flex flex-col gap-related font-mono">
-                {AYUDA_DEL_FORMATO.map((linea) => (
-                  <li key={linea}>{linea}</li>
-                ))}
-              </ul>
-            </details>
+            <span className="text-label">Texto de la guía</span>
+            <RichTextEditor
+              label="Texto de la guía"
+              defaultValue={documento}
+              onChange={(doc) => setD((actual) => ({ ...actual, cuerpo: markdownDesdeDocumento(doc as Nodo) }))}
+              onUploadImage={subir}
+              placeholder="Contá en pasos cortos cómo se hace. Arrastrá o pegá imágenes donde quieras."
+            />
+            <p className="text-meta text-ink-muted">
+              Escribí «## » para un título, «- » para una lista o «1. » para pasos. Las imágenes van entre párrafos: arrastralas para moverlas.
+            </p>
           </div>
         </div>
 

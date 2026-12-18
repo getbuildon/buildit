@@ -1,16 +1,18 @@
 "use client"
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { CircleHelp, FilePlus2, MessageSquareWarning, Pencil, Plus, SearchX, Trash2 } from "lucide-react"
+import { CircleCheck, CircleHelp, EyeOff, ExternalLink, FilePlus2, MessageSquareWarning, MoreHorizontal, Pencil, Plus, SearchX, Trash2 } from "lucide-react"
 import { useMemo, useState } from "react"
 
-import { borrarTema, crearGuia, leerConsultasDeAyuda, guardarContactoDeAyuda, guardarTema, type DatosDeTema } from "@/app/backoffice/ayuda/actions"
+import { borrarGuias, borrarTema, cambiarEstadoDeGuias, crearGuia, leerConsultasDeAyuda, guardarContactoDeAyuda, guardarTema, type DatosDeTema } from "@/app/backoffice/ayuda/actions"
 import { irEnElBackoffice } from "@/components/backoffice-shell/BackofficeNavigationContext"
 import { LinkAFicha } from "@/components/backoffice-shell/LinkAFicha"
+import { Paginacion } from "@/components/backoffice-shell/Paginacion"
 import { useToast } from "@/components/ui/toast"
 import { leerAyudaDelBackoffice, leerMetricasDeAyuda } from "@/lib/api/backoffice"
 import { normalizar } from "@/lib/ayuda/buscar"
 import { ICONOS_DE_TEMA, iconoDeTema } from "@/lib/ayuda/iconos"
+import { PANTALLAS_DE_AYUDA } from "@/lib/ayuda/pantallas"
 import { ETIQUETAS_DE_AUDIENCIA, type Audiencia, type AyudaDelBackoffice as Datos, type GuiaDelBackoffice, type TemaDeAyuda } from "@/lib/ayuda/tipos"
 import { BACKOFFICE_QUERY_GC_MS, BACKOFFICE_QUERY_STALE_MS, backofficeQueryKeys } from "@/lib/backoffice/backofficeQueryKeys"
 import { fichaHref } from "@/lib/backoffice/navigation"
@@ -24,13 +26,14 @@ import { FormattedInput } from "@/library/molecules/formatted-input/FormattedInp
 import { errorDeMail, errorDeWhatsApp } from "@/lib/validaciones"
 import { ConfirmDialog } from "@/library/molecules/confirm-dialog/ConfirmDialog"
 import { Dialog, DialogContent } from "@/library/molecules/dialog/Dialog"
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/library/molecules/menu/Menu"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { Field } from "@/library/molecules/field/Field"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { Segmented } from "@/library/molecules/segmented/Segmented"
 import { Select, SelectItem } from "@/library/molecules/select/Select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/library/molecules/tabs/Tabs"
-import { DataTable, type DataTableColumn } from "@/library/organisms/data-table/DataTable"
+import { DataTable, type DataTableColumn, type SortState } from "@/library/organisms/data-table/DataTable"
 import { ListToolbar } from "@/library/organisms/list-toolbar/ListToolbar"
 import { MetricCard, MetricStrip } from "@/library/organisms/metric/Metric"
 import { PageHeader } from "@/library/organisms/page-header/PageHeader"
@@ -94,6 +97,7 @@ export function AyudaDelBackoffice() {
 
 function NuevaGuia({ temaId, variante = "action" }: { temaId?: string; variante?: "action" | "outline" }) {
   const toast = useToast()
+  const queryClient = useQueryClient()
   const [creando, setCreando] = useState(false)
   return (
     <Button
@@ -103,8 +107,13 @@ function NuevaGuia({ temaId, variante = "action" }: { temaId?: string; variante?
       onClick={async () => {
         setCreando(true)
         const resultado = await crearGuia(temaId)
+        if (!resultado.ok) {
+          setCreando(false)
+          return toast.error(resultado.error)
+        }
+        // Antes de abrirla, que la lista ya la tenga: si no, el editor no la encuentra.
+        await queryClient.invalidateQueries({ queryKey: backofficeQueryKeys.ayuda })
         setCreando(false)
-        if (!resultado.ok) return toast.error(resultado.error)
         irEnElBackoffice(fichaHref("ayuda", resultado.id))
       }}
     >
@@ -119,11 +128,48 @@ function Guias({ datos, cargando }: { datos: Datos | undefined; cargando: boolea
   const [texto, setTexto] = useState("")
   const [estado, setEstado] = useState("todas")
   const [tema, setTema] = useState("todos")
+  const [pantalla, setPantalla] = useState("todas")
+  const [orden, setOrden] = useState<SortState | undefined>({ key: "titulo", direction: "asc" })
+  const [pagina, setPagina] = useState(1)
+  const [elegidas, setElegidas] = useState<Set<string>>(new Set())
+  const [aBorrar, setABorrar] = useState<GuiaDelBackoffice[] | null>(null)
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const releer = () => queryClient.invalidateQueries({ queryKey: backofficeQueryKeys.ayuda })
+  const guiasElegidas = (datos?.guias ?? []).filter((g) => elegidas.has(g.id))
+
+  const cambiarEstado = async (guias: GuiaDelBackoffice[], nuevo: "published" | "draft") => {
+    const resultado = await cambiarEstadoDeGuias(
+      guias.map((g) => g.id),
+      nuevo,
+    ).catch(() => ({ ok: false as const, error: "No pudimos cambiar las guías. Probá de nuevo." }))
+    if (!resultado.ok) return void toast.error(resultado.error)
+    const una = resultado.cambiadas === 1
+    if (resultado.cambiadas > 0) {
+      toast.success(
+        nuevo === "published"
+          ? `${una ? "Guía publicada" : `${resultado.cambiadas} guías publicadas`}: ya se ven en la ayuda.`
+          : `${una ? "La guía volvió" : `${resultado.cambiadas} guías volvieron`} a borrador.`,
+      )
+    }
+    if (resultado.sinTexto > 0) {
+      toast.error(resultado.sinTexto === 1 ? "Una guía no tiene texto: quedó en borrador." : `${resultado.sinTexto} guías no tienen texto: quedaron en borrador.`)
+    }
+    setElegidas(new Set())
+    void releer()
+  }
+  /** Cada filtro nuevo vuelve a la primera página. */
+  const filtrar = <T,>(set: (v: T) => void) => (v: T) => {
+    set(v)
+    setPagina(1)
+  }
   const nombreDeTema = useMemo(() => new Map((datos?.temas ?? []).map((t) => [t.id, t.titulo])), [datos])
 
   const filas = (datos?.guias ?? []).filter((g) => {
     if (estado !== "todas" && g.estado !== estado) return false
     if (tema !== "todos" && g.temaId !== tema) return false
+    if (pantalla === "ninguna" && g.pantallas.length > 0) return false
+    if (pantalla !== "todas" && pantalla !== "ninguna" && !g.pantallas.includes(pantalla)) return false
     if (texto.trim() && !normalizar(`${g.titulo} ${g.resumen ?? ""}`).includes(normalizar(texto.trim()))) return false
     return true
   })
@@ -210,12 +256,38 @@ function Guias({ datos, cargando }: { datos: Datos | undefined; cargando: boolea
     },
   ]
 
+  const columnaDeOrden = columnas.find((c) => c.key === orden?.key)
+  const ordenadas =
+    orden && columnaDeOrden?.sortValue
+      ? [...filas].sort((a, b) => (orden.direction === "asc" ? 1 : -1) * comparar(columnaDeOrden.sortValue!(a), columnaDeOrden.sortValue!(b)))
+      : filas
+  const paginas = Math.max(1, Math.ceil(ordenadas.length / GUIAS_POR_PAGINA))
+  const paginaActual = Math.min(pagina, paginas)
+  const visibles = ordenadas.slice((paginaActual - 1) * GUIAS_POR_PAGINA, paginaActual * GUIAS_POR_PAGINA)
+
   return (
     <div className="flex flex-col gap-group">
       <ListToolbar
+        selection={{
+          count: guiasElegidas.length,
+          onClear: () => setElegidas(new Set()),
+          actions: (
+            <>
+              <Button variant="outline" size="compact" onClick={() => void cambiarEstado(guiasElegidas, "published")}>
+                <Icon icon={CircleCheck} size="xs" /> Publicar
+              </Button>
+              <Button variant="outline" size="compact" onClick={() => void cambiarEstado(guiasElegidas, "draft")}>
+                <Icon icon={EyeOff} size="xs" /> Pasar a borrador
+              </Button>
+              <Button variant="outline" size="compact" onClick={() => setABorrar(guiasElegidas)}>
+                <Icon icon={Trash2} size="xs" /> Borrar
+              </Button>
+            </>
+          ),
+        }}
         search={{
           value: texto,
-          onChange: setTexto,
+          onChange: filtrar(setTexto),
           placeholder: "Buscar guía",
           label: "Buscar guía",
         }}
@@ -225,7 +297,7 @@ function Guias({ datos, cargando }: { datos: Datos | undefined; cargando: boolea
             <Segmented
               label="Estado"
               value={estado}
-              onValueChange={setEstado}
+              onValueChange={filtrar(setEstado)}
               options={[
                 { value: "todas", label: "Todas", count: cuantas("todas") },
                 {
@@ -240,7 +312,7 @@ function Guias({ datos, cargando }: { datos: Datos | undefined; cargando: boolea
                 },
               ]}
             />
-            <Select aria-label="Tema" value={tema} onValueChange={setTema} size="compact" className="w-48">
+            <Select aria-label="Tema" value={tema} onValueChange={filtrar(setTema)} size="compact" className="w-48">
               <SelectItem value="todos">Todos los temas</SelectItem>
               {(datos?.temas ?? []).map((t) => (
                 <SelectItem key={t.id} value={t.id}>
@@ -248,16 +320,61 @@ function Guias({ datos, cargando }: { datos: Datos | undefined; cargando: boolea
                 </SelectItem>
               ))}
             </Select>
+            <Select aria-label="Pantalla" value={pantalla} onValueChange={filtrar(setPantalla)} size="compact" className="w-52">
+              <SelectItem value="todas">Todas las pantallas</SelectItem>
+              {PANTALLAS_DE_AYUDA.map((p) => (
+                <SelectItem key={p.clave} value={p.clave}>
+                  {`${p.etiqueta} (${(datos?.guias ?? []).filter((g) => g.pantallas.includes(p.clave)).length})`}
+                </SelectItem>
+              ))}
+              <SelectItem value="ninguna">Sin pantalla asignada</SelectItem>
+            </Select>
           </>
         }
       />
       <DataTable
         caption="Guías del centro de ayuda"
         columns={columnas}
-        rows={filas}
+        rows={visibles}
         getRowId={(g) => g.id}
         loading={cargando}
-        defaultSort={{ key: "titulo", direction: "asc" }}
+        selectedIds={elegidas}
+        onSelectionChange={setElegidas}
+        rowActions={(g) => (
+          <Menu>
+            <MenuTrigger asChild>
+              <IconButton icon={MoreHorizontal} label={`Acciones de ${g.titulo}`} size="compact" tooltip={false} />
+            </MenuTrigger>
+            <MenuContent>
+              <MenuItem icon={Pencil} onSelect={() => irEnElBackoffice(fichaHref("ayuda", g.id))}>
+                Editar
+              </MenuItem>
+              {g.estado === "published" ? (
+                <>
+                  <MenuItem icon={ExternalLink} onSelect={() => window.open(`/ayuda/${g.slug}`, "_blank", "noopener")}>
+                    Ver en la app
+                  </MenuItem>
+                  <MenuItem icon={EyeOff} onSelect={() => void cambiarEstado([g], "draft")}>
+                    Pasar a borrador
+                  </MenuItem>
+                </>
+              ) : (
+                <MenuItem icon={CircleCheck} onSelect={() => void cambiarEstado([g], "published")}>
+                  Publicar
+                </MenuItem>
+              )}
+              <MenuSeparator />
+              <MenuItem icon={Trash2} tone="danger" onSelect={() => setABorrar([g])}>
+                Borrar
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        )}
+        sort={orden}
+        onSortChange={(o) => {
+          setOrden(o)
+          setPagina(1)
+        }}
         empty={
           <EmptyState
             icon={CircleHelp}
@@ -268,8 +385,38 @@ function Guias({ datos, cargando }: { datos: Datos | undefined; cargando: boolea
           />
         }
       />
+      <Paginacion pagina={paginaActual} paginas={paginas} onCambiar={setPagina} />
+      <ConfirmDialog
+        open={aBorrar !== null}
+        onOpenChange={(abierto) => {
+          if (!abierto) setABorrar(null)
+        }}
+        title={aBorrar?.length === 1 ? `¿Borrar «${aBorrar[0].titulo}»?` : `¿Borrar ${aBorrar?.length ?? 0} guías?`}
+        description={`Se ${aBorrar?.length === 1 ? "borra la guía" : "borran las guías"} con sus vistas y votos. No se puede deshacer. Si solo querés ocultarlas, pasalas a borrador.`}
+        confirmLabel={aBorrar?.length === 1 ? "Borrar guía" : "Borrar guías"}
+        tone="danger"
+        onConfirm={async () => {
+          const lista = aBorrar ?? []
+          const resultado = await borrarGuias(lista.map((g) => g.id)).catch(() => ({ ok: false as const, error: "No pudimos borrar las guías. Probá de nuevo." }))
+          if (!resultado.ok) return void toast.error(resultado.error)
+          toast.success(resultado.borradas === 1 ? "Guía borrada." : `${resultado.borradas} guías borradas.`)
+          setElegidas(new Set())
+          setABorrar(null)
+          await releer()
+        }}
+      />
     </div>
   )
+}
+
+const GUIAS_POR_PAGINA = 20
+
+function comparar(a: unknown, b: unknown): number {
+  if (a == null && b == null) return 0
+  if (a == null) return 1
+  if (b == null) return -1
+  if (typeof a === "number" && typeof b === "number") return a - b
+  return String(a).localeCompare(String(b), "es", { sensitivity: "base", numeric: true })
 }
 
 /* ------------------------------------------------------------------ Temas */

@@ -172,6 +172,46 @@ export async function borrarGuia(id: string): Promise<Resultado> {
   return error ? { ok: false, error: "No pudimos borrar la guía. Probá de nuevo." } : { ok: true }
 }
 
+/** Borra varias guías de una vez (con sus vistas y votos). */
+export async function borrarGuias(ids: string[]): Promise<Resultado<{ borradas: number }>> {
+  await requireBackofficeUser()
+  const lista = [...new Set(ids)].filter(Boolean)
+  if (lista.length === 0) return { ok: false, error: "Elegí al menos una guía." }
+  const { data, error } = await createAdminClient().from("help_articles").delete().in("id", lista).select("id")
+  if (error) return { ok: false, error: "No pudimos borrar las guías. Probá de nuevo." }
+  return { ok: true, borradas: data?.length ?? 0 }
+}
+
+/**
+ * Publica o pasa a borrador varias guías. Al publicar, las que no tienen texto quedan como estaban
+ * (no se publica una guía vacía) y se cuentan en `sinTexto`.
+ */
+export async function cambiarEstadoDeGuias(ids: string[], estado: EstadoDeGuia): Promise<Resultado<{ cambiadas: number; sinTexto: number }>> {
+  const user = await requireBackofficeUser()
+  const lista = [...new Set(ids)].filter(Boolean)
+  if (lista.length === 0) return { ok: false, error: "Elegí al menos una guía." }
+  if (estado !== "published" && estado !== "draft") return { ok: false, error: "Estado no válido." }
+  const admin = createAdminClient()
+  const { data: filas, error: errorDeLectura } = await admin.from("help_articles").select("id, body, published_at").in("id", lista)
+  if (errorDeLectura || !filas) return { ok: false, error: "No pudimos cambiar las guías. Probá de nuevo." }
+  const ahora = new Date().toISOString()
+  let cambiadas = 0
+  let sinTexto = 0
+  for (const fila of filas) {
+    if (estado === "published" && !String(fila.body ?? "").trim()) {
+      sinTexto += 1
+      continue
+    }
+    const { error } = await admin
+      .from("help_articles")
+      .update({ status: estado, published_at: estado === "published" ? (fila.published_at ?? ahora) : fila.published_at, updated_by: user.id })
+      .eq("id", fila.id)
+    if (error) return { ok: false, error: "No pudimos cambiar todas las guías. Probá de nuevo." }
+    cambiadas += 1
+  }
+  return { ok: true, cambiadas, sinTexto }
+}
+
 /** Imagen para una guía: va al almacenamiento público y devuelve la dirección para el texto. */
 export async function subirImagenDeAyuda(formulario: FormData): Promise<Resultado<{ url: string }>> {
   await requireBackofficeUser()
