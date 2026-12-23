@@ -3,8 +3,10 @@ import { es } from "date-fns/locale"
 import { CalendarDays } from "lucide-react"
 import { useState, type ComponentProps } from "react"
 import { cn } from "../../lib/cn"
+import { usePhone } from "../../lib/usePhone"
 import { Icon } from "../../atoms/icon/Icon"
-import { Calendar } from "../calendar/Calendar"
+import { Calendar, calendarFullWidth } from "../calendar/Calendar"
+import { Dialog, DialogContent, DialogTrigger } from "../dialog/Dialog"
 import { InputGroup } from "../input-group/InputGroup"
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "../popover/Popover"
 
@@ -83,50 +85,69 @@ export function DatePicker({
     if (!value || date.getTime() !== value.getTime()) onChange(date)
   }
 
+  const phone = usePhone()
+  const Trigger = phone ? DialogTrigger : PopoverTrigger
+
+  const field = (
+    <div className={cn("w-full", className)}>
+      <InputGroup
+        {...props}
+        value={text}
+        placeholder={placeholder}
+        inputMode="numeric"
+        autoComplete="off"
+        size={size}
+        disabled={disabled}
+        invalid={invalid || typedInvalid || ariaInvalid === true || ariaInvalid === "true"}
+        onChange={(event) => setText(maskDate(event.target.value))}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit()
+          if (event.key === "ArrowDown" && event.altKey) setOpen(true)
+        }}
+        end={
+          <Trigger
+            disabled={disabled}
+            aria-label="Elegir en el calendario"
+            className="focus-ring state-veil -mr-compact inline-flex size-8 cursor-pointer items-center justify-center rounded-compact text-ink-muted disabled:cursor-not-allowed"
+          >
+            <Icon icon={CalendarDays} />
+          </Trigger>
+        }
+      />
+    </div>
+  )
+
+  const calendar = (
+    <Calendar
+      mode="single"
+      selected={value}
+      defaultMonth={value ?? min ?? new Date()}
+      disabled={[...(min ? [{ before: min }] : []), ...(max ? [{ after: max }] : [])]}
+      onSelect={(date) => {
+        onChange(date)
+        setOpen(false)
+      }}
+      autoFocus
+      className={phone ? calendarFullWidth : undefined}
+    />
+  )
+
+  if (phone) {
+    return (
+      <Dialog open={open} onOpenChange={setOpen}>
+        {field}
+        <DialogContent title={props["aria-label"] ?? "Elegí la fecha"}>{calendar}</DialogContent>
+      </Dialog>
+    )
+  }
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
       {/* El calendario se alinea con el campo entero, no con el botón chico. */}
-      <PopoverAnchor asChild>
-        <div className={cn("w-full", className)}>
-          <InputGroup
-            {...props}
-            value={text}
-            placeholder={placeholder}
-            inputMode="numeric"
-            autoComplete="off"
-            size={size}
-            disabled={disabled}
-            invalid={invalid || typedInvalid || ariaInvalid === true || ariaInvalid === "true"}
-            onChange={(event) => setText(maskDate(event.target.value))}
-            onBlur={commit}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") commit()
-              if (event.key === "ArrowDown" && event.altKey) setOpen(true)
-            }}
-            end={
-              <PopoverTrigger
-                disabled={disabled}
-                aria-label="Elegir en el calendario"
-                className="focus-ring state-veil -mr-compact inline-flex size-8 cursor-pointer items-center justify-center rounded-compact text-ink-muted disabled:cursor-not-allowed"
-              >
-                <Icon icon={CalendarDays} />
-              </PopoverTrigger>
-            }
-          />
-        </div>
-      </PopoverAnchor>
+      <PopoverAnchor asChild>{field}</PopoverAnchor>
       <PopoverContent align="start" className="w-auto p-0">
-        <Calendar
-          mode="single"
-          selected={value}
-          defaultMonth={value ?? min ?? new Date()}
-          disabled={[...(min ? [{ before: min }] : []), ...(max ? [{ after: max }] : [])]}
-          onSelect={(date) => {
-            onChange(date)
-            setOpen(false)
-          }}
-          autoFocus
-        />
+        {calendar}
       </PopoverContent>
     </Popover>
   )

@@ -524,7 +524,7 @@ export function CargarAvancePropuesta({
                       label="Rubro"
                       value={rubroVigente ?? ""}
                       onValueChange={setRubroId}
-                      className="max-w-full self-start overflow-x-auto"
+                      className="relative max-w-full self-start overflow-x-auto"
                       options={rubros.map((r) => ({
                         value: r.id,
                         label: (

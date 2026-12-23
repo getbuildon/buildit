@@ -110,7 +110,7 @@ export function TablaDeLocales({
         aria-label={`Locales de ${floorLabel}`}
         tabIndex={0}
         className={cn(
-          "focus-ring rounded-control border border-line",
+          "relative focus-ring rounded-control border border-line",
           arrastrando ? "overflow-hidden" : "overflow-x-auto",
         )}
       >

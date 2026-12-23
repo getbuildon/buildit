@@ -21,6 +21,7 @@ import { GripVertical, Plus } from "lucide-react";
 import { Icon } from "@/library/atoms/icon/Icon";
 import { cn } from "@/library/lib/cn";
 import { newItemHighlightClass } from "@/components/projects/new/useNewItemHighlight";
+import { useElegidoALaVista } from "@/lib/dom/useElegidoALaVista";
 import type { StructureFloorDraft } from "@/lib/projects/createProjectDraft";
 
 type Props = {
@@ -38,7 +39,8 @@ type Props = {
 /**
  * El edificio como lista: el nivel más alto arriba. Se elige con un clic y se ordena
  * arrastrando el agarre (o con el teclado: espacio, flechas y espacio). En lugares angostos
- * la lista pasa a ser una fila de pastillas que se desliza de costado.
+ * la lista pasa a ser una fila de pastillas que se desliza de costado; si hay uno solo, ocupa
+ * todo el ancho y muestra su nombre.
  */
 export function ListaDeNiveles({
   floors,
@@ -50,6 +52,7 @@ export function ListaDeNiveles({
   isHighlighted,
 }: Props) {
   const enPantalla = [...floors].reverse();
+  const fila = useElegidoALaVista<HTMLOListElement>(selectedId);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, {
@@ -74,7 +77,7 @@ export function ListaDeNiveles({
       <button
         type="button"
         onClick={onAdd}
-        className="focus-ring motion-color flex h-control-compact shrink-0 cursor-pointer items-center justify-center gap-compact rounded-control border border-dashed border-line-strong px-snug text-label text-ink-muted hover:border-action hover:text-action-text"
+        className="focus-ring motion-color flex h-control @3xl:h-control-compact shrink-0 cursor-pointer items-center justify-center gap-compact rounded-control border border-dashed border-line-strong px-snug text-label text-ink-muted hover:border-action hover:text-action-text"
       >
         <Icon icon={Plus} size="sm" /> Nuevo nivel
       </button>
@@ -87,7 +90,10 @@ export function ListaDeNiveles({
           items={enPantalla.map((nivel) => nivel.id)}
           strategy={rectSortingStrategy}
         >
-          <ol className="flex gap-compact overflow-x-auto pb-related @3xl:flex-col @3xl:overflow-visible @3xl:pb-0">
+          <ol
+            ref={fila}
+            className="relative flex gap-compact overflow-x-auto pb-related @3xl:flex-col @3xl:overflow-visible @3xl:pb-0"
+          >
             {enPantalla.map((nivel) => (
               <Nivel
                 key={nivel.id}
@@ -136,7 +142,7 @@ function Nivel({
       data-new-item-id={nivel.id}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "group/nivel relative flex shrink-0 items-center rounded-control border motion-color",
+        "group/nivel relative flex min-h-control min-w-24 shrink-0 items-center rounded-control border motion-color only:w-full @3xl:min-h-0 @3xl:min-w-0",
         elegido
           ? "border-action bg-action-soft"
           : "border-line bg-canvas-raised hover:border-line-strong",
@@ -162,12 +168,19 @@ function Nivel({
         <span
           className={cn(
             "w-10 shrink-0 truncate text-label tabular-nums",
+            // En la fila angosta, sin ID va el nombre en lugar de una raya.
+            !nivel.identifier.trim() && "hidden @3xl:block",
             elegido ? "text-action-text" : "text-ink",
           )}
         >
           {corto}
         </span>
-        <span className="hidden min-w-0 flex-1 truncate text-body text-ink-muted @3xl:block">
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate text-body text-ink-muted @3xl:block @3xl:max-w-none",
+            nivel.identifier.trim() ? "hidden group-only/nivel:block" : "max-w-32 group-only/nivel:max-w-none",
+          )}
+        >
           {nombre}
         </span>
         <span className="ml-auto shrink-0 text-meta tabular-nums text-ink-muted">

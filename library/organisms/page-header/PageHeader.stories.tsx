@@ -9,7 +9,7 @@ import { BackLink, PageHeader } from "./PageHeader"
 const rules = [
   { title: "Un h1 por pantalla", body: "El título del encabezado es el único h1. Las secciones de abajo usan h2." },
   { title: "Volver a dónde", body: "«Unidades», no «Volver»: dice a qué pantalla lleva." },
-  { title: "La acción principal, una", body: "A la derecha y en naranja. En el celular baja debajo del título." },
+  { title: "La acción principal, una", body: "A la derecha y en naranja. Con el título solo va siempre al lado, también en el celular." },
 ] as const
 
 function PageHeaderDoc() {
@@ -30,6 +30,47 @@ function PageHeaderDoc() {
                   <Plus className="size-icon-sm" aria-hidden /> Nueva unidad
                 </Button>
               </>
+            }
+          />
+        </div>
+      </DocSection>
+      <DocSection title="Solo el título" lede="Sin descripción, el título y el botón van en el mismo renglón, también en el celular. Ahí el texto del botón se acorta y el resto lo lee el lector de pantalla.">
+        <div className="flex flex-col gap-group">
+          <PageHeader
+            title="Certificación de Tareas"
+            actions={
+              <Button>
+                <Plus className="size-icon-sm" aria-hidden /> <span>Revisar<span className="max-sm:sr-only"> pendientes</span></span>
+              </Button>
+            }
+          />
+          <PageHeader
+            title="Portal de clientes"
+            actions={
+              <Button variant="outline">
+                <Plus className="size-icon-sm" aria-hidden /> <span>Ver<span className="max-sm:sr-only"> como cliente</span></span>
+              </Button>
+            }
+          />
+          <PageHeader
+            title="Equipo"
+            actions={
+              <>
+                <Button variant="outline">
+                  <span>Unirme<span className="max-sm:sr-only"> al equipo</span></span>
+                </Button>
+                <Button>
+                  <Plus className="size-icon-sm" aria-hidden /> Invitar
+                </Button>
+              </>
+            }
+          />
+          <PageHeader
+            title="Trabajo Diario"
+            actions={
+              <Button>
+                <Plus className="size-icon-sm" aria-hidden /> Cargar avance
+              </Button>
             }
           />
         </div>

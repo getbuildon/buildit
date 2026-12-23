@@ -2,11 +2,12 @@ import * as ProgressPrimitive from "@radix-ui/react-progress"
 import { cn } from "../../lib/cn"
 import { formatPercent } from "../../foundations/format/format"
 
-export const progressTones = ["action", "ok", "caution", "danger", "stage", "stage-neutral"] as const
+export const progressTones = ["action", "info", "ok", "caution", "danger", "stage", "stage-neutral"] as const
 export type ProgressTone = (typeof progressTones)[number]
 
 const toneClass: Record<Exclude<ProgressTone, "stage" | "stage-neutral">, string> = {
   action: "bg-action",
+  info: "bg-fn-info-solid",
   ok: "bg-fn-ok-solid",
   caution: "bg-fn-caution-solid",
   danger: "bg-fn-danger-solid",

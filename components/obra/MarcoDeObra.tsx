@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { abrirAyuda } from "@/components/ayuda/abrirAyuda"
 import { BotonDeAyuda } from "@/components/ayuda/BotonDeAyuda"
 import { usePathname, useRouter } from "next/navigation"
 import {
@@ -8,6 +9,7 @@ import {
   Building2,
   CheckCircle2,
   ChevronsUpDown,
+  CircleHelp,
   ClipboardList,
   Contact,
   Globe,
@@ -15,7 +17,6 @@ import {
   LayoutDashboard,
   LayoutGrid,
   LogOut,
-  Menu as IconoMenu,
   Settings,
   UserCircle,
   Users,
@@ -25,7 +26,9 @@ import { useEffect, type MouseEvent, type ReactNode } from "react"
 
 import { Avatar } from "@/library/atoms/avatar/Avatar"
 import { IconButton } from "@/library/atoms/button/IconButton"
+import { MenuButton } from "@/library/atoms/button/MenuButton"
 import { Icon } from "@/library/atoms/icon/Icon"
+import { cn } from "@/library/lib/cn"
 import { LogoMark } from "@/library/atoms/logo-mark/LogoMark"
 import { installFocusModality } from "@/library/foundations/focus/modality"
 import { WorkspaceLayout } from "@/library/layouts/workspace/WorkspaceLayout"
@@ -76,7 +79,7 @@ const ICONOS: Record<ProjectNavIconId, LucideIcon> = {
 }
 
 /** Cómo se llama cada sección en el menú (la propuesta renombra dos). */
-const ETIQUETAS: Partial<Record<string, string>> = { "": "Resumen", "trabajo-diario": "Trabajo diario", "portal-clientes": "Portal de clientes", "mi-unidad": "Mi unidad" }
+const ETIQUETAS: Partial<Record<string, string>> = { "": "Dashboard", "trabajo-diario": "Trabajo diario", "portal-clientes": "Portal de clientes", "mi-unidad": "Mi unidad" }
 
 /** Los grupos del menú y sus secciones, en el orden en que se ven. Lo que no figura va al primero. */
 const GRUPOS: { titulo?: string; secciones: string[] }[] = [
@@ -120,8 +123,16 @@ function IdentidadDeLaObra({ project }: { project: UserProjectListItem }) {
   )
 }
 
-/** La obra arriba del menú. Para el equipo abre el cambio de obra; los clientes no lo tienen. */
-function SelectorDeObra({ project, otrasObras, alNavegar }: Pick<DatosDelMarco, "project" | "otrasObras"> & { alNavegar?: () => void }) {
+/**
+ * La obra arriba del menú. Para el equipo abre el cambio de obra; los clientes no lo tienen.
+ * `enBarra`: en la barra del celular, donde ocupa solo lo que necesita.
+ */
+function SelectorDeObra({
+  project,
+  otrasObras,
+  alNavegar,
+  enBarra = false,
+}: Pick<DatosDelMarco, "project" | "otrasObras"> & { alNavegar?: () => void; enBarra?: boolean }) {
   const { navigate } = useAppRouteNavigation()
   const { loginAudience } = useProjectAccess()
   if (loginAudience === "cliente") {
@@ -141,13 +152,16 @@ function SelectorDeObra({ project, otrasObras, alNavegar }: Pick<DatosDelMarco, 
         <button
           type="button"
           aria-label={`Obra: ${project.name}${project.organizationName ? `, de ${project.organizationName}` : ""}. Cambiar de obra`}
-          className="focus-ring state-veil motion-color flex w-full min-w-0 cursor-pointer items-center gap-snug rounded-control p-related text-left"
+          className={cn(
+            "focus-ring state-veil motion-color flex min-w-0 cursor-pointer items-center gap-snug rounded-control p-related text-left",
+            enBarra ? "max-w-full pr-compact" : "w-full",
+          )}
         >
           <IdentidadDeLaObra project={project} />
           <Icon icon={ChevronsUpDown} size="xs" className="shrink-0 text-ink-muted" />
         </button>
       </MenuTrigger>
-      <MenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
+      <MenuContent align="start" className={enBarra ? "max-w-[calc(100vw-2rem)] min-w-56" : "w-(--radix-dropdown-menu-trigger-width) min-w-56"}>
         <MenuLabel>{project.organizationName ? `Obras de ${project.organizationName}` : "Obras"}</MenuLabel>
         <MenuItem icon={CheckCircle2} className="font-medium">
           {project.name}
@@ -177,8 +191,8 @@ function useSalir() {
   }
 }
 
-/** La persona abajo del menú: su perfil, el modo de color y cerrar sesión. */
-function MenuDelUsuario({ project, userProfile, alNavegar }: DatosDelMarco & { alNavegar?: () => void }) {
+/** La persona, abajo del menú o a la derecha de la barra del celular (`enBarra`): su perfil, el modo de color y cerrar sesión. */
+function MenuDelUsuario({ project, userProfile, enBarra = false }: DatosDelMarco & { enBarra?: boolean }) {
   const { navigate } = useAppRouteNavigation()
   const salir = useSalir()
   return (
@@ -187,24 +201,39 @@ function MenuDelUsuario({ project, userProfile, alNavegar }: DatosDelMarco & { a
         <button
           type="button"
           aria-label={`Menú de ${userProfile.fullName}`}
-          className="focus-ring state-veil motion-color flex w-full min-w-0 cursor-pointer items-center gap-snug rounded-control p-related text-left"
+          className={cn(
+            "focus-ring state-veil motion-color flex cursor-pointer items-center",
+            // En la barra, solo la foto: el círculo termina justo en el margen del contenido.
+            enBarra ? "-mr-[6px] size-control shrink-0 justify-center rounded-pill" : "w-full min-w-0 gap-snug rounded-control p-related text-left",
+          )}
         >
           <Avatar name={userProfile.fullName} src={userProfile.avatarUrl} size="sm" tone="naranja" />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-label">{userProfile.fullName}</span>
-            <span className="truncate text-meta text-ink-muted">{userProfile.roleLabel}</span>
-          </span>
-          <Icon icon={ChevronsUpDown} size="xs" className="shrink-0 text-ink-muted" />
+          {enBarra ? null : (
+            <>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-label">{userProfile.fullName}</span>
+                <span className="truncate text-meta text-ink-muted">{userProfile.roleLabel}</span>
+              </span>
+              <Icon icon={ChevronsUpDown} size="xs" className="shrink-0 text-ink-muted" />
+            </>
+          )}
         </button>
       </MenuTrigger>
-      <MenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
+      <MenuContent
+        side={enBarra ? "bottom" : "top"}
+        align={enBarra ? "end" : "start"}
+        className={enBarra ? "max-w-[calc(100vw-2rem)] min-w-60" : "w-(--radix-dropdown-menu-trigger-width) min-w-56"}
+      >
+        {enBarra ? (
+          <div className="flex min-w-0 flex-col px-snug pt-compact">
+            <span className="truncate text-label">{userProfile.fullName}</span>
+            <span className="truncate text-meta text-ink-muted">{userProfile.roleLabel}</span>
+          </div>
+        ) : null}
         {userProfile.email ? <MenuLabel className="normal-case">{userProfile.email}</MenuLabel> : null}
         <MenuItem
           icon={UserCircle}
-          onSelect={() => {
-            alNavegar?.()
-            navigate(projectHref(project.projectId, "perfil"))
-          }}
+          onSelect={() => navigate(projectHref(project.projectId, "perfil"))}
         >
           Mi perfil
         </MenuItem>
@@ -262,24 +291,30 @@ function Secciones({ projectId, alNavegar }: { projectId: string; alNavegar?: ()
   ))
 }
 
-function MenuLateral({ alNavegar, ...datos }: DatosDelMarco & { alNavegar?: () => void }) {
+/**
+ * `enCelular`: dentro del panel que se abre desde la barra. Ahí no van la ayuda ni la persona,
+ * que ya están en la barra.
+ */
+function MenuLateral({ alNavegar, enCelular = false, ...datos }: DatosDelMarco & { alNavegar?: () => void; enCelular?: boolean }) {
   return (
     <Sidebar
       label="Secciones de la obra"
       header={<SelectorDeObra project={datos.project} otrasObras={datos.otrasObras} alNavegar={alNavegar} />}
-      footer={<MenuDelUsuario {...datos} alNavegar={alNavegar} />}
+      footer={enCelular ? undefined : <MenuDelUsuario {...datos} />}
       className="h-full"
     >
       <Secciones projectId={datos.project.projectId} alNavegar={alNavegar} />
       {/* Al pie de las secciones, justo arriba de la línea que separa a la persona. */}
-      <div className="mt-auto">
-        <BotonDeAyuda antes={alNavegar} />
-      </div>
+      {enCelular ? null : (
+        <div className="mt-auto">
+          <BotonDeAyuda />
+        </div>
+      )}
     </Sidebar>
   )
 }
 
-/** Celular y tablet: barra con el nombre de la obra; el mismo menú se abre de costado. */
+/** Celular y tablet: barra con la obra y su empresa, la ayuda y la persona; el mismo menú se abre de costado. */
 function BarraDelCelular(datos: DatosDelMarco) {
   const { isOpen, setOpen } = useProjectMobileMenu()
   const pathname = usePathname()
@@ -298,14 +333,20 @@ function BarraDelCelular(datos: DatosDelMarco) {
       start={
         <Sheet open={isOpen} onOpenChange={setOpen}>
           <SheetTrigger asChild>
-            <IconButton icon={IconoMenu} label="Abrir menú" tooltip={false} />
+            <MenuButton />
           </SheetTrigger>
           <SheetContent title="Menú de la obra" side="left" hideHeader className="w-(--layout-sidebar)">
-            <MenuLateral {...datos} alNavegar={() => setOpen(false)} />
+            <MenuLateral {...datos} enCelular alNavegar={() => setOpen(false)} />
           </SheetContent>
         </Sheet>
       }
-      title={datos.project.name}
+      place={<SelectorDeObra project={datos.project} otrasObras={datos.otrasObras} enBarra />}
+      end={
+        <>
+          <IconButton icon={CircleHelp} label="Ayuda" tooltip={false} className="[&_svg]:size-icon-md" onClick={() => abrirAyuda()} />
+          <MenuDelUsuario {...datos} enBarra />
+        </>
+      }
     />
   )
 }

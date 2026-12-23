@@ -207,7 +207,7 @@ function Viewer({ photos, title, description, onPhotoError }: Pick<PhotoViewerPr
       </div>
 
       {many ? (
-        <ul aria-label="Todas las fotos" className="flex shrink-0 gap-compact overflow-x-auto px-group py-snug">
+        <ul aria-label="Todas las fotos" className="relative flex shrink-0 gap-compact overflow-x-auto px-group py-snug">
           {photos.map((p, i) => (
             <li key={p.id} className="shrink-0 first:ml-auto last:mr-auto">
               <button

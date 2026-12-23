@@ -73,7 +73,7 @@ export function FloorPlan({ floors, renderLink, selectedId, label, legend = true
         ))}
       </ul>
       ) : null}
-      <div className="overflow-x-auto rounded-surface border border-line bg-canvas-raised p-group">
+      <div className="relative overflow-x-auto rounded-surface border border-line bg-canvas-raised p-group">
         <ol className="flex min-w-max flex-col gap-compact">
           {floors.map((floor) => (
             <li key={floor.id} className="flex items-stretch gap-snug">

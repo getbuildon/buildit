@@ -94,7 +94,8 @@ function FilaDeTarea({ tarea, pendiente, alAbrir }: { tarea: UnitDetailTaskItem;
           </span>
         ) : null}
       </span>
-      <span className="flex shrink-0 flex-wrap items-center justify-end gap-compact">
+      {/* Celular: el estado abajo, alineado con el nombre; al costado dejaba el texto en una columna finita. */}
+      <span className="flex shrink-0 flex-wrap items-center justify-end gap-compact max-sm:basis-full max-sm:justify-start max-sm:pl-15">
         {sinEnviar ? (
           <Badge tone="neutral" className="rounded-compact">
             Sin enviar
@@ -106,7 +107,7 @@ function FilaDeTarea({ tarea, pendiente, alAbrir }: { tarea: UnitDetailTaskItem;
       </span>
     </>
   )
-  const clases = "flex w-full items-center gap-snug border-t border-line px-group py-snug text-left first:border-t-0"
+  const clases = "flex w-full items-center gap-snug border-t border-line px-group py-snug text-left first:border-t-0 max-sm:flex-wrap max-sm:gap-y-compact"
   return (
     <li>
       {abrible ? (
@@ -173,7 +174,7 @@ export function DetalleDeUnidad({ projectId, data, pendientes, aviso }: DetalleD
   return (
     <div className={ENVOLTORIO}>
       {aviso ? <p role="status" className="rounded-control bg-canvas-sunken px-group py-snug text-meta text-ink-muted">{aviso}</p> : null}
-      <Button asChild variant="ghost" size="compact" className="self-start">
+      <Button asChild variant="ghost" size="compact" className="-ml-snug self-start">
         <Link
           href={volver}
           onClick={(e) => {

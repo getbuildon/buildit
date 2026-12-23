@@ -9,6 +9,7 @@ import type { DateRange } from "react-day-picker"
 import { Avatar } from "@/library/atoms/avatar/Avatar"
 import { Badge } from "@/library/atoms/badge/Badge"
 import { Button } from "@/library/atoms/button/Button"
+import { FloatingButton, floatingButtonSpace } from "@/library/atoms/button/FloatingButton"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { Textarea } from "@/library/atoms/input/Input"
@@ -22,6 +23,7 @@ import { InputGroup } from "@/library/molecules/input-group/InputGroup"
 import { Select, SelectItem } from "@/library/molecules/select/Select"
 import { DataTable, type DataTableColumn } from "@/library/organisms/data-table/DataTable"
 import { MetricCard, MetricStrip } from "@/library/organisms/metric/Metric"
+import { FilterBar } from "@/library/organisms/filter-bar/FilterBar"
 import { PageHeader } from "@/library/organisms/page-header/PageHeader"
 import { Sheet, SheetContent } from "@/library/organisms/sheet/Sheet"
 
@@ -43,7 +45,7 @@ import type { Pendiente } from "@/lib/projects/colaDeTrabajo"
  * elegidas se certifican juntas. La cantidad total no se repite abajo: ya está en las pestañas.
  */
 
-const ENVOLTORIO = "flex flex-col gap-group py-compact sm:gap-block sm:py-block"
+const ENVOLTORIO = `flex flex-col gap-group py-compact sm:gap-block sm:py-block ${floatingButtonSpace}`
 const DIA = 24 * 60 * 60 * 1000
 
 type Vista = "pendientes" | "urgentes" | "certificadas"
@@ -107,6 +109,9 @@ function Indicadores({ tareas }: { tareas: CertificacionTask[] }) {
   return (
     <MetricStrip className="lg:grid-cols-3">
       <MetricCard
+        variant="block"
+        // El rojo, solo cuando hay algo urgente; sin pendientes, gris.
+        tone={urgentes > 0 ? "danger" : pendientes.length > 0 ? "caution" : "neutral"}
         label="Pendientes"
         icon={ListTodo}
         value={String(pendientes.length)}
@@ -119,6 +124,8 @@ function Indicadores({ tareas }: { tareas: CertificacionTask[] }) {
         }
       />
       <MetricCard
+        variant="block"
+        tone="info"
         label="Tiempo promedio para certificar"
         icon={Timer}
         value={promedio == null ? "—" : dias(Number(promedio.toFixed(1)))}
@@ -130,6 +137,8 @@ function Indicadores({ tareas }: { tareas: CertificacionTask[] }) {
         hint={promedio == null ? "No hubo certificaciones en los últimos 30 días" : "Desde que se carga hasta que se certifica, últimos 30 días"}
       />
       <MetricCard
+        variant="block"
+        tone="ok"
         label="Certificadas esta semana"
         icon={BadgeCheck}
         value={String(semana)}
@@ -405,6 +414,7 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
       key: "cargada",
       header: "Cargada",
       width: "7rem",
+      hideBelow: "sm",
       sortValue: (t) => t.occurredAt,
       cell: (t) => (
         <span className="whitespace-nowrap tabular-nums" title={`${formatArgentinaTaskDate(t.occurredAt)} · ${formatArgentinaTaskTime(t.occurredAt)}`}>
@@ -415,6 +425,7 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
     {
       key: "tarea",
       header: "Tarea",
+      fillOnPhone: true,
       sortValue: (t) => sinTildes(t.taskName),
       cell: (t) => {
         const pendiente = pendientes?.get(t.entryId)
@@ -437,8 +448,24 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
                 </span>
               ) : null}
             </span>
+            {/* En pantallas chicas, lo de las columnas que se ocultan va acá. */}
             <span className="text-meta text-ink-muted md:hidden">
+              <span className="sm:hidden">{formatDate(t.occurredAt, "compact")} · </span>
               {t.floorName} · {t.unitLabel}
+            </span>
+            <span className="mt-related flex flex-wrap items-center gap-compact sm:hidden">
+              {pendiente && !pendiente.error ? (
+                <Badge tone="neutral" icon={CloudOff} className="rounded-compact">
+                  Sin enviar
+                </Badge>
+              ) : null}
+              {t.status === "certified" ? (
+                <span className="inline-flex items-center gap-related text-meta text-fn-info">
+                  <Icon icon={ShieldCheck} size="xs" /> {t.certifiedByName ?? "—"}
+                </span>
+              ) : (
+                <Espera tarea={t} />
+              )}
             </span>
             {pendiente?.error ? (
               <span role="alert" className="mt-related rounded-compact bg-fn-danger-canvas px-snug py-compact text-meta text-fn-danger">
@@ -477,6 +504,7 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
       ? {
           key: "certifico",
           header: "Certificó",
+          hideBelow: "sm",
           sortValue: (t) => t.certifiedAt ?? "",
           cell: (t) => (
             <span className="flex flex-col">
@@ -492,6 +520,7 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
       : {
           key: "espera",
           header: "Espera",
+          hideBelow: "sm",
           sortValue: (t) => t.daysPending,
           cell: (t) => {
             const pendiente = pendientes?.get(t.entryId)
@@ -515,40 +544,50 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
 
       <PageHeader
         title="Certificación de Tareas"
-        description={`${todasLasPendientes.length} ${todasLasPendientes.length === 1 ? "tarea pendiente" : "tareas pendientes"} de certificación`}
         actions={
           canCertify && todasLasPendientes.length > 0 ? (
-            <Button onClick={() => setRevisando((cola[0] ?? todasLasPendientes[0]).entryId)}>
+            <FloatingButton onClick={() => setRevisando((cola[0] ?? todasLasPendientes[0]).entryId)}>
               <Icon icon={Eye} /> Revisar pendientes
-            </Button>
+            </FloatingButton>
           ) : null
         }
       />
 
       <Indicadores tareas={tareas} />
 
-      <div className="flex flex-col gap-snug">
-        {/* Período, vista, persona y búsqueda: cuatro columnas iguales en escritorio, dos en tablet, una en celular. */}
-        <div className="grid gap-snug sm:grid-cols-2 lg:grid-cols-4">
-          <DateRangePicker value={periodo} onChange={setPeriodo} aria-label="Período" placeholder="Todas las fechas" className="w-full" />
-          <Select value={vista} onValueChange={cambiarVista} aria-label="Qué tareas ver" icon={ListFilter} className="w-full">
-            {VISTAS.map(({ value, label }) => (
-              <SelectItem key={value} value={value}>
-                {label} <span className="text-ink-muted tabular-nums">· {deLaVista(value).length}</span>
-              </SelectItem>
-            ))}
-          </Select>
-          <Combobox
-            options={members.map((m) => ({ value: m.userId, label: m.name }))}
-            value={persona}
-            onValueChange={setPersona}
-            placeholder={vista === "certificadas" ? "Cualquiera certificó" : "Cualquiera cargó"}
-            searchPlaceholder="Buscar persona"
-            emptyText="No hay nadie con ese nombre."
-            aria-label={vista === "certificadas" ? "Quién certificó" : "Quién cargó"}
-            icon={UserRound}
-            className="w-full"
-          />
+      <FilterBar
+        filters={[
+          { label: "Período", control: <DateRangePicker value={periodo} onChange={setPeriodo} aria-label="Período" placeholder="Todas las fechas" className="w-full" /> },
+          {
+            label: "Qué tareas ver",
+            control: (
+              <Select value={vista} onValueChange={cambiarVista} aria-label="Qué tareas ver" icon={ListFilter} className="w-full">
+                {VISTAS.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label} <span className="text-ink-muted tabular-nums">· {deLaVista(value).length}</span>
+                  </SelectItem>
+                ))}
+              </Select>
+            ),
+          },
+          {
+            label: vista === "certificadas" ? "Quién certificó" : "Quién cargó",
+            control: (
+              <Combobox
+                options={members.map((m) => ({ value: m.userId, label: m.name }))}
+                value={persona}
+                onValueChange={setPersona}
+                placeholder={vista === "certificadas" ? "Cualquiera certificó" : "Cualquiera cargó"}
+                searchPlaceholder="Buscar persona"
+                emptyText="No hay nadie con ese nombre."
+                aria-label={vista === "certificadas" ? "Quién certificó" : "Quién cargó"}
+                icon={UserRound}
+                className="w-full"
+              />
+            ),
+          },
+        ]}
+        search={
           <InputGroup
             type="search"
             aria-label="Buscar tareas"
@@ -559,8 +598,16 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
             start={<Search />}
             groupClassName="min-w-0"
           />
-        </div>
-      </div>
+        }
+        active={[periodo, vista !== "pendientes", persona].filter(Boolean).length}
+        onClear={() => {
+          cambiarVista("pendientes")
+          setPersona(undefined)
+          setPeriodo(undefined)
+        }}
+        resultLabel={`Ver ${filas.length} ${filas.length === 1 ? "tarea" : "tareas"}`}
+        summary={`${VISTAS.find((v) => v.value === vista)?.label} · ${filas.length} ${filas.length === 1 ? "tarea" : "tareas"}`}
+      />
 
       {conSeleccion && elegidas.size > 0 ? (
         <div className="-mb-snug flex flex-wrap items-center gap-snug rounded-control border border-line bg-canvas-raised px-group py-compact" role="region" aria-label="Tareas elegidas">
@@ -592,7 +639,9 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
             // Certificadas (o sin permiso para certificar): el detalle. Ahí quien puede certificar
             // también puede cambiar el estado de una ya certificada.
             <Button variant="outline" size="compact" onClick={() => setDetalle(t.entryId)}>
-              <Icon icon={Eye} size="xs" /> Ver detalle<span className="sr-only"> de {t.taskName}</span>
+              <Icon icon={Eye} size="xs" />
+              <span className="max-sm:sr-only">Ver detalle</span>
+              <span className="sr-only"> de {t.taskName}</span>
             </Button>
           )
         }

@@ -6,6 +6,8 @@ export type TopbarProps = {
   start?: ReactNode
   /** El título de la pantalla o la obra actual. */
   title?: ReactNode
+  /** En lugar de title: algo que se toca o tiene más de un renglón (el selector de obra). No se recorta. */
+  place?: ReactNode
   /** A la derecha: notificaciones, el usuario. */
   end?: ReactNode
   className?: string
@@ -15,7 +17,7 @@ export type TopbarProps = {
  * Barra superior: el inicio (marca y usuario) y la obra en el celular (menú, nombre y
  * usuario). 56 px de alto, fija arriba al scrollear, con el lienzo semitransparente.
  */
-export function Topbar({ start, title, end, className }: TopbarProps) {
+export function Topbar({ start, title, place, end, className }: TopbarProps) {
   return (
     <div
       className={cn(
@@ -24,8 +26,8 @@ export function Topbar({ start, title, end, className }: TopbarProps) {
       )}
     >
       {start ? <div className="flex shrink-0 items-center gap-compact">{start}</div> : null}
-      {title ? <div className="min-w-0 flex-1 truncate text-label">{title}</div> : <div className="flex-1" />}
-      {end ? <div className="flex shrink-0 items-center gap-compact">{end}</div> : null}
+      {place ? <div className="flex min-w-0 flex-1">{place}</div> : title ? <div className="min-w-0 flex-1 truncate text-label">{title}</div> : <div className="flex-1" />}
+      {end ? <div className="flex shrink-0 items-center gap-related">{end}</div> : null}
     </div>
   )
 }

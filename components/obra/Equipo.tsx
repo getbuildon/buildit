@@ -1,12 +1,13 @@
 "use client"
 
 import { useQueryClient } from "@tanstack/react-query"
-import { AlertTriangle, ChevronDown, Link2, ListFilter, Mail, MoreHorizontal, RefreshCw, Search, ShieldCheck, SquarePen, Trash2, UserPlus } from "lucide-react"
+import { AlertTriangle, ChevronDown, HardHat, Link2, ListFilter, Mail, MoreHorizontal, RefreshCw, Search, ShieldCheck, SquarePen, Trash2, UserCheck, UserPlus, type LucideIcon } from "lucide-react"
 import { useState, type FormEvent } from "react"
 
 import { Avatar } from "@/library/atoms/avatar/Avatar"
 import { Badge } from "@/library/atoms/badge/Badge"
 import { Button } from "@/library/atoms/button/Button"
+import { FloatingButton, floatingButtonSpace } from "@/library/atoms/button/FloatingButton"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { Input } from "@/library/atoms/input/Input"
@@ -24,14 +25,14 @@ import { Segmented } from "@/library/molecules/segmented/Segmented"
 import { Select, SelectItem } from "@/library/molecules/select/Select"
 import { CascadeSelect, type CascadeSelectGroup } from "@/library/molecules/cascade-select/CascadeSelect"
 import { DataTable, type DataTableColumn } from "@/library/organisms/data-table/DataTable"
-import { MetricCard, MetricStrip } from "@/library/organisms/metric/Metric"
+import { MetricCard, MetricStrip, type MetricTone } from "@/library/organisms/metric/Metric"
+import { FilterBar } from "@/library/organisms/filter-bar/FilterBar"
 import { PageHeader } from "@/library/organisms/page-header/PageHeader"
 
 import type { ProjectTeamData, ProjectTeamInvitation, ProjectTeamMember } from "@/app/project/[projectId]/equipo/actions"
 import { PedirMejoraDePlan } from "@/components/obra/equipo/PedirMejoraDePlan"
 import { TablaDePermisos } from "@/components/obra/equipo/TablaDePermisos"
 import { useProjectPermission } from "@/components/project-shell/ProjectAccessProvider"
-import { useProjectMeta } from "@/components/project-shell/ProjectMetaProvider"
 import { useToast } from "@/components/ui/toast"
 import {
   editarMiembroDelEquipo,
@@ -66,17 +67,17 @@ import { errorDeMail, ordenarMail } from "@/lib/validaciones"
  * necesitan señal y se ven al instante mientras vuelve la copia nueva.
  */
 
-const ENVOLTORIO = "mx-auto flex w-full max-w-252.75 flex-col gap-group py-compact pb-10 sm:gap-block sm:py-block"
+const ENVOLTORIO = `flex flex-col gap-group py-compact sm:gap-block sm:py-block ${floatingButtonSpace}`
 const ERROR_DE_RED = "No pudimos guardar el cambio. Revisá la conexión y probá de nuevo."
 
 const nombreDe = (persona: { firstName: string; lastName: string }) => `${persona.firstName} ${persona.lastName}`.trim()
 
 /** Los cupos del plan por tipo, en el orden en que se muestran. */
 const CUPOS = [
-  { tipo: "Admin", clave: "admins", titulo: "Admins" },
-  { tipo: "Supervisor", clave: "supervisors", titulo: "Supervisores" },
-  { tipo: "Operador", clave: "operators", titulo: "Operadores" },
-] as const satisfies readonly { tipo: ProjectUserType; clave: keyof TeamSeatSummary["usage"]; titulo: string }[]
+  { tipo: "Admin", clave: "admins", titulo: "Admins", icono: ShieldCheck, tono: "info" },
+  { tipo: "Supervisor", clave: "supervisors", titulo: "Supervisores", icono: UserCheck, tono: "ok" },
+  { tipo: "Operador", clave: "operators", titulo: "Operadores", icono: HardHat, tono: "action" },
+] as const satisfies readonly { tipo: ProjectUserType; clave: keyof TeamSeatSummary["usage"]; titulo: string; icono: LucideIcon; tono: MetricTone }[]
 
 /* ------------------------------------------------------------------ Roles */
 
@@ -359,7 +360,6 @@ const tipoDe = (p: { userType: ProjectUserType | null; userTypeLabel: string | n
 export function Equipo({ projectId, data, aviso }: { projectId: string; data: ProjectTeamData; aviso?: string | null }) {
   const toast = useToast()
   const queryClient = useQueryClient()
-  const obra = useProjectMeta()
   const enLinea = useEnLinea()
   const sinSenal = !enLinea
   const puedeAgregar = useProjectPermission("addUsers")
@@ -549,6 +549,7 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
     {
       key: "persona",
       header: "Persona",
+      fillOnPhone: true,
       sortValue: (fila) => nombreDe(fila.persona) || fila.persona.email,
       cell: ({ persona, miembro }) => (
         <span className="flex min-w-0 items-center gap-snug">
@@ -636,18 +637,17 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
 
       <PageHeader
         title="Equipo"
-        description={`Quiénes trabajan en ${obra.name || "la obra"} y qué puede hacer cada uno.`}
         actions={
           puedeAgregar ? (
             <>
               {unirme ? (
                 <Button variant="outline" disabled={sinSenal} onClick={() => abrirAlta(true)}>
-                  Unirme al equipo
+                  <span>Unirme<span className="max-sm:sr-only"> al equipo</span></span>
                 </Button>
               ) : null}
-              <Button disabled={sinSenal} onClick={() => abrirAlta(false)}>
+              <FloatingButton disabled={sinSenal} onClick={() => abrirAlta(false)}>
                 <Icon icon={UserPlus} /> Invitar
-              </Button>
+              </FloatingButton>
             </>
           ) : null
         }
@@ -655,10 +655,10 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
 
       {/* Los cupos del plan a la vista, con barra. Sin plan con límite, cuántos hay de cada tipo. */}
       <MetricStrip className="lg:grid-cols-3">
-        {CUPOS.map(({ tipo, clave, titulo }) => {
+        {CUPOS.map(({ tipo, clave, titulo, icono, tono }) => {
           if (!cupos) {
             const n = [...miembros, ...invitaciones].filter((p) => p.userType === tipo).length
-            return <MetricCard key={clave} label={titulo} value={String(n)} hint="La obra no tiene un plan con límite" />
+            return <MetricCard key={clave} variant="block" tone={tono} icon={icono} label={titulo} value={String(n)} hint="La obra no tiene un plan con límite" />
           }
           const usados = cupos.usage[clave]
           const limite = cupos.limits[clave]
@@ -666,9 +666,12 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
           return (
             <MetricCard
               key={clave}
+              variant="block"
+              tone={lleno ? "caution" : tono}
+              icon={icono}
               label={titulo}
               value={`${usados} de ${limite}`}
-              progress={{ value: limite > 0 ? Math.min(100, (usados / limite) * 100) : 100, tone: lleno ? "caution" : "action" }}
+              progress={{ value: limite > 0 ? Math.min(100, (usados / limite) * 100) : 100 }}
               hint={
                 lleno ? (
                   <span className="flex flex-wrap items-center gap-x-compact">
@@ -684,46 +687,58 @@ export function Equipo({ projectId, data, aviso }: { projectId: string; data: Pr
                       </>
                     ) : null}
                   </span>
-                ) : (
-                  cantidad(limite - usados, "lugar libre", "lugares libres")
-                )
+                ) : undefined
               }
             />
           )
         })}
       </MetricStrip>
 
-      {/* Qué ver, tipo y búsqueda: tres columnas iguales en escritorio, dos en tablet, una en celular. */}
-      <div className="grid gap-snug sm:grid-cols-2 lg:grid-cols-3">
-        <Segmented
-          label="Qué ver"
-          value={vista}
-          onValueChange={(valor) => setVista(valor as Vista)}
-          className="h-control w-full [&>button]:flex-1"
-          options={[
-            { value: "miembros", label: "Miembros", count: miembros.length },
-            { value: "invitaciones", label: "Invitaciones", count: invitaciones.length },
-          ]}
-        />
-        <Select value={filtroDeTipo} onValueChange={setFiltroDeTipo} aria-label="Tipo de usuario" icon={ListFilter} className="w-full">
-          <SelectItem value="todos">Todos los tipos</SelectItem>
-          {tiposDelFiltro.map((tipo) => (
-            <SelectItem key={tipo} value={tipo}>
-              {tipo}
-            </SelectItem>
-          ))}
-        </Select>
-        <InputGroup
-          type="search"
-          aria-label="Buscar en el equipo"
-          placeholder="Buscar por nombre, mail o rol"
-          value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
-          onClear={() => setBusqueda("")}
-          start={<Search />}
-          groupClassName="min-w-0 sm:col-span-2 lg:col-span-1"
-        />
-      </div>
+      <FilterBar
+        columns={3}
+        leading={
+          <Segmented
+            label="Qué ver"
+            value={vista}
+            onValueChange={(valor) => setVista(valor as Vista)}
+            className="h-control w-full [&>button]:flex-1"
+            options={[
+              { value: "miembros", label: "Miembros", count: miembros.length },
+              { value: "invitaciones", label: "Invitaciones", count: invitaciones.length },
+            ]}
+          />
+        }
+        filters={[
+          {
+            label: "Tipo de usuario",
+            control: (
+              <Select value={filtroDeTipo} onValueChange={setFiltroDeTipo} aria-label="Tipo de usuario" icon={ListFilter} className="w-full">
+                <SelectItem value="todos">Todos los tipos</SelectItem>
+                {tiposDelFiltro.map((tipo) => (
+                  <SelectItem key={tipo} value={tipo}>
+                    {tipo}
+                  </SelectItem>
+                ))}
+              </Select>
+            ),
+          },
+        ]}
+        search={
+          <InputGroup
+            type="search"
+            aria-label="Buscar en el equipo"
+            placeholder="Buscar por nombre, mail o rol"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            onClear={() => setBusqueda("")}
+            start={<Search />}
+            groupClassName="min-w-0"
+          />
+        }
+        active={filtroDeTipo !== "todos" ? 1 : 0}
+        onClear={() => setFiltroDeTipo("todos")}
+        resultLabel={`Ver ${filas.length} ${vista === "miembros" ? (filas.length === 1 ? "persona" : "personas") : filas.length === 1 ? "invitación" : "invitaciones"}`}
+      />
       {/* Solo al buscar o filtrar: sin eso, la cantidad ya está en la pestaña. */}
       {consulta || filtroDeTipo !== "todos" ? (
         <p className="-mt-snug text-meta text-ink-muted" aria-live="polite">

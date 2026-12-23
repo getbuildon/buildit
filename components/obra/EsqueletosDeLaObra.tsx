@@ -9,7 +9,7 @@ import { parseProjectPath } from "@/lib/project/routes"
  * Las pantallas de la obra mientras cargan, todas juntas y livianas (solo usan Skeleton):
  * así el marco y la espera de cada sección pueden mostrar la forma de la pantalla que se
  * está abriendo sin bajar el código de esa pantalla. Cada una copia la estructura de la
- * real (encabezado, indicadores, filtros, tabla o tarjetas) con los mismos espacios.
+ * real (título, indicadores, filtros, tabla o tarjetas) con los mismos espacios.
  */
 
 const ENVOLTORIO = "flex flex-col gap-group py-compact sm:gap-block sm:py-block"
@@ -17,14 +17,11 @@ const TARJETA = "rounded-surface border border-line bg-canvas-raised p-group sha
 
 /* ------------------------------------------------------------------ Piezas */
 
-/** Lo mismo que PageHeader: título (29 px), descripción y la acción a la derecha. */
-function EncabezadoCargando({ titulo, descripcion, accion }: { titulo: string; descripcion: string; accion?: string }) {
+/** Lo mismo que PageHeader con solo el título (29 px) y la acción a la derecha. */
+function EncabezadoCargando({ titulo, accion }: { titulo: string; accion?: string }) {
   return (
-    <div className="flex flex-col gap-group sm:flex-row sm:items-start sm:justify-between">
-      <div className="flex min-w-0 flex-1 flex-col gap-compact">
-        <Skeleton className={cn("h-7.25", titulo)} />
-        <Skeleton className={cn("my-0.5 h-4 max-w-full", descripcion)} />
-      </div>
+    <div className="flex min-h-control items-center justify-between gap-snug">
+      <Skeleton className={cn("h-7.25", titulo)} />
       {accion ? <Skeleton className={cn("h-control shrink-0", accion)} /> : null}
     </div>
   )
@@ -34,22 +31,21 @@ function EncabezadoCargando({ titulo, descripcion, accion }: { titulo: string; d
 function IndicadorCargando({ barra = false }: { barra?: boolean }) {
   return (
     <div className="flex flex-col gap-snug rounded-surface border border-line bg-canvas-raised p-group">
-      <div className="flex items-center gap-compact">
-        <Skeleton className="size-icon-sm rounded-compact" />
+      <div className="flex items-center gap-snug">
+        <Skeleton className="size-9 rounded-control" />
         <Skeleton className="h-3 w-28" />
       </div>
       <Skeleton className="h-9.5 w-24" />
-      {barra ? <Skeleton className="h-2 rounded-pill" /> : null}
-      <Skeleton className="my-0.5 h-3 w-40 max-w-full" />
+      {barra ? <Skeleton className="h-2 rounded-pill" /> : <Skeleton className="my-0.5 h-3 w-40 max-w-full" />}
     </div>
   )
 }
 
-function IndicadoresCargando({ cantidad, barra, className }: { cantidad: number; barra?: boolean; className?: string }) {
+function IndicadoresCargando({ cantidad, barras = 0, className }: { cantidad: number; /** Cuántas, desde la primera, tienen barra. */ barras?: number; className?: string }) {
   return (
     <div className={cn("grid gap-group sm:grid-cols-2 lg:grid-cols-4", className)}>
       {Array.from({ length: cantidad }, (_, i) => (
-        <IndicadorCargando key={i} barra={barra} />
+        <IndicadorCargando key={i} barra={i < barras} />
       ))}
     </div>
   )
@@ -132,12 +128,12 @@ function CeldaDePersona() {
   )
 }
 
-/** Período, estado, ubicación y búsqueda: cuatro columnas en escritorio, dos en tablet. */
+/** Lo mismo que FilterBar: columnas iguales; en el celular, el buscador y «Filtros». */
 function FiltrosCargando({ cantidad = 4 }: { cantidad?: number }) {
   return (
-    <div className="grid gap-snug sm:grid-cols-2 lg:grid-cols-4">
+    <div className={cn("flex gap-snug sm:grid sm:grid-cols-2", cantidad === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
       {Array.from({ length: cantidad }, (_, i) => (
-        <Skeleton key={i} className="h-control w-full" />
+        <Skeleton key={i} className={cn("h-control", i === 0 ? "min-w-0 flex-1 sm:w-full" : i === 1 ? "w-28 sm:w-full" : "hidden w-full sm:block")} />
       ))}
     </div>
   )
@@ -149,9 +145,9 @@ function FiltrosCargando({ cantidad = 4 }: { cantidad?: number }) {
 export function ResumenDeObraCargando() {
   return (
     <div role="status" aria-busy className={ENVOLTORIO}>
-      <span className="sr-only">Cargando el resumen de la obra…</span>
-      <EncabezadoCargando titulo="w-[min(100%,280px)]" descripcion="w-[min(100%,200px)]" accion="w-40" />
-      <IndicadoresCargando cantidad={4} barra />
+      <span className="sr-only">Cargando el dashboard de la obra…</span>
+      <EncabezadoCargando titulo="w-[min(100%,280px)]" />
+      <IndicadoresCargando cantidad={4} barras={2} />
       <div className="flex flex-col gap-group">
         <div className="flex flex-wrap items-center justify-between gap-snug">
           <Skeleton className="h-7.25 w-40" />
@@ -187,7 +183,7 @@ export function TrabajoDiarioCargando() {
   return (
     <div role="status" aria-busy className={ENVOLTORIO}>
       <span className="sr-only">Cargando el trabajo diario…</span>
-      <EncabezadoCargando titulo="w-50" descripcion="w-[min(100%,360px)]" accion="w-40" />
+      <EncabezadoCargando titulo="w-50" accion="hidden sm:block w-40" />
       <FiltrosCargando />
       <TablaCargando
         accion="w-28"
@@ -210,7 +206,7 @@ export function CertificacionesCargando() {
   return (
     <div role="status" aria-busy className={ENVOLTORIO}>
       <span className="sr-only">Cargando las certificaciones…</span>
-      <EncabezadoCargando titulo="w-50" descripcion="w-[min(100%,420px)]" accion="w-48" />
+      <EncabezadoCargando titulo="w-[min(100%,300px)]" accion="hidden sm:block w-48" />
       <IndicadoresCargando cantidad={3} className="lg:grid-cols-3" />
       <FiltrosCargando />
       <TablaCargando
@@ -243,14 +239,14 @@ export function CertificacionesCargando() {
 /** Equipo mientras carga: la misma forma que la pantalla, para que no salte al llegar. */
 export function EquipoCargando() {
   return (
-    <div role="status" aria-busy className="mx-auto flex w-full max-w-252.75 flex-col gap-group py-compact pb-10 sm:gap-block sm:py-block">
+    <div role="status" aria-busy className={ENVOLTORIO}>
       <span className="sr-only">Cargando el equipo…</span>
-      <EncabezadoCargando titulo="w-32" descripcion="w-[min(100%,360px)]" accion="w-32" />
-      <IndicadoresCargando cantidad={3} barra className="lg:grid-cols-3" />
-      <div className="grid gap-snug sm:grid-cols-2 lg:grid-cols-3">
+      <EncabezadoCargando titulo="w-32" accion="hidden sm:block w-32" />
+      <IndicadoresCargando cantidad={3} barras={3} className="lg:grid-cols-3" />
+      <div className="flex flex-wrap gap-snug sm:grid sm:grid-cols-2 lg:grid-cols-3">
         <Skeleton className="h-control w-full" />
-        <Skeleton className="h-control w-full" />
-        <Skeleton className="h-control w-full sm:col-span-2 lg:col-span-1" />
+        <Skeleton className="h-control min-w-0 flex-1 sm:w-full" />
+        <Skeleton className="h-control w-28 sm:w-full" />
       </div>
       <TablaCargando
         filas={5}
@@ -277,10 +273,10 @@ export function EquipoCargando() {
 /** Clientes mientras carga: la misma forma que la pantalla. */
 export function ClientesCargando() {
   return (
-    <div role="status" aria-busy className="mx-auto flex w-full max-w-255.5 flex-col gap-group py-compact sm:gap-block sm:py-block">
+    <div role="status" aria-busy className={ENVOLTORIO}>
       <span className="sr-only">Cargando los clientes…</span>
-      <EncabezadoCargando titulo="w-32" descripcion="w-[min(100%,360px)]" accion="w-40" />
-      <IndicadoresCargando cantidad={3} barra className="lg:grid-cols-3" />
+      <EncabezadoCargando titulo="w-32" accion="hidden sm:block w-40" />
+      <IndicadoresCargando cantidad={3} barras={1} className="lg:grid-cols-3" />
       <div className="flex flex-col gap-snug md:flex-row md:items-center">
         <Skeleton className="h-control w-80 max-w-full shrink-0" />
         <Skeleton className="h-control w-full md:flex-1" />
@@ -431,9 +427,9 @@ export function DetalleDeUnidadCargando() {
 /** El editor del portal mientras carga: la lista a la izquierda y la novedad elegida. */
 export function PortalClientesCargando() {
   return (
-    <div role="status" aria-busy className="@container flex w-full flex-col gap-group sm:gap-block">
+    <div role="status" aria-busy className="@container flex w-full flex-col gap-group py-compact sm:gap-block sm:py-block">
       <span className="sr-only">Cargando el portal de clientes…</span>
-      <EncabezadoCargando titulo="w-[min(100%,260px)]" descripcion="w-[min(100%,520px)]" accion="w-44" />
+      <EncabezadoCargando titulo="w-[min(100%,260px)]" accion="w-20 sm:w-44" />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-block @3xl:grid-cols-[15rem_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-group">
           <Skeleton className="h-control-compact w-full" />
@@ -488,9 +484,9 @@ export function PortalClientesCargando() {
 /** La configuración mientras carga: pestañas y la de «General» (la obra a la izquierda, sus datos a la derecha). */
 export function ConfiguracionCargando() {
   return (
-    <div role="status" aria-busy className="flex w-full flex-col gap-group sm:gap-block">
+    <div role="status" aria-busy className={ENVOLTORIO}>
       <span className="sr-only">Cargando la configuración…</span>
-      <EncabezadoCargando titulo="w-48" descripcion="w-[min(100%,440px)]" />
+      <EncabezadoCargando titulo="w-48" />
       <div>
         <div className="flex gap-group overflow-hidden border-b border-line">
           {["w-14", "w-20", "w-28", "w-28"].map((ancho, i) => (
@@ -556,12 +552,12 @@ export function ConfiguracionCargando() {
 
 /* ------------------------------------------------------------------ Elegir por dirección */
 
-/** Una pantalla sin esqueleto propio: el encabezado y dos tarjetas. */
+/** Una pantalla sin esqueleto propio: el título y dos tarjetas. */
 function PantallaCargando() {
   return (
     <div role="status" aria-busy className={ENVOLTORIO}>
       <span className="sr-only">Cargando…</span>
-      <EncabezadoCargando titulo="w-40" descripcion="w-[min(100%,320px)]" />
+      <EncabezadoCargando titulo="w-40" />
       <Skeleton className="h-60 rounded-surface" />
       <Skeleton className="h-40 rounded-surface" />
     </div>

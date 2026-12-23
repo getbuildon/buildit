@@ -40,7 +40,7 @@ function Casillero({ valor }: { valor: ProjectPermissionValue }) {
  */
 export function TablaDePermisos({ conDescripciones = false }: { conDescripciones?: boolean }) {
   return (
-    <div role="region" aria-label="Tabla de permisos" tabIndex={0} className="focus-ring overflow-x-auto rounded-control">
+    <div role="region" aria-label="Tabla de permisos" tabIndex={0} className="relative focus-ring overflow-x-auto rounded-control">
       <table className="w-full min-w-160 border-collapse text-body">
         <caption className="sr-only">Qué puede hacer cada tipo de usuario</caption>
         <thead>

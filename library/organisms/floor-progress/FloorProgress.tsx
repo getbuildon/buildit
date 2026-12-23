@@ -91,7 +91,7 @@ export function FloorItem({
         <ul
           className={cn(
             "border-t border-line px-group py-snug",
-            layout === "scroll" ? "flex gap-snug overflow-x-auto pb-4" : "grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-snug",
+            layout === "scroll" ? "relative flex gap-snug overflow-x-auto pb-4" : "grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-snug",
           )}
         >
           {children}

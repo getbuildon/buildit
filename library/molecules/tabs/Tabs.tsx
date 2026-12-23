@@ -11,7 +11,7 @@ export const Tabs = TabsPrimitive.Root
 export function TabsList({ className, ...props }: ComponentProps<typeof TabsPrimitive.List>) {
   return (
     <TabsPrimitive.List
-      className={cn("flex gap-group overflow-x-auto border-b border-line [scrollbar-width:none]", className)}
+      className={cn("relative flex gap-group overflow-x-auto border-b border-line [scrollbar-width:none]", className)}
       {...props}
     />
   )

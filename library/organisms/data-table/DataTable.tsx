@@ -20,6 +20,11 @@ export type DataTableColumn<Row> = {
   width?: string
   /** Se oculta debajo de ese ancho de pantalla. */
   hideBelow?: "sm" | "md" | "lg"
+  /**
+   * En el celular se lleva el ancho que sobra y recorta lo que no entra (los `truncate` de adentro
+   * funcionan). Sin esto, un mail largo empuja las acciones fuera de la pantalla.
+   */
+  fillOnPhone?: boolean
 }
 
 export type DataTableProps<Row> = {
@@ -111,7 +116,9 @@ export function DataTable<Row>({
   const span = columns.length + (selectable ? 1 : 0) + (rowActions ? 1 : 0)
 
   return (
-    <div className={cn("overflow-x-auto rounded-surface border border-line bg-canvas-raised", className)}>
+    // relative: retiene los textos ocultos (sr-only) de las celdas. Sin eso se escapan del
+    // desplazamiento y ensanchan la página entera en el celular.
+    <div className={cn("relative overflow-x-auto rounded-surface border border-line bg-canvas-raised", className)}>
       <table className="w-full border-collapse text-left text-body" aria-busy={loading || undefined}>
         <caption className="sr-only">{caption}</caption>
         <thead className="sticky top-0 z-(--z-raised) bg-canvas-raised">
@@ -200,7 +207,7 @@ export function DataTable<Row>({
                       <td
                         key={column.key}
                         id={index === 0 ? `${id}-primary` : undefined}
-                        className={cn(cellPad, column.align === "end" && "text-right tabular-nums", column.hideBelow && hideClass[column.hideBelow])}
+                        className={cn(cellPad, column.align === "end" && "text-right tabular-nums", column.hideBelow && hideClass[column.hideBelow], column.fillOnPhone && "max-sm:w-full max-sm:max-w-0")}
                       >
                         {column.cell(row)}
                       </td>

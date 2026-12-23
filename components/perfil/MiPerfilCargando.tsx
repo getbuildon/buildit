@@ -40,7 +40,7 @@ export function MiPerfilCargando({ showBackButton }: { showBackButton: boolean }
       {showBackButton ? <Skeleton className="h-control-compact w-24" /> : null}
       <div className="flex flex-col gap-0.5">
         <Skeleton className="h-[1.8125rem] w-40" />
-        <Skeleton className="h-5 w-[min(100%,340px)]" />
+        {showBackButton ? <Skeleton className="h-5 w-[min(100%,340px)]" /> : null}
       </div>
       <TarjetaCargando>
         <div className="flex items-center gap-group">

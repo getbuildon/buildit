@@ -171,7 +171,7 @@ function Subtareas({
       </div>
 
       {separadas ? (
-        <div className="overflow-x-auto rounded-control border border-line">
+        <div className="relative overflow-x-auto rounded-control border border-line">
           <table className="w-full text-body">
             <thead>
               <tr className="border-b border-line text-meta text-ink-muted">

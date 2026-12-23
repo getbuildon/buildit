@@ -170,7 +170,7 @@ export function CreateProjectBasicInfoStep({
             { value: "not_started", label: "Todavía no empezó" },
             { value: "in_execution", label: "Ya está en ejecución" },
           ]}
-          className="max-w-full self-start overflow-x-auto"
+          className="relative max-w-full self-start overflow-x-auto"
         />
         <p className="text-meta text-ink-muted">
           {draft.workStage === "in_execution" ? "Después vas a marcar qué rubros ya están hechos." : "Todo arranca sin iniciar."}

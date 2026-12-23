@@ -305,29 +305,30 @@ export function ResumenDeObra({ project, dashboard, aviso }: ResumenDeObraProps)
         </p>
       ) : null}
 
-      <PageHeader
-        title={project.name}
-        description={`${cantidad(stats.totalFloors, "nivel", "niveles")} · ${cantidad(stats.totalUnits, "local", "locales")}`}
-      />
+      <PageHeader title={project.name} />
 
       <MetricStrip>
         <MetricCard
+          variant="block"
+          tone="info"
           label="Avance general"
           icon={TrendingUp}
           value={formatPercent(stats.generalProgress)}
-          progress={{ value: stats.generalProgress, tone: "stage" }}
-          hint="Promedio de todos los locales"
+          progress={{ value: stats.generalProgress }}
         />
         <MetricCard
+          variant="block"
+          tone="ok"
           label="Locales terminados"
           icon={CheckCircle2}
           value={`${stats.completedUnits} de ${stats.totalUnits}`}
           progress={{
             value: stats.totalUnits > 0 ? (stats.completedUnits / stats.totalUnits) * 100 : 0,
-            tone: "stage",
           }}
         />
         <MetricCard
+          variant="block"
+          tone="caution"
           label="Tareas certificadas"
           icon={ClipboardCheck}
           value={String(stats.certifiedTasks)}
@@ -337,6 +338,9 @@ export function ResumenDeObra({ project, dashboard, aviso }: ResumenDeObraProps)
           hint={stats.certifiedTasksThisWeek > 0 ? undefined : "Ninguna esta semana"}
         />
         <MetricCard
+          variant="block"
+          // El rojo, solo cuando hay algo que mirar.
+          tone={stats.blockedTasks ? "danger" : "neutral"}
           label="Tareas bloqueadas"
           icon={AlertTriangle}
           value={stats.blockedTasks == null ? "—" : String(stats.blockedTasks)}

@@ -325,9 +325,10 @@ export function MiPerfil({ projectId, showBackButton = false }: { projectId?: st
     <div className="mx-auto flex w-full max-w-reading flex-col gap-5.5">
       {showBackButton ? <Volver /> : null}
 
+      {/* Dentro de una obra (sin «Volver») va solo el título, como en el resto de sus pantallas. */}
       <div className="flex flex-col gap-0.5">
         <h1 className="text-heading text-ink">Mi Perfil</h1>
-        <p className="text-body text-ink">Administrá tu información personal y tus credenciales</p>
+        {showBackButton ? <p className="text-body text-ink">Administrá tu información personal y tus credenciales</p> : null}
       </div>
 
       {sinSenal ? <Notice tone="caution">{AVISO_SIN_SENAL_PARA_CAMBIOS}</Notice> : null}

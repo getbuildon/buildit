@@ -1,5 +1,6 @@
 /* Organismos de la librería BuildOn: bloques de pantalla hechos de moléculas. La app todavía no los importa. */
 export { DataTable, type DataTableColumn, type DataTableProps, type SortDirection, type SortState } from "./data-table/DataTable"
+export { FilterBar, type FilterBarProps } from "./filter-bar/FilterBar"
 export { FormActions, FormSection, type FormActionsProps, type FormSectionProps } from "./form-section/FormSection"
 export { ListToolbar, type ListToolbarProps } from "./list-toolbar/ListToolbar"
 export { MetricCard, MetricStrip, type MetricCardProps, type MetricTone } from "./metric/Metric"

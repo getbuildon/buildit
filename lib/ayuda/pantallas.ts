@@ -8,7 +8,7 @@ export const PANTALLAS_DE_AYUDA = [
   { clave: "inicio", etiqueta: "Inicio" },
   { clave: "crear-obra", etiqueta: "Crear obra" },
   { clave: "perfil", etiqueta: "Mi perfil" },
-  { clave: "resumen", etiqueta: "Resumen de la obra" },
+  { clave: "resumen", etiqueta: "Dashboard de la obra" },
   { clave: "configuracion", etiqueta: "Configuración" },
   { clave: "equipo", etiqueta: "Equipo" },
   { clave: "clientes", etiqueta: "Clientes" },

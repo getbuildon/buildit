@@ -7,6 +7,9 @@ import { Icon } from "../../atoms/icon/Icon"
 
 export type CalendarProps = ComponentProps<typeof DayPicker>
 
+/** Para `className`: el mes ocupa todo el ancho (la hoja del celular), con días más fáciles de tocar. */
+export const calendarFullWidth = "p-0 [&_table]:w-full [&_table]:table-fixed [&_th]:w-auto [&_td>button]:w-full [&_nav]:inset-x-0 [&_nav]:top-0"
+
 /**
  * Calendario en español, con los colores y medidas de la librería (reemplaza el
  * calendar.css de 143 líneas de la app). Días de 40 px, flechas de 36 con foco

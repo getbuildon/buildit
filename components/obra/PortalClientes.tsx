@@ -65,6 +65,7 @@ import { PanelDelCliente, useVistaDelClienteAbierta } from "@/components/obra/po
 import { useToast } from "@/components/ui/toast"
 import { guardarPortal } from "@/lib/api/portal"
 import { AVISO_SIN_SENAL_PARA_GUARDAR, useEnLinea } from "@/lib/api/useEnLinea"
+import { useElegidoALaVista } from "@/lib/dom/useElegidoALaVista"
 import { invalidateProjectQueries } from "@/lib/project/invalidateProjectQueries"
 import { formatDraftDateString, parseDraftDateString } from "@/lib/projects/createProjectDraft"
 import {
@@ -576,17 +577,19 @@ function EditorDelPortal({
 
   return (
     <>
-      <div className="@container flex w-full flex-col gap-group sm:gap-block">
+      <div className="@container flex w-full flex-col gap-group py-compact sm:gap-block sm:py-block">
         <PageHeader
           title="Portal de clientes"
-          description="Lo que ven tus clientes en Mi unidad: las novedades, los hitos de la obra y el clima."
           actions={
             <Button
               variant="outline"
               aria-pressed={verComoCliente}
               onClick={() => setVerComoCliente(!verComoCliente)}
             >
-              <Icon icon={Smartphone} /> {verComoCliente ? "Ocultar vista del cliente" : "Ver como cliente"}
+              <Icon icon={Smartphone} /> <span>
+                {verComoCliente ? "Ocultar" : "Ver"}
+                <span className="max-sm:sr-only">{verComoCliente ? " vista del cliente" : " como cliente"}</span>
+              </span>
             </Button>
           }
         />
@@ -968,7 +971,7 @@ function Encabezado({ titulo, contador, acciones }: { titulo: ReactNode; contado
   return (
     <header className="flex min-h-control items-start gap-snug border-b border-line pb-snug">
       {typeof titulo === "string" ? <h3 className="min-w-0 truncate text-heading leading-(--size-control-height)">{titulo}</h3> : titulo}
-      {contador ? <span className="flex h-control shrink-0 items-center font-ui text-meta tabular-nums text-ink-muted">{contador}</span> : null}
+      {contador ? <span className="flex h-control shrink-0 items-center font-ui text-meta tabular-nums text-ink-muted max-sm:hidden">{contador}</span> : null}
       {acciones ? <div className="ml-auto shrink-0">{acciones}</div> : null}
     </header>
   )
@@ -1051,7 +1054,8 @@ function EtapaEditable({
 /**
  * Lista de la columna izquierda: se elige con un clic y se ordena arrastrando el agarre (o con
  * el teclado: espacio, flechas y espacio). En lugares angostos pasa a ser una fila que se
- * desliza de costado, con el mismo agarre.
+ * desliza de costado, con el mismo agarre: todas del mismo ancho y asomando la siguiente; si hay
+ * una sola, ocupa todo el ancho.
  */
 function ListaOrdenable<T extends { id: string }>({
   etiqueta,
@@ -1078,6 +1082,7 @@ function ListaOrdenable<T extends { id: string }>({
   fin?: (item: T) => ReactNode
   conError: (id: string) => boolean
 }) {
+  const fila = useElegidoALaVista<HTMLOListElement>(elegido)
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -1097,14 +1102,14 @@ function ListaOrdenable<T extends { id: string }>({
       <button
         type="button"
         onClick={alAgregar}
-        className="focus-ring motion-color flex h-control-compact shrink-0 cursor-pointer items-center justify-center gap-compact rounded-control border border-dashed border-line-strong px-snug text-label text-ink-muted hover:border-action hover:text-action-text"
+        className="focus-ring motion-color flex h-control @3xl:h-control-compact shrink-0 cursor-pointer items-center justify-center gap-compact rounded-control border border-dashed border-line-strong px-snug text-label text-ink-muted hover:border-action hover:text-action-text"
       >
         <Icon icon={Plus} size="sm" /> {textoAgregar}
       </button>
       {items.length > 0 ? (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={alSoltar}>
           <SortableContext items={items.map((item) => item.id)} strategy={rectSortingStrategy}>
-            <ol className="flex gap-compact overflow-x-auto pb-related @3xl:flex-col @3xl:overflow-visible @3xl:pb-0">
+            <ol ref={fila} className="relative flex gap-compact overflow-x-auto pb-related @3xl:flex-col @3xl:overflow-visible @3xl:pb-0">
               {items.map((item) => (
                 <ElementoOrdenable
                   key={item.id}
@@ -1149,7 +1154,7 @@ function ElementoOrdenable({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        "relative flex max-w-60 shrink-0 items-center rounded-control border motion-color @3xl:max-w-none",
+        "relative flex min-h-control w-3/4 max-w-72 shrink-0 items-center rounded-control border motion-color only:w-full only:max-w-none @3xl:min-h-0 @3xl:w-auto @3xl:max-w-none",
         elegido ? "border-action bg-action-soft" : "border-line bg-canvas-raised hover:border-line-strong",
         isDragging && "z-10 shadow-overlay",
       )}

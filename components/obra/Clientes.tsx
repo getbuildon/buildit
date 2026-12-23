@@ -7,6 +7,7 @@ import { useMemo, useState, type FormEvent } from "react"
 import { Avatar } from "@/library/atoms/avatar/Avatar"
 import { Badge } from "@/library/atoms/badge/Badge"
 import { Button } from "@/library/atoms/button/Button"
+import { FloatingButton, floatingButtonSpace } from "@/library/atoms/button/FloatingButton"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { Input } from "@/library/atoms/input/Input"
@@ -60,7 +61,7 @@ import { errorDeMail, errorDeTelefono, ordenarMail, ordenarTelefono } from "@/li
  * Mismos datos y pedidos que antes: nada nuevo contra el servidor.
  */
 
-const ENVOLTORIO = "mx-auto flex w-full max-w-255.5 flex-col gap-group py-compact sm:gap-block sm:py-block"
+const ENVOLTORIO = `flex flex-col gap-group py-compact sm:gap-block sm:py-block ${floatingButtonSpace}`
 const SIN_CONEXION = "No pudimos conectarnos. Revisá la señal y probá de nuevo."
 
 type Persona = { firstName: string; lastName: string; email: string }
@@ -156,6 +157,7 @@ const COLUMNAS: DataTableColumn<Fila>[] = [
   {
     key: "cliente",
     header: "Cliente",
+    fillOnPhone: true,
     sortValue: (f) => nombreDe(personaDe(f)).toLowerCase(),
     cell: (f) => {
       const p = personaDe(f)
@@ -673,12 +675,11 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
 
       <PageHeader
         title="Clientes"
-        description="Los compradores de cada unidad y su acceso al portal."
         actions={
           puedeAdministrar ? (
-            <Button disabled={!puedeEditar} onClick={() => abrirInvitar()}>
+            <FloatingButton disabled={!puedeEditar} onClick={() => abrirInvitar()}>
               <Icon icon={UserPlus} /> Invitar cliente
-            </Button>
+            </FloatingButton>
           ) : null
         }
       />
@@ -686,16 +687,20 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
       <MetricStrip className="lg:grid-cols-3">
         {lugares ? (
           <MetricCard
+            variant="block"
+            tone={lleno ? "caution" : "info"}
             label="Clientes"
             icon={Users}
             value={`${lugares.usage} de ${lugares.limit}`}
-            progress={{ value: lugares.limit > 0 ? Math.min(100, (lugares.usage / lugares.limit) * 100) : 100, tone: lleno ? "caution" : "action" }}
-            hint={lleno ? "Sin lugares libres en el plan" : `${cantidad(lugares.limit - lugares.usage, "lugar libre", "lugares libres")} en el plan`}
+            progress={{ value: lugares.limit > 0 ? Math.min(100, (lugares.usage / lugares.limit) * 100) : 100 }}
+            hint={lleno ? "Sin lugares libres en el plan" : undefined}
           />
         ) : (
-          <MetricCard label="Clientes" icon={Users} value={String(todas.length)} hint="La obra no tiene un plan con límite" />
+          <MetricCard variant="block" tone="info" label="Clientes" icon={Users} value={String(todas.length)} hint="La obra no tiene un plan con límite" />
         )}
         <MetricCard
+          variant="block"
+          tone={sinCliente.length > 0 ? "caution" : "ok"}
           label="Unidades sin cliente"
           icon={Home}
           value={String(sinCliente.length)}
@@ -719,6 +724,8 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
           }
         />
         <MetricCard
+          variant="block"
+          tone={invitaciones.length > 0 ? "action" : "neutral"}
           label="Invitaciones pendientes"
           icon={Clock}
           value={String(invitaciones.length)}
@@ -749,7 +756,7 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
               label="Qué ver"
               value={vista}
               onValueChange={(valor) => setVista(valor as Vista)}
-              className="h-control max-w-full shrink-0 self-start overflow-x-auto md:self-auto"
+              className="relative h-control max-w-full shrink-0 self-start overflow-x-auto md:self-auto"
               options={[
                 { value: "todos", label: "Todos", count: todas.length },
                 { value: "activos", label: "Activos", count: clientes.length },

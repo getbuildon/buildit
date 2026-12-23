@@ -77,7 +77,8 @@ export function Segmented({ value, onValueChange, options, label, size = "defaul
       }}
       aria-label={label}
       className={cn(
-        "group/segmented relative isolate inline-flex items-stretch rounded-control border border-line bg-canvas-track p-related",
+        // Si las opciones no entran (celular), se deslizan adentro en vez de estirar la página.
+        "group/segmented relative isolate inline-flex max-w-full items-stretch overflow-x-auto overflow-y-hidden [scrollbar-width:none] rounded-control border border-line bg-canvas-track p-related",
         size === "compact" ? "h-control-compact" : "h-10",
         className,
       )}
@@ -93,7 +94,7 @@ export function Segmented({ value, onValueChange, options, label, size = "defaul
           value={option.value}
           disabled={option.disabled}
           className={cn(
-            "group/opcion focus-ring motion-color inline-flex cursor-pointer items-center justify-center gap-compact rounded-compact px-group text-meta font-medium whitespace-nowrap text-ink",
+            "group/opcion focus-ring motion-color inline-flex shrink-0 cursor-pointer items-center justify-center gap-compact rounded-compact px-group text-meta font-medium whitespace-nowrap text-ink",
             "state-veil data-[state=on]:bg-canvas-raised data-[state=on]:text-ink data-[state=on]:shadow-thumb",
             "group-data-[pulgar]/segmented:bg-transparent! group-data-[pulgar]/segmented:shadow-none!",
             "disabled:cursor-not-allowed disabled:opacity-(--state-disabled-opacity)",

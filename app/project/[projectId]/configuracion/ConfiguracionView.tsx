@@ -974,11 +974,8 @@ export function ConfiguracionView({
   return (
     <>
       <div className="flex w-full flex-col">
-        <div className="flex flex-col gap-group sm:gap-block">
-          <PageHeader
-            title="Configuración"
-            description="Datos de la obra, estructura del edificio y cómo se mide el avance."
-          />
+        <div className="flex flex-col gap-group py-compact sm:gap-block sm:py-block">
+          <PageHeader title="Configuración" />
 
           {!enLinea ? <Notice tone="caution">{AVISO_SIN_SENAL_PARA_GUARDAR}</Notice> : null}
 

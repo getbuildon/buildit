@@ -4,10 +4,12 @@ import { CalendarDays } from "lucide-react"
 import { useState, useSyncExternalStore } from "react"
 import type { DateRange } from "react-day-picker"
 import { cn } from "../../lib/cn"
+import { usePhone } from "../../lib/usePhone"
 import { Button } from "../../atoms/button/Button"
 import { fieldStyles } from "../../atoms/input/Input"
 import { Icon } from "../../atoms/icon/Icon"
-import { Calendar } from "../calendar/Calendar"
+import { Calendar, calendarFullWidth } from "../calendar/Calendar"
+import { Dialog, DialogContent, DialogTrigger } from "../dialog/Dialog"
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/Popover"
 
 export type { DateRange }
@@ -65,7 +67,7 @@ function useEntranDosMeses() {
 
 /**
  * Rango de fechas: un período de reporte o de facturación. Dos meses a la vista en
- * pantallas grandes, uno en el celular. Con atajos (últimos 30 días, este mes).
+ * pantallas grandes; en el celular, uno en su propia hoja. Con atajos (últimos 30 días, este mes).
  * Se aplica con «Aplicar»: elegir un rango son dos clics y no tiene que cerrarse a mitad.
  */
 export function DateRangePicker({
@@ -84,26 +86,93 @@ export function DateRangePicker({
   const text = label(value)
   const dosMeses = useEntranDosMeses()
 
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        if (next) setDraft(value)
-        setOpen(next)
-      }}
+  const phone = usePhone()
+
+  const onOpenChange = (next: boolean) => {
+    if (next) setDraft(value)
+    setOpen(next)
+  }
+  const clear = () => {
+    setDraft(undefined)
+    onChange(undefined)
+    setOpen(false)
+  }
+  const apply = () => {
+    onChange(draft?.from && !draft.to ? { from: draft.from, to: draft.from } : draft)
+    setOpen(false)
+  }
+  const draftText = label(draft) ?? "Elegí el primer día"
+
+  const Trigger = phone ? DialogTrigger : PopoverTrigger
+  const trigger = (
+    <Trigger
+      {...props}
+      disabled={disabled}
+      aria-invalid={ariaInvalid === true || ariaInvalid === "true" || undefined}
+      className={cn(fieldStyles({ size }), "flex cursor-pointer items-center gap-compact text-left", !text && "text-ink-subtle", className)}
     >
-      <PopoverTrigger
-        {...props}
-        disabled={disabled}
-        aria-invalid={ariaInvalid === true || ariaInvalid === "true" || undefined}
-        className={cn(fieldStyles({ size }), "flex cursor-pointer items-center gap-compact text-left", !text && "text-ink-subtle", className)}
-      >
-        <Icon icon={CalendarDays} className="text-ink-muted" />
-        <span className="min-w-0 flex-1 truncate">{text ?? placeholder}</span>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="flex w-auto max-w-[calc(100vw-2*var(--space-group))] flex-col p-0 sm:flex-row">
+      <Icon icon={CalendarDays} className="text-ink-muted" />
+      <span className="min-w-0 flex-1 truncate">{text ?? placeholder}</span>
+    </Trigger>
+  )
+
+  const calendar = (
+    <Calendar
+      mode="range"
+      selected={draft}
+      onSelect={setDraft}
+      numberOfMonths={dosMeses ? 2 : 1}
+      // Sin días del mes vecino: con dos meses a la vista, aparecían pintados dos veces dentro del rango.
+      showOutsideDays={false}
+      // Con dos meses, el anterior y el actual; con uno, el actual.
+      defaultMonth={draft?.from ?? (dosMeses ? subMonths(new Date(), 1) : new Date())}
+      classNames={{ months: "flex flex-col gap-group md:flex-row" }}
+      className={phone ? calendarFullWidth : undefined}
+    />
+  )
+
+  // Celular: una hoja propia, a lo ancho. Colgado del campo no entraba, y menos dentro de otro panel.
+  if (phone) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        {trigger}
+        <DialogContent
+          title={props["aria-label"] ?? "Elegí las fechas"}
+          description={<span aria-live="polite">{draftText}</span>}
+          footer={
+            <div className="grid grid-cols-2 gap-snug">
+              <Button variant="outline" onClick={clear}>
+                Limpiar
+              </Button>
+              <Button disabled={!draft?.from} onClick={apply}>
+                Aplicar
+              </Button>
+            </div>
+          }
+        >
+          {presets.length > 0 ? (
+            <ul className="grid grid-cols-2 gap-compact pb-snug">
+              {presets.map((preset) => (
+                <li key={preset.label}>
+                  <Button variant="outline" size="compact" fullWidth onClick={() => setDraft(preset.range())}>
+                    {preset.label}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {calendar}
+        </DialogContent>
+      </Dialog>
+    )
+  }
+
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      {trigger}
+      <PopoverContent align="start" className="flex w-auto max-w-[calc(100vw-2*var(--space-group))] flex-row p-0">
         {presets.length > 0 ? (
-          <ul className="flex shrink-0 gap-related overflow-x-auto border-b border-line p-snug sm:w-44 sm:flex-col sm:border-r sm:border-b-0">
+          <ul className="flex w-44 shrink-0 flex-col gap-related border-r border-line p-snug">
             {presets.map((preset) => (
               <li key={preset.label}>
                 <Button variant="ghost" size="compact" className="w-full justify-start" onClick={() => setDraft(preset.range())}>
@@ -114,42 +183,17 @@ export function DateRangePicker({
           </ul>
         ) : null}
         <div className="flex flex-col">
-          <Calendar
-            mode="range"
-            selected={draft}
-            onSelect={setDraft}
-            numberOfMonths={dosMeses ? 2 : 1}
-            // Sin días del mes vecino: con dos meses a la vista, aparecían pintados dos veces dentro del rango.
-            showOutsideDays={false}
-            // Con dos meses, el anterior y el actual; con uno, el actual.
-            defaultMonth={draft?.from ?? (dosMeses ? subMonths(new Date(), 1) : new Date())}
-            classNames={{ months: "flex flex-col gap-group md:flex-row" }}
-          />
+          {calendar}
           {/* Siempre a la vista, aunque el panel se desplace en una pantalla baja. */}
           <div className="sticky bottom-0 flex items-center justify-between gap-snug border-t border-line bg-canvas-overlay p-snug">
             <p className="text-meta text-ink-muted" aria-live="polite">
-              {label(draft) ?? "Elegí el primer día"}
+              {draftText}
             </p>
             <div className="flex gap-compact">
-              <Button
-                variant="ghost"
-                size="compact"
-                onClick={() => {
-                  setDraft(undefined)
-                  onChange(undefined)
-                  setOpen(false)
-                }}
-              >
+              <Button variant="ghost" size="compact" onClick={clear}>
                 Limpiar
               </Button>
-              <Button
-                size="compact"
-                disabled={!draft?.from}
-                onClick={() => {
-                  onChange(draft?.from && !draft.to ? { from: draft.from, to: draft.from } : draft)
-                  setOpen(false)
-                }}
-              >
+              <Button size="compact" disabled={!draft?.from} onClick={apply}>
                 Aplicar
               </Button>
             </div>

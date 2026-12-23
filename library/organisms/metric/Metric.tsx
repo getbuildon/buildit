@@ -19,14 +19,16 @@ export type MetricCardProps = {
    * default: label arriba, dato grande y extras.
    * tile: el de hoy en el resumen de la obra: ícono en un cuadrado de color al lado del
    * dato, y abajo el label y la aclaración.
+   * block: como default, con el ícono en un bloque de color y la barra del mismo tono. Con
+   * barra, mejor sin hint: los dos juntos agrandan toda la fila.
    */
-  variant?: "default" | "tile"
-  /** Color del cuadrado del ícono en tile. */
+  variant?: "default" | "tile" | "block"
+  /** Color del ícono en tile y block. neutral: cuando no hay nada que mirar (0 problemas). */
   tone?: MetricTone
   className?: string
 }
 
-export type MetricTone = "info" | "ok" | "caution" | "danger" | "action"
+export type MetricTone = "info" | "ok" | "caution" | "danger" | "action" | "neutral"
 
 const toneSquare: Record<MetricTone, string> = {
   info: "bg-fn-info-canvas text-fn-info",
@@ -34,6 +36,17 @@ const toneSquare: Record<MetricTone, string> = {
   caution: "bg-fn-caution-canvas text-fn-caution",
   danger: "bg-fn-danger-canvas text-fn-danger",
   action: "bg-action-soft text-action-text",
+  neutral: "bg-canvas-sunken text-ink-muted",
+}
+
+/** En block el color tiene que verse: los fondos -canvas son casi blancos en modo claro. */
+const toneBlock: Record<MetricTone, { square: string; track: string; bar: ProgressTone }> = {
+  info: { square: "bg-fn-info-line/45 text-fn-info", track: "bg-fn-info-line/45", bar: "info" },
+  ok: { square: "bg-fn-ok-line/45 text-fn-ok", track: "bg-fn-ok-line/45", bar: "ok" },
+  caution: { square: "bg-fn-caution-line/45 text-fn-caution", track: "bg-fn-caution-line/45", bar: "caution" },
+  danger: { square: "bg-fn-danger-line/45 text-fn-danger", track: "bg-fn-danger-line/45", bar: "danger" },
+  action: { square: toneSquare.action, track: "bg-action-soft", bar: "action" },
+  neutral: { square: toneSquare.neutral, track: "bg-canvas-track", bar: "stage-neutral" },
 }
 
 /**
@@ -64,10 +77,17 @@ export function MetricCard({ label, value, icon, delta, progress, hint, variant 
       </div>
     )
   }
+  const block = variant === "block" ? toneBlock[tone] : null
   return (
-    <div className={cn("flex flex-col gap-snug rounded-surface border border-line bg-canvas-raised p-group", className)}>
-      <div className="flex items-center gap-compact text-body text-ink">
-        {icon ? <Icon icon={icon} /> : null}
+    <div className={cn("flex min-w-0 flex-col gap-snug rounded-surface border border-line bg-canvas-raised p-group", className)}>
+      <div className={cn("flex items-center text-body text-ink", block ? "gap-snug" : "gap-compact")}>
+        {icon && block ? (
+          <span className={cn("grid size-9 shrink-0 place-items-center rounded-control", block.square)}>
+            <Icon icon={icon} />
+          </span>
+        ) : icon ? (
+          <Icon icon={icon} />
+        ) : null}
         <p>{label}</p>
       </div>
       <div className="flex flex-wrap items-end gap-x-snug gap-y-related">
@@ -81,7 +101,7 @@ export function MetricCard({ label, value, icon, delta, progress, hint, variant 
           </p>
         ) : null}
       </div>
-      {progress ? <Progress value={progress.value} label={label} tone={progress.tone} /> : null}
+      {progress ? <Progress value={progress.value} label={label} tone={progress.tone ?? block?.bar} className={block?.track} /> : null}
       {hint ? <p className="text-meta text-ink-muted">{hint}</p> : null}
     </div>
   )

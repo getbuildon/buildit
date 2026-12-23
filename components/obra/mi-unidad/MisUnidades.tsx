@@ -189,7 +189,7 @@ export function MisUnidades({ unidades, proyecto, entrega }: MisUnidadesProps) {
             ref={contenedorRef}
             onMouseMove={alMoverMouse}
             onScroll={actualizarDegrades}
-            className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="relative overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             <ul className="flex w-max gap-compact p-compact">
               {unidades.map((unidad) => (

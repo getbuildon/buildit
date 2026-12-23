@@ -2,21 +2,24 @@
 
 import { useQueryClient } from "@tanstack/react-query"
 import { endOfDay, endOfMonth, startOfDay, startOfMonth } from "date-fns"
-import { AlertTriangle, CalendarDays, ClipboardList, CloudOff, Eye, ListChecks, ListFilter, MapPin, Plus, Search, X } from "lucide-react"
+import { AlertTriangle, ClipboardList, CloudOff, Eye, ListChecks, ListFilter, MapPin, Plus, Search, X } from "lucide-react"
 import type { DateRange } from "react-day-picker"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 
 import { Badge, type BadgeProps } from "@/library/atoms/badge/Badge"
 import { Button } from "@/library/atoms/button/Button"
+import { FloatingButton, floatingButtonSpace } from "@/library/atoms/button/FloatingButton"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { cn } from "@/library/lib/cn"
 import { Combobox } from "@/library/molecules/combobox/Combobox"
+import { formatPickedDate } from "@/library/molecules/date-picker/DatePicker"
 import { DateRangePicker } from "@/library/molecules/date-picker/DateRangePicker"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { InputGroup } from "@/library/molecules/input-group/InputGroup"
 import { Select, SelectItem } from "@/library/molecules/select/Select"
 import { DataTable, type DataTableColumn } from "@/library/organisms/data-table/DataTable"
+import { FilterBar } from "@/library/organisms/filter-bar/FilterBar"
 import { PageHeader } from "@/library/organisms/page-header/PageHeader"
 
 import { CargarAvance } from "@/components/obra/CargarAvance"
@@ -33,7 +36,6 @@ import { useToast } from "@/components/ui/toast"
 import { descartarDeLaCola } from "@/lib/api/cola"
 import { useHayBorrador } from "@/lib/borradores"
 import type { Pendiente } from "@/lib/projects/colaDeTrabajo"
-import { formatArgentinaTodayLabel } from "@/lib/datetime/argentinaDateTime"
 import { invalidateProjectProgress } from "@/lib/project/invalidateProjectQueries"
 import { getUnitDisplayLabel, getUnitDisplayTitle } from "@/lib/projects/cargarAvance"
 import { getFloorDisplayLabel } from "@/lib/projects/floorLabels"
@@ -53,7 +55,7 @@ const TONO_DEL_ESTADO: Record<TrabajoDiarioTaskStatus, NonNullable<BadgeProps["t
   Certificada: "info",
 }
 
-const ENVOLTORIO = "flex flex-col gap-group py-compact sm:gap-block sm:py-block"
+const ENVOLTORIO = `flex flex-col gap-group py-compact sm:gap-block sm:py-block ${floatingButtonSpace}`
 
 /** Un trabajo cargado que no llegó al servidor por un problema de datos: se ve el motivo y se puede descartar. */
 function NoSeEnvio({ pendiente }: { pendiente: Pendiente }) {
@@ -99,12 +101,14 @@ function columnasDe(pendientes: Map<string, Pendiente> | undefined, alAbrir: (id
       key: "fecha",
       header: "Fecha",
       width: "7rem",
+      hideBelow: "sm",
       sortValue: (t) => t.occurredAt ?? "",
       cell: (t) => <span className="whitespace-nowrap tabular-nums">{t.date}</span>,
     },
     {
       key: "tarea",
       header: "Tarea",
+      fillOnPhone: true,
       sortValue: (t) => sinTildes(t.name),
       cell: (t) => {
         const pendiente = pendientes?.get(t.id)
@@ -130,11 +134,17 @@ function columnasDe(pendientes: Map<string, Pendiente> | undefined, alAbrir: (id
               <span className="font-mono text-meta text-ink-muted">{t.taskCode}</span>
               {t.subtasks ? <SubtareasHechas {...t.subtasks} /> : null}
             </span>
-            {/* En pantallas chicas, la ubicación y el estado van acá (sus columnas se ocultan). */}
+            {/* En pantallas chicas, la fecha, la ubicación y el estado van acá (sus columnas se ocultan). */}
             <span className="text-meta text-ink-muted md:hidden">
+              <span className="sm:hidden">{t.date} · </span>
               {t.floorName} · {t.unitLabel}
             </span>
             <span className="mt-related flex flex-wrap gap-compact sm:hidden">
+              {pendiente && !pendiente.error ? (
+                <Badge tone="neutral" icon={CloudOff} className="rounded-compact">
+                  Sin enviar
+                </Badge>
+              ) : null}
               <EstadoDelTrabajo estado={t.status} />
             </span>
             {pendiente?.error ? <NoSeEnvio pendiente={pendiente} /> : null}
@@ -224,6 +234,8 @@ function TrabajosCargados({
   const filas = estado === "todos" ? filtrados : filtrados.filter((t) => t.status === estado)
   const cuantos = (valor: Estado) => (valor === "todos" ? filtrados.length : filtrados.filter((t) => t.status === valor).length)
 
+  const cuantosTrabajos = `${filas.length} ${filas.length === 1 ? "trabajo" : "trabajos"}`
+
   const quitarFiltros = () => {
     setBusqueda("")
     setEstado("todos")
@@ -233,28 +245,39 @@ function TrabajosCargados({
 
   return (
     <>
-      <div className="flex flex-col gap-snug">
-        {/* Período, estado, ubicación y búsqueda: cuatro columnas iguales en escritorio, dos en tablet, una en celular. */}
-        <div className="grid gap-snug sm:grid-cols-2 lg:grid-cols-4">
-          <DateRangePicker value={periodo} onChange={setPeriodo} aria-label="Período" placeholder="Todas las fechas" className="w-full" />
-          <Select value={estado} onValueChange={(valor) => setEstado(valor as Estado)} aria-label="Filtrar por estado" icon={ListFilter} className="w-full">
-            {ESTADOS.map(({ value, label }) => (
-              <SelectItem key={value} value={value}>
-                {label} <span className="text-ink-muted tabular-nums">· {cuantos(value)}</span>
-              </SelectItem>
-            ))}
-          </Select>
-          <Combobox
-            options={ubicaciones}
-            value={ubicacion}
-            onValueChange={setUbicacion}
-            placeholder="Toda la obra"
-            searchPlaceholder="Buscar nivel o local"
-            emptyText="No hay niveles ni locales con ese nombre."
-            aria-label="Ubicación"
-            icon={MapPin}
-            className="w-full"
-          />
+      <FilterBar
+        filters={[
+          { label: "Período", control: <DateRangePicker value={periodo} onChange={setPeriodo} aria-label="Período" placeholder="Todas las fechas" className="w-full" /> },
+          {
+            label: "Estado",
+            control: (
+              <Select value={estado} onValueChange={(valor) => setEstado(valor as Estado)} aria-label="Filtrar por estado" icon={ListFilter} className="w-full">
+                {ESTADOS.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label} <span className="text-ink-muted tabular-nums">· {cuantos(value)}</span>
+                  </SelectItem>
+                ))}
+              </Select>
+            ),
+          },
+          {
+            label: "Ubicación",
+            control: (
+              <Combobox
+                options={ubicaciones}
+                value={ubicacion}
+                onValueChange={setUbicacion}
+                placeholder="Toda la obra"
+                searchPlaceholder="Buscar nivel o local"
+                emptyText="No hay niveles ni locales con ese nombre."
+                aria-label="Ubicación"
+                icon={MapPin}
+                className="w-full"
+              />
+            ),
+          },
+        ]}
+        search={
           <InputGroup
             type="search"
             aria-label="Buscar trabajos"
@@ -265,8 +288,16 @@ function TrabajosCargados({
             start={<Search />}
             groupClassName="min-w-0"
           />
-        </div>
-      </div>
+        }
+        active={[periodo, estado !== "todos", ubicacion].filter(Boolean).length}
+        onClear={() => {
+          setEstado("todos")
+          setUbicacion(undefined)
+          setPeriodo(undefined)
+        }}
+        resultLabel={`Ver ${cuantosTrabajos}`}
+        summary={`${periodo?.from ? `${formatPickedDate(periodo.from)} – ${formatPickedDate(periodo.to ?? periodo.from)}` : "Todas las fechas"} · ${cuantosTrabajos}`}
+      />
 
       <DataTable
         caption="Trabajos cargados"
@@ -280,7 +311,9 @@ function TrabajosCargados({
           if (pendiente && !pendiente.soloCertificacion) return null
           return (
             <Button variant="outline" size="compact" onClick={() => alAbrir(t.id)}>
-              <Icon icon={Eye} size="xs" /> Ver detalle<span className="sr-only"> de {t.name}</span>
+              <Icon icon={Eye} size="xs" />
+              <span className="max-sm:sr-only">Ver detalle</span>
+              <span className="sr-only"> de {t.name}</span>
             </Button>
           )
         }}
@@ -348,21 +381,15 @@ export function TrabajoDiario({ projectId, data, aviso, pendientes }: TrabajoDia
       ) : null}
       <PageHeader
         title="Trabajo Diario"
-        description={
-          <span className="flex items-center gap-compact">
-            <Icon icon={CalendarDays} />
-            {formatArgentinaTodayLabel()}
-          </span>
-        }
         actions={
           cargando ? (
             <Button variant="outline" onClick={() => (carga.current ? carga.current.pedirCancelar() : salirDeCargar())}>
               <Icon icon={X} /> Cancelar
             </Button>
           ) : (
-            <Button onClick={() => setCargando(true)}>
+            <FloatingButton onClick={() => setCargando(true)}>
               <Icon icon={Plus} /> Cargar avance
-            </Button>
+            </FloatingButton>
           )
         }
       />

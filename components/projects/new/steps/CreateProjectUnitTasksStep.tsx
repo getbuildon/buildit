@@ -12,6 +12,7 @@ import { Checkbox } from "@/library/atoms/checkbox/Checkbox"
 import { Tooltip } from "@/library/atoms/tooltip/Tooltip"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { cn } from "@/library/lib/cn"
+import { useElegidoALaVista } from "@/lib/dom/useElegidoALaVista"
 
 type Props = {
   draft: CreateProjectDraft
@@ -157,6 +158,7 @@ export function CreateProjectUnitTasksStep({
   const firstFloorWithUnits =
     draft.floors.find((floor) => floor.units.length > 0) ?? draft.floors[0]
   const [floorId, setFloorId] = useState<string | undefined>(firstFloorWithUnits?.id)
+  const filaDeNiveles = useElegidoALaVista<HTMLElement>(floorId ?? null)
   const [expandedRubros, setExpandedRubros] = useState<Set<string>>(new Set())
 
   const exclusions = draft.unitTaskExclusions
@@ -328,7 +330,7 @@ export function CreateProjectUnitTasksStep({
     <div className="flex flex-col gap-group">
       <div className="flex flex-col gap-snug">
         {/* Los niveles como pastillas, del más alto al más bajo: un clic para cambiar. */}
-        <nav aria-label="Niveles" className="flex gap-compact overflow-x-auto pb-related">
+        <nav ref={filaDeNiveles} aria-label="Niveles" className="relative flex gap-compact overflow-x-auto pb-related">
           {niveles.map((item) => {
             const reason = getFloorDisabledReason(item)
             const elegido = item.id === floor.id
@@ -342,7 +344,7 @@ export function CreateProjectUnitTasksStep({
                 title={reason ? `${item.name} (${reason})` : item.name}
                 onClick={() => setFloorId(item.id)}
                 className={cn(
-                  "focus-ring motion-color flex shrink-0 cursor-pointer items-center gap-compact rounded-pill border px-snug py-related text-label disabled:cursor-not-allowed disabled:opacity-50",
+                  "focus-ring motion-color flex min-h-control min-w-16 shrink-0 cursor-pointer items-center justify-center gap-compact rounded-pill border px-snug py-related text-label sm:min-h-0 sm:min-w-0 disabled:cursor-not-allowed disabled:opacity-50",
                   elegido
                     ? "border-action bg-action-soft text-action-text"
                     : "border-line bg-canvas-raised hover:border-line-strong",
@@ -386,7 +388,7 @@ export function CreateProjectUnitTasksStep({
           ref={planillaRef}
           // Se desplaza adentro (de costado y hacia abajo) para que los nombres de los locales y
           // la columna de rubros queden fijos, como en una hoja de cálculo.
-          className="focus-ring max-h-[70dvh] scroll-mt-block overflow-auto rounded-control border border-line"
+          className="relative focus-ring max-h-[70dvh] scroll-mt-block overflow-auto rounded-control border border-line"
         >
           {/* La columna de rubros mide siempre lo mismo; las unidades se reparten el resto. Con
               muchas unidades (menos de 5rem cada una) la planilla se desplaza de costado. */}

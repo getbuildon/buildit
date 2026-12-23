@@ -603,8 +603,9 @@ export function CreateProjectStructureStep({
                   </div>
 
                   <div className="flex flex-col gap-snug">
-                    <div className="flex flex-wrap items-center gap-snug">
-                      <h4 className="flex-1 text-label">
+                    {/* Celular: la cantidad arriba y los dos botones debajo, parejos. */}
+                    <div className="grid grid-cols-2 items-center gap-snug sm:flex">
+                      <h4 className="col-span-2 flex-1 text-label">
                         Locales{" "}
                         <span className="text-ink-muted tabular-nums">
                           ({selectedFloor.units.length})
@@ -613,6 +614,7 @@ export function CreateProjectStructureStep({
                       <Button
                         variant="ghost"
                         size="compact"
+                        className="max-sm:border max-sm:border-line max-sm:bg-canvas-raised"
                         onClick={() => setAgregarVariosOpen(true)}
                       >
                         <Icon icon={ListPlus} /> Agregar varios

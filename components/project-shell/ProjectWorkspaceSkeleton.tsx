@@ -66,7 +66,27 @@ export function ProjectWorkspaceSkeleton({ href, cliente }: ProjectWorkspaceSkel
             ))}
           </Sidebar>
         }
-        topbar={<Topbar start={<Skeleton className="size-control rounded-control" />} title={<Skeleton className="h-4 w-40" />} />}
+        topbar={
+          <Topbar
+            start={<Skeleton className="h-3.5 w-4.5 rounded-compact" />}
+            place={
+              // Como en la barra real: el logo, la obra y su empresa.
+              <div className="flex items-center gap-snug p-related">
+                <Skeleton className="size-9 rounded-control" />
+                <div className="flex flex-col gap-1.5">
+                  <Skeleton className="h-3.5 w-32" />
+                  <Skeleton className="h-3 w-20" />
+                </div>
+              </div>
+            }
+            end={
+              <div className="flex items-center gap-snug">
+                <Skeleton className="size-icon-md rounded-pill" />
+                <Skeleton className="size-avatar-sm rounded-pill" />
+              </div>
+            }
+          />
+        }
       >
         <EsqueletoDeLaSeccion ruta={ruta} cliente={esCliente} />
       </WorkspaceLayout>
