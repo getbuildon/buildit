@@ -251,15 +251,9 @@ function Secciones({ projectId, alNavegar }: { projectId: string; alNavegar?: ()
           if (!activa) navigate(href)
         }
         return (
-          <SidebarItem key={item.segment || "dashboard"} asChild icon={ICONOS[item.icon]} active={activa}>
+          <SidebarItem key={item.segment || "dashboard"} asChild icon={ICONOS[item.icon]} active={activa} mark={sinGuardar[item.segment] ? "cambios sin guardar" : undefined}>
             <Link href={href} onClick={ir}>
               {ETIQUETAS[item.segment] ?? item.label}
-              {sinGuardar[item.segment] ? (
-                <>
-                  <span aria-hidden className="ml-snug inline-block size-2 rounded-full bg-fn-caution-solid align-middle" />
-                  <span className="sr-only"> (cambios sin guardar)</span>
-                </>
-              ) : null}
             </Link>
           </SidebarItem>
         )

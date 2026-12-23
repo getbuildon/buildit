@@ -6,11 +6,12 @@
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { Check, ChevronDown, GripVertical, ListChecks, Trash2, X } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { Input } from "@/library/atoms/input/Input"
 import { cn } from "@/library/lib/cn"
+import { TitleField } from "@/library/molecules/title-field/TitleField"
 import type { RubroSubtaskDraft, RubroTaskDraft } from "@/lib/projects/createProjectDraft"
 import { SubtareasDeLaTarea } from "@/components/projects/new/steps/rubros/SubtareasDeLaTarea"
 import { newItemHighlightClass } from "@/components/projects/new/useNewItemHighlight"
@@ -54,6 +55,58 @@ export function NombreEnEdicion({
       <IconButton icon={Check} label="Guardar" size="compact" onClick={onSave} />
       <IconButton icon={X} label="Cancelar" size="compact" onClick={onCancel} />
     </span>
+  )
+}
+
+/**
+ * El nombre de un rubro o de un grupo, que se cambia en su lugar. No puede quedar vacío: al
+ * salir sin nombre vuelve el que tenía, igual que con Escape.
+ */
+export function NombreEditable({
+  nombre,
+  onCambiar,
+  label,
+  size,
+  nuevo = false,
+  onSalir,
+}: {
+  nombre: string
+  onCambiar: (nombre: string) => void
+  label: string
+  size?: "heading" | "label"
+  /** Recién creado: arranca con el nombre de muestra seleccionado, para escribir encima. */
+  nuevo?: boolean
+  /** Solo del recién creado: ya se le puso nombre. */
+  onSalir?: () => void
+}) {
+  // Lo que se está escribiendo, tal cual (con espacios o vacío); null si no se está editando.
+  const [texto, setTexto] = useState<string | null>(null)
+  const anterior = useRef(nombre)
+  return (
+    <TitleField
+      label={label}
+      placeholder={label}
+      size={size}
+      autoFocus={nuevo}
+      value={texto ?? nombre}
+      onFocus={(event) => {
+        anterior.current = nombre
+        if (nuevo) event.currentTarget.select()
+      }}
+      onValueChange={(valor) => {
+        setTexto(valor)
+        onCambiar(valor.trim() || anterior.current)
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return
+        onCambiar(anterior.current)
+        event.currentTarget.blur()
+      }}
+      onBlur={() => {
+        setTexto(null)
+        if (nuevo) onSalir?.()
+      }}
+    />
   )
 }
 

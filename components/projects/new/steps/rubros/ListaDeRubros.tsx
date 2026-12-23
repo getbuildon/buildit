@@ -2,7 +2,7 @@
 
 /* Los rubros agrupados, a la izquierda: se elige uno con un clic y se ordenan arrastrando.
    Los grupos también se arrastran (desde la manija de su título) y un rubro puede soltarse
-   en otro grupo, incluso en uno vacío. Cada grupo tiene su «⋯» para renombrarlo o eliminarlo. */
+   en otro grupo, incluso en uno vacío. El nombre de cada grupo se cambia ahí mismo. */
 
 import { useState } from "react"
 import {
@@ -26,14 +26,13 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVertical, MoreHorizontal, SquarePen, Trash2 } from "lucide-react"
+import { GripVertical, Trash2 } from "lucide-react"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Icon } from "@/library/atoms/icon/Icon"
 import { cn } from "@/library/lib/cn"
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/library/molecules/menu/Menu"
 import type { RubroGroupDraft, RubroItemDraft } from "@/lib/projects/createProjectDraft"
 import { newItemHighlightClass } from "@/components/projects/new/useNewItemHighlight"
-import { NombreEnEdicion } from "@/components/projects/new/steps/rubros/PiezasDeRubros"
+import { NombreEditable } from "@/components/projects/new/steps/rubros/PiezasDeRubros"
 
 type Props = {
   groups: RubroGroupDraft[]
@@ -45,12 +44,11 @@ type Props = {
   incidencia: (rubro: RubroItemDraft) => string
   conAviso: (rubro: RubroItemDraft) => boolean
   isHighlighted: (id: string) => boolean
-  renombrandoGrupoId: string | null
-  onRenombrarGrupo: (groupId: string | null) => void
-  onGuardarNombreDeGrupo: (groupId: string, nombre: string) => void
+  /** El recién creado: arranca editando su nombre. */
+  grupoNuevoId: string | null
+  onNombrarGrupo: (groupId: string, nombre: string) => void
+  onSalirDelNombre: () => void
   onEliminarGrupo: (groupId: string) => void
-  nombreEnEdicion: string
-  onNombreEnEdicionChange: (nombre: string) => void
 }
 
 type Arrastrable = { tipo: "grupo" } | { tipo: "rubro"; groupId: string }
@@ -174,12 +172,10 @@ function Grupo({
   incidencia,
   conAviso,
   isHighlighted,
-  renombrandoGrupoId,
-  onRenombrarGrupo,
-  onGuardarNombreDeGrupo,
+  grupoNuevoId,
+  onNombrarGrupo,
+  onSalirDelNombre,
   onEliminarGrupo,
-  nombreEnEdicion,
-  onNombreEnEdicionChange,
 }: Props & { group: RubroGroupDraft; numero: number }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
     useSortable({ id: group.id, data: { tipo: "grupo" } satisfies Arrastrable })
@@ -209,38 +205,21 @@ function Grupo({
         >
           <Icon icon={GripVertical} size="sm" />
         </button>
-        {renombrandoGrupoId === group.id ? (
-          <NombreEnEdicion
-            value={nombreEnEdicion}
-            onChange={onNombreEnEdicionChange}
-            onSave={() => onGuardarNombreDeGrupo(group.id, nombreEnEdicion)}
-            onCancel={() => onRenombrarGrupo(null)}
+        <span className="shrink-0 text-label tabular-nums text-ink-muted">{numero}.</span>
+        <div className="min-w-0 flex-1 pl-related">
+          <NombreEditable
+            size="label"
             label="Nombre del grupo"
+            nombre={group.name}
+            nuevo={grupoNuevoId === group.id}
+            onCambiar={(valor) => onNombrarGrupo(group.id, valor)}
+            onSalir={onSalirDelNombre}
           />
-        ) : (
-          <>
-            <p className="min-w-0 flex-1 truncate text-label text-ink">
-              <span className="mr-related tabular-nums text-ink-muted">{numero}.</span>
-              {nombre}
-            </p>
-            <span className="shrink-0 text-meta tabular-nums text-ink-muted">
-              {group.rubros.length} {group.rubros.length === 1 ? "rubro" : "rubros"}
-            </span>
-            <Menu>
-              <MenuTrigger asChild>
-                <IconButton icon={MoreHorizontal} label={`Más acciones del grupo ${nombre}`} size="compact" />
-              </MenuTrigger>
-              <MenuContent>
-                <MenuItem icon={SquarePen} onSelect={() => onRenombrarGrupo(group.id)}>
-                  Renombrar grupo
-                </MenuItem>
-                <MenuItem icon={Trash2} tone="danger" onSelect={() => onEliminarGrupo(group.id)}>
-                  Eliminar grupo
-                </MenuItem>
-              </MenuContent>
-            </Menu>
-          </>
-        )}
+        </div>
+        <span className="shrink-0 text-meta tabular-nums text-ink-muted">
+          {group.rubros.length} {group.rubros.length === 1 ? "rubro" : "rubros"}
+        </span>
+        <IconButton icon={Trash2} label={`Eliminar el grupo ${nombre}`} variant="danger-quiet" size="compact" onClick={() => onEliminarGrupo(group.id)} />
       </header>
 
       <SortableContext items={group.rubros.map((rubro) => rubro.id)} strategy={verticalListSortingStrategy}>

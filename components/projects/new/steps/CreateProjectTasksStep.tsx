@@ -21,7 +21,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
-import { FolderInput, FolderPlus, Layers, MoreHorizontal, Plus, SquarePen, Trash2 } from "lucide-react"
+import { FolderPlus, Layers, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/library/atoms/button/Button"
 import { IconButton } from "@/library/atoms/button/IconButton"
 import { Icon } from "@/library/atoms/icon/Icon"
@@ -30,7 +30,6 @@ import { formatPercent } from "@/library/foundations/format/format"
 import { ConfirmDialog } from "@/library/molecules/confirm-dialog/ConfirmDialog"
 import { Dialog, DialogContent } from "@/library/molecules/dialog/Dialog"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from "@/library/molecules/menu/Menu"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { Segmented } from "@/library/molecules/segmented/Segmented"
 import {
@@ -53,7 +52,7 @@ import {
 import { useNewItemHighlight } from "@/components/projects/new/useNewItemHighlight"
 import { IncidenciaDelRubro } from "@/components/projects/new/steps/rubros/IncidenciaDelRubro"
 import { ListaDeRubros } from "@/components/projects/new/steps/rubros/ListaDeRubros"
-import { FilaDeTarea, NombreEnEdicion, plural } from "@/components/projects/new/steps/rubros/PiezasDeRubros"
+import { FilaDeTarea, NombreEditable, plural } from "@/components/projects/new/steps/rubros/PiezasDeRubros"
 import { RepartoDelAvance } from "@/components/projects/new/steps/rubros/RepartoDelAvance"
 
 const RUBRO_STRUCTURE_DELETE_CONFIRM = {
@@ -78,7 +77,7 @@ export function CreateProjectTasksStep({ draft, onChange }: CreateProjectTasksSt
   const { markAsNew, isHighlighted } = useNewItemHighlight()
   const [vista, setVista] = useState<VistaDeRubros>("rubros")
   const [selected, setSelected] = useState<{ groupId: string; rubroId: string } | null>(null)
-  // Lo que se está renombrando: un grupo, el rubro elegido o una tarea (por su id).
+  // Una tarea que se renombra, o un grupo o rubro recién creado, que arranca editando su nombre.
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingName, setEditingName] = useState("")
   const [progressHelpOpen, setProgressHelpOpen] = useState(false)
@@ -174,18 +173,6 @@ export function CreateProjectTasksStep({ draft, onChange }: CreateProjectTasksSt
     updateTasks(group.id, rubro.id, [...rubro.tasks, nueva])
     markAsNew(nueva.id)
     empezarARenombrar(nueva.id, nueva.name)
-  }
-
-  const moverRubroAGrupo = (destinoId: string) => {
-    if (!group || !rubro || destinoId === group.id) return
-    onChange({
-      groups: draft.groups.map((item) => {
-        if (item.id === group.id) return { ...item, rubros: item.rubros.filter((r) => r.id !== rubro.id), ...sinSemilla }
-        if (item.id === destinoId) return { ...item, rubros: [...item.rubros, rubro], ...sinSemilla }
-        return item
-      }),
-    })
-    setSelected({ groupId: destinoId, rubroId: rubro.id })
   }
 
   // Grupos reordenados o rubros movidos (dentro de su grupo o a otro), desde la lista.
@@ -302,19 +289,10 @@ export function CreateProjectTasksStep({ draft, onChange }: CreateProjectTasksSt
                 incidencia={(item) => formatPercent(pesos.get(item.id) ?? 0, 1)}
                 conAviso={conAviso}
                 isHighlighted={isHighlighted}
-                renombrandoGrupoId={draft.groups.some((item) => item.id === editingId) ? editingId : null}
-                onRenombrarGrupo={(groupId) => {
-                  const target = draft.groups.find((item) => item.id === groupId)
-                  if (target) empezarARenombrar(target.id, target.name)
-                  else dejarDeRenombrar()
-                }}
-                onGuardarNombreDeGrupo={(groupId, nombre) => {
-                  if (nombre.trim()) updateGroup(groupId, { name: nombre.trim() })
-                  dejarDeRenombrar()
-                }}
+                grupoNuevoId={editingId}
+                onNombrarGrupo={(groupId, name) => updateGroup(groupId, { name })}
+                onSalirDelNombre={dejarDeRenombrar}
                 onEliminarGrupo={(groupId) => setPendingDelete({ kind: "group", groupId })}
-                nombreEnEdicion={editingName}
-                onNombreEnEdicionChange={setEditingName}
               />
               <p className="px-related text-meta text-ink-muted">
                 {plural(allRubros.length, "rubro", "rubros")} · {plural(totalTareas, "tarea", "tareas")}
@@ -385,58 +363,25 @@ export function CreateProjectTasksStep({ draft, onChange }: CreateProjectTasksSt
               </section>
             ) : group && rubro ? (
               <section aria-label={nombreRubro} className="flex min-w-0 flex-col gap-block">
-                {/* El título arriba, unido al botón de acciones por la línea de abajo. */}
+                {/* El título arriba, unido al tacho por la línea de abajo. Para cambiarlo de grupo se arrastra en la lista. */}
                 <header className="flex box-content h-control items-center gap-snug border-b border-line pb-snug">
-                  {editingId === `rubro-${rubro.id}` ? (
-                    <NombreEnEdicion
-                      value={editingName}
-                      onChange={setEditingName}
-                      onSave={() => {
-                        if (editingName.trim()) updateRubro(group.id, rubro.id, { name: editingName.trim() })
-                        dejarDeRenombrar()
-                      }}
-                      onCancel={dejarDeRenombrar}
+                  <span className="shrink-0 text-body tabular-nums text-ink-muted">{numeroRubro}</span>
+                  <div className="min-w-0 flex-1">
+                    <NombreEditable
+                      key={rubro.id}
                       label="Nombre del rubro"
+                      nombre={rubro.name}
+                      nuevo={editingId === `rubro-${rubro.id}`}
+                      onCambiar={(name) => updateRubro(group.id, rubro.id, { name })}
+                      onSalir={dejarDeRenombrar}
                     />
-                  ) : (
-                    <>
-                      <h3 className="min-w-0 flex-1 truncate text-heading">
-                        <span className="mr-compact align-middle font-ui text-body tabular-nums text-ink-muted">{numeroRubro}</span>
-                        {nombreRubro}
-                      </h3>
-                      <Menu>
-                        <MenuTrigger asChild>
-                          <IconButton icon={MoreHorizontal} label={`Más acciones de ${nombreRubro}`} variant="ghost" />
-                        </MenuTrigger>
-                        <MenuContent>
-                          <MenuItem icon={SquarePen} onSelect={() => empezarARenombrar(`rubro-${rubro.id}`, rubro.name)}>
-                            Renombrar rubro
-                          </MenuItem>
-                          {draft.groups.length > 1 ? (
-                            <>
-                              <MenuSeparator />
-                              <MenuLabel>Mover a</MenuLabel>
-                              {draft.groups
-                                .filter((item) => item.id !== group.id)
-                                .map((item) => (
-                                  <MenuItem key={item.id} icon={FolderInput} onSelect={() => moverRubroAGrupo(item.id)}>
-                                    {item.name.trim() || "Grupo sin nombre"}
-                                  </MenuItem>
-                                ))}
-                              <MenuSeparator />
-                            </>
-                          ) : null}
-                          <MenuItem
-                            icon={Trash2}
-                            tone="danger"
-                            onSelect={() => setPendingDelete({ kind: "rubro", groupId: group.id, rubroId: rubro.id })}
-                          >
-                            Eliminar rubro
-                          </MenuItem>
-                        </MenuContent>
-                      </Menu>
-                    </>
-                  )}
+                  </div>
+                  <IconButton
+                    icon={Trash2}
+                    label={`Eliminar el rubro ${nombreRubro}`}
+                    variant="danger-quiet"
+                    onClick={() => setPendingDelete({ kind: "rubro", groupId: group.id, rubroId: rubro.id })}
+                  />
                 </header>
 
                 <div className="flex flex-col gap-related">

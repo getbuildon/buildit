@@ -79,6 +79,8 @@ export type SidebarItemProps = ComponentProps<"a"> & {
   active?: boolean
   /** Contador a la derecha: avances pendientes. */
   count?: number
+  /** Punto a la derecha, con lo que significa: «cambios sin guardar». Lo lee el lector de pantalla. */
+  mark?: string
   /** Para envolver el Link de next/link. */
   asChild?: boolean
 }
@@ -87,7 +89,7 @@ export type SidebarItemProps = ComponentProps<"a"> & {
  * Ítem del menú. Activo: pastilla oscura con texto claro, como hoy (en el tono
  * inverse se invierte sola). 40 px de alto, radio 10.
  */
-export function SidebarItem({ icon, active = false, count, asChild = false, className, children, ...props }: SidebarItemProps) {
+export function SidebarItem({ icon, active = false, count, mark, asChild = false, className, children, ...props }: SidebarItemProps) {
   const Comp = asChild ? Slot : "a"
   const etiqueta = (contenido: ReactNode) => <span className="min-w-0 flex-1 truncate">{contenido}</span>
   // Con asChild, Slot exige un único hijo: el link (next/link) pasa a ser el elemento y
@@ -118,6 +120,12 @@ export function SidebarItem({ icon, active = false, count, asChild = false, clas
           >
             {count}
             <span className="sr-only"> pendientes</span>
+          </span>
+        ) : null}
+        {/* Fuera del nombre: adentro, un nombre largo lo cortaba y el punto no se veía. */}
+        {mark ? (
+          <span className="size-2 shrink-0 rounded-pill bg-fn-caution-solid">
+            <span className="sr-only">, {mark}</span>
           </span>
         ) : null}
       </Comp>

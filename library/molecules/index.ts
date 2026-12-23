@@ -28,3 +28,4 @@ export { PasswordInput, type PasswordInputProps } from "./password-input/Passwor
 export { CodeField, type CodeFieldProps } from "./code-field/CodeField"
 export { LinkCard, type LinkCardProps } from "./link-card/LinkCard"
 export { LinkList, type LinkListItem, type LinkListProps } from "./link-list/LinkList"
+export { TitleField, type TitleFieldProps } from "./title-field/TitleField"

@@ -26,14 +26,11 @@ import { CSS } from "@dnd-kit/utilities"
 import { useQueryClient } from "@tanstack/react-query"
 import {
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
   CircleAlert,
   CloudSun,
   Flag,
   GripVertical,
   ImageIcon,
-  MoreHorizontal,
   Newspaper,
   Plus,
   Smartphone,
@@ -54,9 +51,9 @@ import { ConfirmDialog } from "@/library/molecules/confirm-dialog/ConfirmDialog"
 import { DatePicker } from "@/library/molecules/date-picker/DatePicker"
 import { EmptyState } from "@/library/molecules/empty-state/EmptyState"
 import { Field } from "@/library/molecules/field/Field"
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/library/molecules/menu/Menu"
 import { Notice } from "@/library/molecules/notice/Notice"
 import { Segmented } from "@/library/molecules/segmented/Segmented"
+import { TitleField } from "@/library/molecules/title-field/TitleField"
 import { FormActions } from "@/library/organisms/form-section/FormSection"
 import { PageHeader } from "@/library/organisms/page-header/PageHeader"
 
@@ -337,14 +334,21 @@ function EditorDelPortal({
   const cambiarHito = (id: string, cambio: Partial<PortalMilestoneItem>) =>
     setHitos((actuales) => actuales.map((item) => (item.id === id ? { ...item, ...cambio } : item)))
 
+  /** Lo recién agregado: el cursor arranca en su título, que está vacío. */
+  const [recienCreado, setRecienCreado] = useState<string | null>(null)
   const agregarNovedad = () => {
     const id = crypto.randomUUID()
-    setNovedades((actuales) => [
-      ...actuales,
-      { id, title: "", description: "", imageUrl: null, sortOrder: actuales.length, imageDraft: null, clearedImage: false },
-    ])
+    // Arriba de todo: lo último que pasó es lo primero que ve el cliente en el carrusel. (Los
+    // hitos sí van al final: siguen el orden de la obra.)
+    setNovedades((actuales) =>
+      [{ id, title: "", description: "", imageUrl: null, sortOrder: 0, imageDraft: null, clearedImage: false }, ...actuales].map((item, i) => ({
+        ...item,
+        sortOrder: i,
+      })),
+    )
     setVista("novedades")
     setNovedadElegida(id)
+    setRecienCreado(id)
   }
 
   const agregarHito = () => {
@@ -355,6 +359,7 @@ function EditorDelPortal({
     ])
     setVista("etapas")
     setHitoElegido(id)
+    setRecienCreado(id)
   }
 
   const borrar = ({ tipo, id }: BorradoPendiente) => {
@@ -696,17 +701,28 @@ function EditorDelPortal({
               novedad ? (
                 <>
                   <Encabezado
-                    titulo={novedad.title.trim() || "Novedad sin título"}
+                    titulo={
+                      <TitleField
+                        key={novedad.id}
+                        label="Título de la novedad"
+                        placeholder="Título de la novedad"
+                        required
+                        autoFocus={novedad.id === recienCreado}
+                        value={novedad.title}
+                        onValueChange={(title) => {
+                          setErroresNovedades((actuales) => sinError(actuales, novedad.id, "title"))
+                          cambiarNovedad(novedad.id, { title })
+                        }}
+                        error={erroresNovedades[novedad.id]?.title}
+                      />
+                    }
                     contador={`${indiceNovedad + 1} de ${novedades.length}`}
                     acciones={
-                      <AccionesDelElemento
-                        nombre={novedad.title.trim() || "la novedad"}
-                        puedeSubir={indiceNovedad > 0}
-                        puedeBajar={indiceNovedad < novedades.length - 1}
-                        alSubir={() => setNovedades((actuales) => mover(actuales, indiceNovedad, indiceNovedad - 1))}
-                        alBajar={() => setNovedades((actuales) => mover(actuales, indiceNovedad, indiceNovedad + 1))}
-                        alEliminar={() => setBorrando({ tipo: "novedad", id: novedad.id, nombre: novedad.title })}
-                        textoEliminar="Eliminar novedad"
+                      <IconButton
+                        icon={Trash2}
+                        label="Eliminar novedad"
+                        variant="danger-quiet"
+                        onClick={() => setBorrando({ tipo: "novedad", id: novedad.id, nombre: novedad.title })}
                       />
                     }
                   />
@@ -724,16 +740,6 @@ function EditorDelPortal({
                         cambiarNovedad(novedad.id, { imageDraft: null, imageUrl: null, clearedImage: true })
                       }}
                     />
-                    <Field label="Título" required error={erroresNovedades[novedad.id]?.title}>
-                      <Input
-                        value={novedad.title}
-                        placeholder="Terminamos la losa del piso 4"
-                        onChange={(event) => {
-                          setErroresNovedades((actuales) => sinError(actuales, novedad.id, "title"))
-                          cambiarNovedad(novedad.id, { title: event.target.value })
-                        }}
-                      />
-                    </Field>
                     <Field
                       label="Texto"
                       required
@@ -771,17 +777,28 @@ function EditorDelPortal({
               hito ? (
                 <>
                   <Encabezado
-                    titulo={hito.name.trim() || "Hito sin nombre"}
+                    titulo={
+                      <TitleField
+                        key={hito.id}
+                        label="Nombre del hito"
+                        placeholder="Nombre del hito"
+                        required
+                        autoFocus={hito.id === recienCreado}
+                        value={hito.name}
+                        onValueChange={(name) => {
+                          setErroresHitos((actuales) => sinError(actuales, hito.id, "name"))
+                          cambiarHito(hito.id, { name })
+                        }}
+                        error={erroresHitos[hito.id]?.name}
+                      />
+                    }
                     contador={`${indiceHito + 1} de ${hitos.length}`}
                     acciones={
-                      <AccionesDelElemento
-                        nombre={hito.name.trim() || "el hito"}
-                        puedeSubir={indiceHito > 0}
-                        puedeBajar={indiceHito < hitos.length - 1}
-                        alSubir={() => setHitos((actuales) => mover(actuales, indiceHito, indiceHito - 1))}
-                        alBajar={() => setHitos((actuales) => mover(actuales, indiceHito, indiceHito + 1))}
-                        alEliminar={() => setBorrando({ tipo: "hito", id: hito.id, nombre: hito.name })}
-                        textoEliminar="Eliminar hito"
+                      <IconButton
+                        icon={Trash2}
+                        label="Eliminar hito"
+                        variant="danger-quiet"
+                        onClick={() => setBorrando({ tipo: "hito", id: hito.id, nombre: hito.name })}
                       />
                     }
                   />
@@ -800,7 +817,7 @@ function EditorDelPortal({
                   description="Armá los hitos de la obra (fundaciones, estructura, terminaciones…) para que tus clientes vean en qué punto está."
                   action={
                     <Button onClick={agregarHito}>
-                      <Icon icon={Plus} /> Crear la primera
+                      <Icon icon={Plus} /> Crear el primero
                     </Button>
                   }
                   className="rounded-surface border border-dashed border-line py-stage"
@@ -946,53 +963,14 @@ function EditorDelPortal({
 
 /* ------------------------------------------------------------------ Piezas */
 
-/** Encabezado del panel del medio: misma altura y línea que en Configuración. */
-function Encabezado({ titulo, contador, acciones }: { titulo: string; contador?: string; acciones?: ReactNode }) {
+/** Encabezado del panel del medio: misma altura y línea que en Configuración. El título puede ser editable. */
+function Encabezado({ titulo, contador, acciones }: { titulo: ReactNode; contador?: string; acciones?: ReactNode }) {
   return (
-    <header className="flex box-content h-control items-center gap-snug border-b border-line pb-snug">
-      <h3 className="min-w-0 truncate text-heading">{titulo}</h3>
-      {contador ? <span className="shrink-0 font-ui text-meta tabular-nums text-ink-muted">{contador}</span> : null}
+    <header className="flex min-h-control items-start gap-snug border-b border-line pb-snug">
+      {typeof titulo === "string" ? <h3 className="min-w-0 truncate text-heading leading-(--size-control-height)">{titulo}</h3> : titulo}
+      {contador ? <span className="flex h-control shrink-0 items-center font-ui text-meta tabular-nums text-ink-muted">{contador}</span> : null}
       {acciones ? <div className="ml-auto shrink-0">{acciones}</div> : null}
     </header>
-  )
-}
-
-/** El «⋯»: mover (sirve en el celular, donde no hay agarre) y eliminar. */
-function AccionesDelElemento({
-  nombre,
-  puedeSubir,
-  puedeBajar,
-  alSubir,
-  alBajar,
-  alEliminar,
-  textoEliminar,
-}: {
-  nombre: string
-  puedeSubir: boolean
-  puedeBajar: boolean
-  alSubir: () => void
-  alBajar: () => void
-  alEliminar: () => void
-  textoEliminar: string
-}) {
-  return (
-    <Menu>
-      <MenuTrigger asChild>
-        <IconButton icon={MoreHorizontal} label={`Más acciones de ${nombre}`} variant="ghost" />
-      </MenuTrigger>
-      <MenuContent>
-        <MenuItem icon={ArrowUp} disabled={!puedeSubir} onSelect={alSubir}>
-          Mover antes
-        </MenuItem>
-        <MenuItem icon={ArrowDown} disabled={!puedeBajar} onSelect={alBajar}>
-          Mover después
-        </MenuItem>
-        <MenuSeparator />
-        <MenuItem icon={Trash2} tone="danger" onSelect={alEliminar}>
-          {textoEliminar}
-        </MenuItem>
-      </MenuContent>
-    </Menu>
   )
 }
 
@@ -1035,16 +1013,6 @@ function EtapaEditable({
 
   return (
     <div className="grid max-w-2xl content-start gap-group">
-      <Field label="Nombre" required error={errores?.name}>
-        <Input
-          value={hito.name}
-          placeholder="Estructura"
-          onChange={(event) => {
-            alQuitarError("name")
-            alCambiar({ name: event.target.value })
-          }}
-        />
-      </Field>
       <div className="grid gap-group sm:grid-cols-[12rem_minmax(0,1fr)]">
         <Field label="Fecha estimada" required error={errores?.estimatedDate}>
           <DatePicker
@@ -1083,7 +1051,7 @@ function EtapaEditable({
 /**
  * Lista de la columna izquierda: se elige con un clic y se ordena arrastrando el agarre (o con
  * el teclado: espacio, flechas y espacio). En lugares angostos pasa a ser una fila que se
- * desliza de costado, sin agarre (ahí se mueve desde el «⋯»).
+ * desliza de costado, con el mismo agarre.
  */
 function ListaOrdenable<T extends { id: string }>({
   etiqueta,
@@ -1191,7 +1159,7 @@ function ElementoOrdenable({
         {...attributes}
         {...listeners}
         aria-label={`Mover ${nombre}. Con el teclado: espacio para tomarlo, flechas para moverlo y espacio para soltarlo.`}
-        className="focus-ring hidden h-full w-7 shrink-0 cursor-grab touch-none place-items-center self-stretch rounded-l-control text-ink-subtle hover:text-ink active:cursor-grabbing @3xl:grid"
+        className="focus-ring grid h-full w-7 shrink-0 cursor-grab touch-none place-items-center self-stretch rounded-l-control text-ink-subtle hover:text-ink active:cursor-grabbing"
       >
         <Icon icon={GripVertical} size="sm" />
       </button>
@@ -1199,7 +1167,7 @@ function ElementoOrdenable({
         type="button"
         onClick={alElegir}
         aria-current={elegido ? "true" : undefined}
-        className="focus-ring flex min-w-0 flex-1 cursor-pointer items-center gap-snug rounded-control py-related pr-snug pl-related text-left @3xl:pl-0"
+        className="focus-ring flex min-w-0 flex-1 cursor-pointer items-center gap-snug rounded-control py-related pr-snug text-left"
       >
         {inicio}
         <span className={cn("min-w-0 flex-1 truncate text-body", elegido ? "text-action-text" : "text-ink")}>
