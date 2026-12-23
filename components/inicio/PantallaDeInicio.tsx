@@ -6,6 +6,7 @@ import { ChevronDown, CircleHelp, LayoutDashboard, LogOut, Plus, UserCircle, X }
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react"
 
 import { abrirAyuda } from "@/components/ayuda/abrirAyuda"
+import { Tooltip } from "@/library/atoms/tooltip/Tooltip"
 import { Avatar } from "@/library/atoms/avatar/Avatar"
 import { Button } from "@/library/atoms/button/Button"
 import { Icon } from "@/library/atoms/icon/Icon"
@@ -153,14 +154,27 @@ function MenuDeUsuario({ nombre, avatarUrl }: { nombre: string; avatarUrl: strin
         <MenuItem icon={UserCircle} onSelect={() => navigate(PERFIL_HREF)}>
           Editar perfil
         </MenuItem>
-        <MenuItem icon={CircleHelp} onSelect={() => abrirAyuda()}>
-          Ayuda
-        </MenuItem>
         <MenuItem icon={LogOut} onSelect={() => void salir()}>
           Cerrar sesión
         </MenuItem>
       </MenuContent>
     </Menu>
+  )
+}
+
+/** «Ayuda» a la vista, fuera del menú de la persona. Mismo estilo que el selector de tema. */
+function BotonDeAyudaDeArriba() {
+  return (
+    <Tooltip content="Ayuda" side="bottom">
+      <button
+        type="button"
+        aria-label="Ayuda"
+        onClick={() => abrirAyuda()}
+        className="focus-ring motion-color grid size-control-compact shrink-0 cursor-pointer place-items-center rounded-control text-on-earth-muted hover:bg-earth-veil hover:text-on-earth"
+      >
+        <Icon icon={CircleHelp} />
+      </button>
+    </Tooltip>
   )
 }
 
@@ -343,6 +357,7 @@ export function PantallaDeInicio({
         <>
           {shell?.hasClientAccess ? <BotonPortalClientes /> : null}
           {empresa ? <MenuDeEmpresa empresa={empresa} empresas={shell?.manageableCompanies ?? []} /> : null}
+          <BotonDeAyudaDeArriba />
           <SelectorDeTema />
           <MenuDeUsuario nombre={nombre} avatarUrl={shell?.avatarUrl ?? null} />
         </>

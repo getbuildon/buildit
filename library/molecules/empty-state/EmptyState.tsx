@@ -34,7 +34,7 @@ export function EmptyState({ icon, title, description, action, size = "default",
         </span>
       ) : null}
       <p className={size === "compact" ? "text-section" : "text-heading"}>{title}</p>
-      {description ? <p className="max-w-reading text-body text-ink-muted">{description}</p> : null}
+      {description ? <p className="max-w-reading text-body text-ink-soft">{description}</p> : null}
       {action ? <div className="mt-compact flex flex-wrap justify-center gap-snug">{action}</div> : null}
     </div>
   )

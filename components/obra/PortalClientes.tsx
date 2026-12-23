@@ -574,7 +574,7 @@ function EditorDelPortal({
       <div className="@container flex w-full flex-col gap-group sm:gap-block">
         <PageHeader
           title="Portal de clientes"
-          description="Lo que ven tus clientes en Mi unidad: las novedades, las etapas de la obra y el clima."
+          description="Lo que ven tus clientes en Mi unidad: las novedades, los hitos de la obra y el clima."
           actions={
             <Button
               variant="outline"
@@ -616,7 +616,7 @@ function EditorDelPortal({
           </p>
         ) : null}
 
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-block @3xl:grid-cols-[15rem_minmax(0,1fr)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-block @3xl:grid-cols-[20rem_minmax(0,1fr)]">
           {/* Izquierda: qué se edita y su lista. */}
           <aside className="flex min-w-0 flex-col gap-group">
             <Segmented
@@ -626,7 +626,7 @@ function EditorDelPortal({
               onValueChange={(valor) => setVista(valor as Vista)}
               options={[
                 { value: "novedades", label: "Novedades" },
-                { value: "etapas", label: "Etapas" },
+                { value: "etapas", label: "Hitos" },
                 { value: "clima", label: "Clima" },
               ]}
               className="w-full [&>button]:flex-1"
@@ -649,14 +649,14 @@ function EditorDelPortal({
 
             {vista === "etapas" ? (
               <ListaOrdenable
-                etiqueta="Etapas de la obra"
+                etiqueta="Hitos de la obra"
                 items={hitos}
                 elegido={hito?.id ?? null}
                 alElegir={setHitoElegido}
                 alOrdenar={(desde, hasta) => setHitos((actuales) => mover(actuales, desde, hasta))}
                 alAgregar={agregarHito}
-                textoAgregar="Nueva etapa"
-                nombre={(item) => item.name.trim() || "Etapa sin nombre"}
+                textoAgregar="Nuevo hito"
+                nombre={(item) => item.name.trim() || "Hito sin nombre"}
                 inicio={(item) => (
                   <span className={cn("size-2.5 shrink-0 rounded-full", PUNTO_DEL_ESTADO[item.status])}>
                     <span className="sr-only">{PORTAL_MILESTONE_STATUS_LABELS[item.status]}: </span>
@@ -671,19 +671,19 @@ function EditorDelPortal({
             <div className="hidden flex-col gap-related border-t border-line pt-group @3xl:flex">
               <p className="text-meta text-ink-muted">
                 {novedades.length === 1 ? "1 novedad" : `${novedades.length} novedades`} ·{" "}
-                {hitos.length === 1 ? "1 etapa" : `${hitos.length} etapas`}
+                {hitos.length === 1 ? "1 hito" : `${hitos.length} hitos`}
               </p>
               {hitos.length > 0 ? (
                 <div className="flex items-center gap-snug">
                   <Progress
                     value={(terminadas / hitos.length) * 100}
-                    label="Etapas terminadas"
+                    label="Hitos terminados"
                     tone="ok"
                     size="thin"
                     className="flex-1"
                   />
                   <span className="shrink-0 text-meta tabular-nums text-ink-muted">
-                    {terminadas} de {hitos.length} terminadas
+                    {terminadas} de {hitos.length} terminados
                   </span>
                 </div>
               ) : null}
@@ -771,17 +771,17 @@ function EditorDelPortal({
               hito ? (
                 <>
                   <Encabezado
-                    titulo={hito.name.trim() || "Etapa sin nombre"}
+                    titulo={hito.name.trim() || "Hito sin nombre"}
                     contador={`${indiceHito + 1} de ${hitos.length}`}
                     acciones={
                       <AccionesDelElemento
-                        nombre={hito.name.trim() || "la etapa"}
+                        nombre={hito.name.trim() || "el hito"}
                         puedeSubir={indiceHito > 0}
                         puedeBajar={indiceHito < hitos.length - 1}
                         alSubir={() => setHitos((actuales) => mover(actuales, indiceHito, indiceHito - 1))}
                         alBajar={() => setHitos((actuales) => mover(actuales, indiceHito, indiceHito + 1))}
                         alEliminar={() => setBorrando({ tipo: "hito", id: hito.id, nombre: hito.name })}
-                        textoEliminar="Eliminar etapa"
+                        textoEliminar="Eliminar hito"
                       />
                     }
                   />
@@ -796,8 +796,8 @@ function EditorDelPortal({
               ) : (
                 <EmptyState
                   icon={Flag}
-                  title="Todavía no hay etapas"
-                  description="Armá las etapas de la obra (fundaciones, estructura, terminaciones…) para que tus clientes vean en qué punto está."
+                  title="Todavía no hay hitos"
+                  description="Armá los hitos de la obra (fundaciones, estructura, terminaciones…) para que tus clientes vean en qué punto está."
                   action={
                     <Button onClick={agregarHito}>
                       <Icon icon={Plus} /> Crear la primera
@@ -914,10 +914,10 @@ function EditorDelPortal({
       <ConfirmDialog
         open={borrando !== null}
         onOpenChange={(abierto) => (abierto ? null : setBorrando(null))}
-        title={borrando?.tipo === "hito" ? "¿Eliminar la etapa?" : "¿Eliminar la novedad?"}
+        title={borrando?.tipo === "hito" ? "¿Eliminar el hito?" : "¿Eliminar la novedad?"}
         description={
           borrando
-            ? `${borrando.nombre.trim() ? `«${borrando.nombre.trim()}»` : borrando.tipo === "hito" ? "La etapa sin nombre" : "La novedad sin título"} deja de verse en el portal cuando publiques los cambios.`
+            ? `${borrando.nombre.trim() ? `«${borrando.nombre.trim()}»` : borrando.tipo === "hito" ? "El hito sin nombre" : "La novedad sin título"} deja de verse en el portal cuando publiques los cambios.`
             : ""
         }
         confirmLabel="Eliminar"
@@ -1057,7 +1057,7 @@ function EtapaEditable({
         </Field>
         <Field label="Estado" error={errores?.status}>
           <Segmented
-            label={`Estado de ${hito.name.trim() || "la etapa"}`}
+            label={`Estado de ${hito.name.trim() || "el hito"}`}
             value={hito.status}
             onValueChange={(estado) => {
               alQuitarError("status")
@@ -1125,6 +1125,14 @@ function ListaOrdenable<T extends { id: string }>({
 
   return (
     <nav aria-label={etiqueta} className="flex min-w-0 flex-col gap-compact">
+      {/* Arriba, para no tener que bajar hasta el final cuando la lista crece. */}
+      <button
+        type="button"
+        onClick={alAgregar}
+        className="focus-ring motion-color flex h-control-compact shrink-0 cursor-pointer items-center justify-center gap-compact rounded-control border border-dashed border-line-strong px-snug text-label text-ink-muted hover:border-action hover:text-action-text"
+      >
+        <Icon icon={Plus} size="sm" /> {textoAgregar}
+      </button>
       {items.length > 0 ? (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={alSoltar}>
           <SortableContext items={items.map((item) => item.id)} strategy={rectSortingStrategy}>
@@ -1145,13 +1153,6 @@ function ListaOrdenable<T extends { id: string }>({
           </SortableContext>
         </DndContext>
       ) : null}
-      <button
-        type="button"
-        onClick={alAgregar}
-        className="focus-ring motion-color flex h-control-compact shrink-0 cursor-pointer items-center justify-center gap-compact rounded-control border border-dashed border-line-strong px-snug text-label text-ink-muted hover:border-action hover:text-action-text"
-      >
-        <Icon icon={Plus} size="sm" /> {textoAgregar}
-      </button>
     </nav>
   )
 }

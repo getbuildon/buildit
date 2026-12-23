@@ -271,7 +271,7 @@ export function CreateProjectTasksStep({ draft, onChange }: CreateProjectTasksSt
         />
       ) : (
         <div className="@container">
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-block @3xl:grid-cols-[18rem_minmax(0,1fr)]">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-block @3xl:grid-cols-[22rem_minmax(0,1fr)]">
             {/* Izquierda: cómo verlo, los rubros agrupados y los totales. */}
             <div className="flex min-w-0 flex-col gap-group">
               <Segmented
@@ -285,6 +285,15 @@ export function CreateProjectTasksStep({ draft, onChange }: CreateProjectTasksSt
                 ]}
                 className="w-full [&>button]:flex-1"
               />
+              {/* Arriba, para no tener que bajar hasta el final cuando la lista crece. */}
+              <div className="grid grid-cols-2 gap-compact">
+                <BotonPunteado onClick={addRubro} disabled={draft.groups.length === 0}>
+                  <Icon icon={Plus} size="sm" /> Rubro
+                </BotonPunteado>
+                <BotonPunteado onClick={addGroup}>
+                  <Icon icon={FolderPlus} size="sm" /> Grupo
+                </BotonPunteado>
+              </div>
               <ListaDeRubros
                 groups={draft.groups}
                 selectedRubroId={vista === "rubros" ? (rubro?.id ?? null) : null}
@@ -307,14 +316,6 @@ export function CreateProjectTasksStep({ draft, onChange }: CreateProjectTasksSt
                 nombreEnEdicion={editingName}
                 onNombreEnEdicionChange={setEditingName}
               />
-              <div className="grid grid-cols-2 gap-compact">
-                <BotonPunteado onClick={addRubro} disabled={draft.groups.length === 0}>
-                  <Icon icon={Plus} size="sm" /> Rubro
-                </BotonPunteado>
-                <BotonPunteado onClick={addGroup}>
-                  <Icon icon={FolderPlus} size="sm" /> Grupo
-                </BotonPunteado>
-              </div>
               <p className="px-related text-meta text-ink-muted">
                 {plural(allRubros.length, "rubro", "rubros")} · {plural(totalTareas, "tarea", "tareas")}
               </p>

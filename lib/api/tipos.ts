@@ -1,6 +1,7 @@
 /** Formas de las respuestas del servidor de datos (espejo de buildon-api/src/rutas). */
 import type { CrudosDeCertificaciones } from "@/lib/projects/armarCertificaciones"
 import type { FilaDeAvance, FilaDeGrupo, FilaDePiso, FilaDeUnidad } from "@/lib/projects/armarTrabajoDiario"
+import type { SubtareasDeLaObra } from "@/lib/projects/subtareasDeLaCarga"
 
 export type ValorDePermiso = boolean | "unitOnly"
 
@@ -81,8 +82,8 @@ export type TrabajoDeObraApi = {
   grupos: FilaDeGrupo[]
   asignaciones: Record<string, string[]>
   avances: FilaDeAvance[]
-  /** «3 de 5» de cada fila. Puede faltar en una copia vieja del dispositivo. */
-  subtareas?: { totales: Record<string, number>; hechas: Record<string, number> }
+  /** «3 de 5» de cada fila y la lista para tildar. Puede faltar en una copia vieja del dispositivo. */
+  subtareas?: SubtareasDeLaObra
 }
 
 /** GET /obras/:id/certificaciones. Filas de la base; la app las arma con lib/projects/armarCertificaciones.ts. */

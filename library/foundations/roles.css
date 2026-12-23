@@ -32,6 +32,8 @@
   /* Tinta */
   --color-ink: light-dark(var(--buildon-hormigon-950), var(--buildon-noche-950));
   --color-ink-muted: light-dark(var(--buildon-hormigon-600), var(--buildon-noche-900));
+  /* Subtítulos (de pantalla, tarjeta, sección, diálogo): más marcados que el texto secundario. */
+  --color-ink-soft: light-dark(var(--buildon-hormigon-700), var(--buildon-noche-925));
   /* Placeholder e íconos de apoyo. Pasa 4.5:1 igual: un placeholder también se lee. */
   --color-ink-subtle: light-dark(var(--buildon-hormigon-550), var(--buildon-noche-850));
   --color-ink-disabled: light-dark(var(--buildon-hormigon-400), var(--buildon-noche-700));

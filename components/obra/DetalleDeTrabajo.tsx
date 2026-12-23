@@ -25,6 +25,7 @@ import { cn } from "@/library/lib/cn"
 import { Dialog, DialogContent } from "@/library/molecules/dialog/Dialog"
 import { Field } from "@/library/molecules/field/Field"
 import { FileField } from "@/library/molecules/file-field/FileField"
+import { PhotoViewer } from "@/library/organisms/photo-viewer/PhotoViewer"
 
 import {
   getTrabajoDiarioTaskDetail,
@@ -89,44 +90,6 @@ function Pildora({ estado }: { estado: Estado }) {
     <Badge tone={TONO[estado]} icon={ICONO[estado]} className="w-fit rounded-compact">
       {estado}
     </Badge>
-  )
-}
-
-function Galeria({
-  fotos,
-  titulo,
-  descripcion,
-  alCerrar,
-  alFallarUnaFoto,
-}: {
-  fotos: TrabajoDiarioTaskAttachment[]
-  titulo: string
-  descripcion?: string
-  alCerrar: () => void
-  /** Una foto no cargó (probablemente venció su enlace): pedir enlaces nuevos. */
-  alFallarUnaFoto: () => void
-}) {
-  return (
-    <Dialog open={fotos.length > 0} onOpenChange={(abierto) => !abierto && alCerrar()}>
-      <DialogContent size="wide" title={titulo} description={descripcion}>
-        <ul className="grid grid-cols-1 gap-compact sm:grid-cols-2">
-          {fotos.map((foto) => (
-            <li key={foto.id}>
-              <a href={foto.signedUrl} target="_blank" rel="noopener noreferrer" className="focus-ring block rounded-control">
-                {/* eslint-disable-next-line @next/next/no-img-element -- enlaces firmados, sin optimizar */}
-                <img
-                  src={foto.signedUrl}
-                  alt={foto.fileName}
-                  onError={alFallarUnaFoto}
-                  className="aspect-4/3 w-full rounded-control bg-canvas-sunken object-cover"
-                />
-                <span className="sr-only">(se abre en otra pestaña)</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </DialogContent>
-    </Dialog>
   )
 }
 
@@ -718,12 +681,13 @@ export function DetalleDeTrabajo({ open, onOpenChange, projectId, entryId, onEnt
         </DialogContent>
       </Dialog>
 
-      <Galeria
-        fotos={fotosDeLaGaleria}
-        alFallarUnaFoto={renovarEnlaces}
-        titulo={galeria?.titulo ?? ""}
-        descripcion={galeria?.descripcion}
-        alCerrar={() => setGaleria(null)}
+      <PhotoViewer
+        open={galeria !== null}
+        onOpenChange={(abierto) => !abierto && setGaleria(null)}
+        photos={fotosDeLaGaleria.map((foto) => ({ id: foto.id, src: foto.signedUrl, alt: foto.fileName }))}
+        title={galeria?.titulo ?? ""}
+        description={galeria?.descripcion}
+        onPhotoError={renovarEnlaces}
       />
 
       <Dialog open={certificando} onOpenChange={(abierto) => !enviandoCertificacion && setCertificando(abierto)}>

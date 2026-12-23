@@ -318,8 +318,8 @@ export function DetalleDeUnidadError({ reintentar }: { reintentar: () => void })
   return (
     <EmptyState
       icon={AlertTriangle}
-      title="No pudimos cargar la unidad"
-      description="Puede ser un problema de conexión, o la unidad ya no existe. Probá de nuevo en un momento."
+      title="No pudimos cargar el local"
+      description="Puede ser un problema de conexión, o el local ya no existe. Probá de nuevo en un momento."
       action={
         <Button variant="outline" onClick={reintentar}>
           Reintentar

@@ -24,7 +24,8 @@ import { loadProjectMemberDisplayNames } from "@/lib/projects/projectMemberFicha
 import { getUnitTaskAssignments } from "../configuracion/actions"
 import { armarTrabajoDiario, type FilaDeGrupo } from "@/lib/projects/armarTrabajoDiario"
 import { armarDetalleDeTrabajo } from "@/lib/projects/armarDetalleDeTrabajo"
-import { cargarConteosDeSubtareas } from "@/lib/projects/subtareas"
+import type { SubtareasDeLaObra } from "@/lib/projects/subtareasDeLaCarga"
+import { cargarSubtareasDeLaObra } from "@/lib/projects/subtareas"
 import { avisoDeFaltantes, subtareasQueFaltan, ultimoEstadoPorPar } from "@/lib/projects/reglasDeSubtareas"
 
 export type SaveCargarAvanceInput = {
@@ -38,6 +39,8 @@ export type SaveCargarAvanceInput = {
     taskStatus: CargarAvanceTaskStatus
     comment: string | null
     photoCount?: number
+    /** Subtareas que se marcan o desmarcan en cada unidad junto con el avance. */
+    subtareas?: { id: string; unidadId: string; subtareaId: string; hecha: boolean }[]
   }>
 }
 
@@ -171,8 +174,8 @@ export type TrabajoDiarioData = {
   assignmentsByUnit: Record<string, string[]>
   loadedUnitTaskKeys: string[]
   unitTaskStatuses: Record<string, CargarAvanceTaskStatus>
-  /** Cuántas subtareas tiene cada tarea y cuántas hay hechas por `unidad:tarea` (para Cargar avance). */
-  subtareas?: { totales: Record<string, number>; hechas: Record<string, number> }
+  /** Las subtareas de cada tarea y cuáles están hechas en cada unidad (para Cargar avance). */
+  subtareas?: SubtareasDeLaObra
 }
 
 const CERTIFIED_STATUS_LOCKED_ERROR =
@@ -296,7 +299,7 @@ export async function getTrabajoDiarioData(
       .order("sort_order", { ascending: true }),
     loadLatestProgressEntries(supabase, id),
     // Sin subtareas (o si falla) la lista sale igual, sin el «3 de 5».
-    cargarConteosDeSubtareas(supabase, id).catch(() => undefined),
+    cargarSubtareasDeLaObra(supabase, id).catch(() => undefined),
   ])
 
   if (floorsResult.error || unitsResult.error || rubroGroupsResult.error) {
@@ -321,7 +324,7 @@ export async function saveCargarAvance(
   if (!input.floorId) return { ok: false, error: "Seleccioná un nivel." }
   if (!input.rubroId) return { ok: false, error: "Seleccioná un rubro." }
   if (input.unitIds.length === 0) {
-    return { ok: false, error: "Seleccioná al menos una unidad." }
+    return { ok: false, error: "Seleccioná al menos un local." }
   }
 
   const tasksToSave = input.tasks.filter((task) => task.taskStatus !== "pending")
@@ -370,7 +373,7 @@ export async function saveCargarAvance(
       return { ok: false, error: "Hay tareas inválidas para el rubro seleccionado." }
     }
     if (task.unitIds.length === 0) {
-      return { ok: false, error: "Seleccioná al menos una unidad por tarea." }
+      return { ok: false, error: "Seleccioná al menos un local por tarea." }
     }
   }
 
@@ -384,19 +387,19 @@ export async function saveCargarAvance(
 
   if (unitsError) return { ok: false, error: unitsError.message }
   if (!units || units.length !== allTargetUnitIds.length) {
-    return { ok: false, error: "Una o más unidades no son válidas." }
+    return { ok: false, error: "Uno o más locales no son válidos." }
   }
 
   for (const unit of units) {
     if (unit.floor_id !== input.floorId) {
-      return { ok: false, error: "Las unidades deben pertenecer al nivel seleccionado." }
+      return { ok: false, error: "Los locales deben pertenecer al nivel seleccionado." }
     }
   }
 
   for (const task of tasksToSave) {
     for (const unitId of task.unitIds) {
       if (!isTaskAssignedToUnit(assignments.byUnit, unitId, task.taskId)) {
-        return { ok: false, error: "Hay tareas no asignadas a alguna unidad seleccionada." }
+        return { ok: false, error: "Hay tareas no asignadas a algún local seleccionado." }
       }
     }
   }
@@ -458,11 +461,43 @@ export async function saveCargarAvance(
     return {
       ok: false,
       error:
-        "Las tareas seleccionadas ya están completadas para estas unidades.",
+        "Las tareas seleccionadas ya están completadas para estos locales.",
     }
   }
 
-  // «Completado» solo con todas las subtareas hechas en ese local.
+  // Las subtareas se marcan junto con el avance, y solo hacia «En proceso» o «Completado».
+  const guardables = new Set(rows.map((row) => getUnitTaskKey(row.unit_id, row.task_id)))
+  const tildes = tasksToSave.flatMap((task) =>
+    (task.subtareas ?? []).filter((t) => guardables.has(getUnitTaskKey(t.unidadId, task.taskId))).map((t) => ({ ...t, task })),
+  )
+  if (tildes.length > 0) {
+    if (tildes.some((t) => t.task.taskStatus === "blocked")) {
+      return { ok: false, error: "Con la tarea bloqueada no se pueden marcar subtareas." }
+    }
+    const { data: subtareas, error } = await supabase
+      .from("rubro_subtasks")
+      .select("id, task_id")
+      .eq("project_id", projectId)
+      .in("id", [...new Set(tildes.map((t) => t.subtareaId))])
+    if (error) return { ok: false, error: "No se pudieron leer las subtareas." }
+    const tareaDe = new Map((subtareas ?? []).map((s) => [s.id as string, s.task_id as string]))
+    if (tildes.some((t) => tareaDe.get(t.subtareaId) !== t.task.taskId)) {
+      return { ok: false, error: "Una de las subtareas ya no existe. Volvé a abrir la tarea." }
+    }
+  }
+  const filasDeTildes = tildes.map((t) => ({
+    id: t.id,
+    project_id: projectId,
+    unit_id: t.unidadId,
+    task_id: t.task.taskId,
+    subtask_id: t.subtareaId,
+    status: "submitted",
+    progress_state: t.hecha ? "completed" : "pending",
+    created_by: user.id,
+    created_at: now,
+  }))
+
+  // «Completado» solo con todas las subtareas hechas en ese local (contando las de esta carga).
   const aCompletar = rows.filter((row) => row.progress_state === "completed")
   if (aCompletar.length > 0) {
     let faltan: Map<string, number>
@@ -471,6 +506,7 @@ export async function saveCargarAvance(
         supabase,
         projectId,
         aCompletar.map((row) => ({ unidad: row.unit_id, tarea: row.task_id })),
+        filasDeTildes,
       )
     } catch {
       return { ok: false, error: "No se pudieron leer las subtareas." }
@@ -486,6 +522,14 @@ export async function saveCargarAvance(
         error: `Faltan subtareas en ${locales.length === 1 ? "el local" : "los locales"} ${nombres.join(", ")}. Para completar una tarea, tienen que estar todas hechas.`,
       }
     }
+  }
+
+  // Primero las subtareas, con la misma hora que el avance: el historial las muestra juntas.
+  if (filasDeTildes.length > 0) {
+    const { error } = await supabase
+      .from("subtask_progress_entries")
+      .upsert(filasDeTildes, { onConflict: "id", ignoreDuplicates: true })
+    if (error) return { ok: false, error: "No se pudieron guardar las subtareas." }
   }
 
   const { data: inserted, error: insertError } = await supabase
@@ -747,7 +791,7 @@ export async function updateTrabajoDiarioTask(
   }
 
   if (!canAccessUnitProgress(permission.context, entry.unit_id)) {
-    return { ok: false, error: "No tenés permiso para editar tareas de esta unidad." }
+    return { ok: false, error: "No tenés permiso para editar tareas de este local." }
   }
 
   const certifiedLock = await assertCanChangeCertifiedUnitTasks(
@@ -761,7 +805,7 @@ export async function updateTrabajoDiarioTask(
 
   const assignments = await getUnitTaskAssignments(projectId)
   if (!isTaskAssignedToUnit(assignments.byUnit, entry.unit_id, entry.task_id)) {
-    return { ok: false, error: "La tarea no está asignada a esta unidad." }
+    return { ok: false, error: "La tarea no está asignada a este local." }
   }
 
   // Las subtareas se marcan con el cambio de estado, y solo hacia «En proceso» o «Completado».

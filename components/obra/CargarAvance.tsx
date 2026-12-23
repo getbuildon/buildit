@@ -60,6 +60,7 @@ import {
   type CargarAvanceTaskDraft,
   type CargarAvanceTaskStatus,
 } from "@/lib/projects/cargarAvance"
+import type { SubtareasDeLaObra } from "@/lib/projects/subtareasDeLaCarga"
 import { getFloorDisplayLabel } from "@/lib/projects/floorLabels"
 import { buildAttachmentsForTaskPhotos } from "@/lib/progress/linkProgressPhotos.client"
 import { MAX_PHOTOS_PER_TASK } from "@/lib/progress/progressPhotoConfig"
@@ -263,7 +264,7 @@ export type CargarAvanceProps = {
   loadedUnitTaskKeys: string[]
   unitTaskStatuses: Record<string, CargarAvanceTaskStatus>
   /** Subtareas por tarea y hechas por `unidad:tarea`: «Completado» solo con todas hechas. */
-  subtareas?: { totales: Record<string, number>; hechas: Record<string, number> }
+  subtareas?: SubtareasDeLaObra
   onClose: () => void
   /** enCola: quedó guardado en el dispositivo y sale cuando haya señal. */
   onSaved: (resultado?: { enCola: boolean }) => void
@@ -391,7 +392,7 @@ export function CargarAvance({
       .map((t) => ({ t, b: borradores[t.id]! }))
       .filter(({ b }) => b.taskStatus !== "pending")
     if (conEstado.length === 0) return setError("Seleccioná un estado en al menos una tarea.")
-    if (conEstado.some(({ b }) => b.targetUnitIds.length === 0)) return setError("Seleccioná al menos una unidad por tarea.")
+    if (conEstado.some(({ b }) => b.targetUnitIds.length === 0)) return setError("Seleccioná al menos un local por tarea.")
     setGuardando(true)
     setEstadoDelGuardado("Guardando avance…")
     const envioId = crypto.randomUUID()
@@ -531,11 +532,11 @@ export function CargarAvance({
           <TarjetaDeEleccion
             id="unidades"
             icono={House}
-            titulo="Unidades Funcionales"
-            descripcion="Seleccioná una o más unidades donde se hizo el trabajo"
+            titulo="Locales"
+            descripcion="Seleccioná uno o más locales donde se hizo el trabajo"
           >
             {piso.units.length === 0 ? (
-              <p className="text-body text-ink-muted">No hay unidades configuradas en este nivel.</p>
+              <p className="text-body text-ink-muted">No hay locales configurados en este nivel.</p>
             ) : (
               <div className="flex w-full flex-wrap gap-compact">
                 {piso.units.map((u, i) => (
@@ -554,7 +555,7 @@ export function CargarAvance({
 
         {unidades.length > 0 && rubros.length === 0 ? (
           <p className="rounded-control border border-dashed border-line px-group py-6 text-center text-body text-ink-muted">
-            Todas las tareas de las unidades seleccionadas ya están completadas.
+            Todas las tareas de los locales seleccionados ya están completadas.
           </p>
         ) : null}
 
@@ -592,15 +593,15 @@ export function CargarAvance({
                   </ul>
                 </div>
                 {noCoinciden ? (
-                  <Notice tone="info" title={`Se seleccionaron ${unidades.length} unidades funcionales:`} className="mb-group">
-                    Hay tareas que se pueden cargar juntas y otras que no coinciden. Elegí en cada tarea a qué unidades
+                  <Notice tone="info" title={`Se seleccionaron ${unidades.length} locales:`} className="mb-group">
+                    Hay tareas que se pueden cargar juntas y otras que no coinciden. Elegí en cada tarea a qué locales
                     aplicar el avance.
                   </Notice>
                 ) : null}
 
                 {tareas.length === 0 ? (
                   <p className="text-body text-ink-muted">
-                    No hay tareas disponibles para cargar avance en las unidades seleccionadas.
+                    No hay tareas disponibles para cargar avance en los locales seleccionados.
                   </p>
                 ) : (
                   <AccordionPrimitive.Root
@@ -646,7 +647,7 @@ export function CargarAvance({
                               {unidadesDeLaTarea.length > 0 ? (
                                 <div role="group" aria-labelledby={`unidades-${tarea.id}`} className="flex flex-col gap-compact">
                                   <p id={`unidades-${tarea.id}`} className="text-meta text-ink-muted">
-                                    Unidades a aplicar los cambios
+                                    Locales donde aplicar los cambios
                                   </p>
                                   <div className="flex flex-wrap items-center gap-compact">
                                     {unidadesDeLaTarea.map((unidadId) => {
@@ -763,7 +764,7 @@ export function CargarAvance({
           <Notice tone="info" title="Instrucciones:">
             <ol className="mt-related list-decimal space-y-related pl-5">
               <li>Elegí el nivel donde se hizo el trabajo</li>
-              <li>Elegí las unidades o locales trabajados</li>
+              <li>Elegí los locales trabajados</li>
               <li>Elegí el rubro</li>
               <li>En cada tarea, tocala para abrirla y agregar estado, comentarios y fotos</li>
               <li>Guardá el registro para que se pueda inspeccionar</li>
@@ -810,7 +811,7 @@ export function CargarAvance({
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-body">{t.name}</p>
                       <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-meta text-ink-muted">
-                        Unidades:
+                        Locales:
                         {sortUnitIdsByDisplayOrder(b.targetUnitIds, ordenDeUnidades).map((id) => (
                           <span key={id} className="rounded-compact bg-canvas-track px-1.5 text-ink">
                             {etiquetaDeUnidad[id] ?? id.slice(0, 8)}

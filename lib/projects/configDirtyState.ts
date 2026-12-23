@@ -244,7 +244,7 @@ export function getConfigSaveConfirmMessage(
   const exclusionsChanged = current.exclusions !== snapshot.exclusions
 
   if (exclusionsChanged) {
-    return "Los cambios se verán reflejados en todas las unidades funcionales. ¿Deseás continuar?"
+    return "Los cambios se verán reflejados en todos los locales. ¿Deseás continuar?"
   }
 
   if (floorsChanged && groupsChanged) {
@@ -252,7 +252,7 @@ export function getConfigSaveConfirmMessage(
   }
 
   if (floorsChanged) {
-    return "Se actualizará la estructura del edificio, niveles y unidades. ¿Deseás continuar?"
+    return "Se actualizará la estructura del edificio, niveles y locales. ¿Deseás continuar?"
   }
 
   if (groupsChanged) {

@@ -13,6 +13,7 @@ import { PROJECT_QUERY_GC_MS, PROJECT_QUERY_STALE_MS, projectQueryKeys } from "@
 import { getTrabajoDiarioData, type TrabajoDiarioData } from "@/app/project/[projectId]/trabajo-diario/actions"
 import { TrabajoDiario, TrabajoDiarioCargando, TrabajoDiarioError } from "@/components/obra/TrabajoDiario"
 import { armarTrabajoDiario, type DatosCrudosDeTrabajo } from "@/lib/projects/armarTrabajoDiario"
+import { conLosTildesDeLaCola } from "@/lib/projects/subtareasDeLaCarga"
 import { avisoDeCopia } from "@/components/obra/secciones/avisoDeCopia"
 
 const EMPTY_TRABAJO_DIARIO: TrabajoDiarioData = {
@@ -55,7 +56,7 @@ function TrabajoDiarioConApi({ projectId }: { projectId: string }) {
             rubroGroups: crudos.grupos,
             assignmentsByUnit: crudos.asignaciones,
             entries: conLaCola(crudos.avances, cola),
-            subtasks: crudos.subtareas,
+            subtasks: crudos.subtareas && conLosTildesDeLaCola(crudos.subtareas, cola),
           } satisfies DatosCrudosDeTrabajo)
         : null,
     [crudos, cola],

@@ -72,7 +72,7 @@ function mapSupabaseError(err: unknown, fallback: string): string {
       : null
 
   if (code === "23505") {
-    return "Ya existe otra unidad con ese código en el proyecto."
+    return "Ya existe otro local con ese código en el proyecto."
   }
 
   if (err instanceof Error && err.message) return err.message
@@ -191,10 +191,10 @@ async function assertRemovableUnits(
   ]
 
   if (blockedLabels.length === 1) {
-    return `No se puede eliminar la unidad "${blockedLabels[0]}" porque ya tiene avances registrados.`
+    return `No se puede eliminar el local "${blockedLabels[0]}" porque ya tiene avances registrados.`
   }
 
-  return `No se pueden eliminar estas unidades porque ya tienen avances registrados: ${blockedLabels.join(", ")}.`
+  return `No se pueden eliminar estos locales porque ya tienen avances registrados: ${blockedLabels.join(", ")}.`
 }
 
 async function assertRemovableFloors(
@@ -266,7 +266,7 @@ function resolveUnitTypeId(
     unitTypeMap.get("Otro") ??
     unitTypeMap.get("Departamento")
   if (!unitTypeId) {
-    throw new Error(`Tipo de unidad "${normalized}" no encontrado`)
+    throw new Error(`Tipo de local "${normalized}" no encontrado`)
   }
   return unitTypeId
 }
@@ -429,11 +429,11 @@ async function upsertUnits(
       .select("id")
 
     if (insertError || !insertedUnits) {
-      throw insertError ?? new Error("Error al crear unidades")
+      throw insertError ?? new Error("Error al crear los locales")
     }
 
     if (insertedUnits.length !== inserts.length) {
-      throw new Error("Error al crear unidades")
+      throw new Error("Error al crear los locales")
     }
 
     for (let index = 0; index < inserts.length; index++) {
@@ -488,7 +488,7 @@ export async function syncProjectStructure(
 
     if (unitTypesError) throw unitTypesError
     if (!unitTypes || unitTypes.length === 0) {
-      return { ok: false, error: "No se encontraron tipos de unidades en la BD" }
+      return { ok: false, error: "No se encontraron tipos de locales en la BD" }
     }
 
     const unitTypeMap = new Map(unitTypes.map((ut) => [ut.label, ut.id]))

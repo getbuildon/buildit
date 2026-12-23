@@ -51,7 +51,7 @@ export function ConfirmDialog({
         <AlertDialogPrimitive.Content className="fixed top-1/2 left-1/2 z-(--z-modal) flex w-[calc(100%-2*var(--space-group))] max-w-dialog-narrow -translate-1/2 flex-col gap-block rounded-surface border border-line bg-canvas-overlay p-block text-ink shadow-modal data-[state=open]:animate-enter">
           <div className="flex flex-col gap-compact">
             <AlertDialogPrimitive.Title className="text-heading">{title}</AlertDialogPrimitive.Title>
-            <AlertDialogPrimitive.Description className="text-body text-ink-muted">{description}</AlertDialogPrimitive.Description>
+            <AlertDialogPrimitive.Description className="text-body text-ink-soft">{description}</AlertDialogPrimitive.Description>
           </div>
           <div className="flex flex-col-reverse gap-snug sm:flex-row sm:justify-end">
             <AlertDialogPrimitive.Cancel asChild>

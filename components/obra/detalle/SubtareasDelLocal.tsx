@@ -56,6 +56,12 @@ export function useSubtareasDelLocal({ projectId, unitId, taskId }: { projectId:
         if (item.tipo === "subtareas") {
           return (item as SubtareasEnCola).tildes.filter((t) => t.unidadId === unitId && t.tareaId === tarea)
         }
+        if (item.tipo === "avance") {
+          return (item as AvanceEnCola).tareas
+            .filter((t) => t.tareaId === tarea)
+            .flatMap((t) => t.unidades.filter((u) => u.unidadId === unitId).flatMap((u) => u.subtareas ?? []))
+            .map((s) => ({ ...s, unidadId: unitId, tareaId: tarea }))
+        }
         if (item.tipo !== "cambio") return []
         const t = (item as AvanceEnCola).tareas[0]
         if (!t || t.tareaId !== tarea || t.unidades[0]?.unidadId !== unitId) return []

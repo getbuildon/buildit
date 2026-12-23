@@ -52,7 +52,7 @@ async function uploadUnitAsset(
     .eq("project_id", projectId)
 
   if (updateError) {
-    return { ok: false, error: `No se pudo guardar el archivo de la unidad: ${updateError.message}` }
+    return { ok: false, error: `No se pudo guardar el archivo del local: ${updateError.message}` }
   }
 
   return { ok: true, publicUrl }
@@ -109,7 +109,7 @@ async function clearUnitAsset(
     .eq("project_id", projectId)
 
   if (updateError) {
-    return { ok: false, error: `No se pudo quitar el archivo de la unidad: ${updateError.message}` }
+    return { ok: false, error: `No se pudo quitar el archivo del local: ${updateError.message}` }
   }
 
   return { ok: true }

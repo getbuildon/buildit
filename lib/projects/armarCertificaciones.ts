@@ -64,7 +64,7 @@ export function armarCertificaciones(
     const floorUnits = [...(unitsByFloor.get(floor.id) ?? [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
     floorUnits.forEach((unit, index) => {
       const unitCode = getUnitPillLabel({ name: floor.name, identifier: floor.identifier }, { id: unit.id, code: unit.code }, index + 1)
-      unitIndexById.set(unit.id, { floorName: floor.name, unitLabel: unitCode === "—" ? "—" : `Unidad ${unitCode}` })
+      unitIndexById.set(unit.id, { floorName: floor.name, unitLabel: unitCode === "—" ? "—" : `Local ${unitCode}` })
     })
   }
 

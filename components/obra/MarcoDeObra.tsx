@@ -1,14 +1,13 @@
 "use client"
 
 import Link from "next/link"
-import { abrirAyuda } from "@/components/ayuda/abrirAyuda"
+import { BotonDeAyuda } from "@/components/ayuda/BotonDeAyuda"
 import { usePathname, useRouter } from "next/navigation"
 import {
   BadgeCheck,
   Building2,
   CheckCircle2,
   ChevronsUpDown,
-  CircleHelp,
   ClipboardList,
   Contact,
   Globe,
@@ -79,12 +78,18 @@ const ICONOS: Record<ProjectNavIconId, LucideIcon> = {
 /** Cómo se llama cada sección en el menú (la propuesta renombra dos). */
 const ETIQUETAS: Partial<Record<string, string>> = { "": "Resumen", "trabajo-diario": "Trabajo diario", "portal-clientes": "Portal de clientes", "mi-unidad": "Mi unidad" }
 
-/** Los grupos del menú, en orden. Lo que no figura va al primero. */
+/** Los grupos del menú y sus secciones, en el orden en que se ven. Lo que no figura va al primero. */
 const GRUPOS: { titulo?: string; secciones: string[] }[] = [
-  { secciones: ["", "mi-unidad", "trabajo-diario", "certificaciones"] },
+  { secciones: ["", "mi-unidad"] },
+  { titulo: "Obra", secciones: ["trabajo-diario", "certificaciones", "portal-clientes", "configuracion"] },
   { titulo: "Personas", secciones: ["equipo", "clientes"] },
-  { titulo: "Obra", secciones: ["portal-clientes", "configuracion"] },
 ]
+
+/** Dónde va una sección dentro de su grupo; las que no figuran, al final. */
+const posicion = (secciones: string[], segmento: string) => {
+  const i = secciones.indexOf(segmento)
+  return i < 0 ? secciones.length : i
+}
 
 export type OtraObra = { id: string; nombre: string }
 
@@ -203,15 +208,6 @@ function MenuDelUsuario({ project, userProfile, alNavegar }: DatosDelMarco & { a
         >
           Mi perfil
         </MenuItem>
-        <MenuItem
-          icon={CircleHelp}
-          onSelect={() => {
-            alNavegar?.()
-            abrirAyuda()
-          }}
-        >
-          Ayuda
-        </MenuItem>
         <MenuSeparator />
         <OpcionesDeTema mantenerAbierto />
         <MenuSeparator />
@@ -232,12 +228,15 @@ function Secciones({ projectId, alNavegar }: { projectId: string; alNavegar?: ()
   const { user } = useAuth()
   // Un punto al lado de la sección donde quedaron cambios sin guardar (lib/borradores.ts).
   const sinGuardar = {
+    "trabajo-diario": useHayBorrador(user?.id ?? "", "avance", projectId),
     configuracion: useHayBorrador(user?.id ?? "", "configuracion", projectId),
     "portal-clientes": useHayBorrador(user?.id ?? "", "portal", projectId),
   } as Partial<Record<string, boolean>>
   const grupos = GRUPOS.map((grupo, indice) => ({
     titulo: grupo.titulo,
-    items: items.filter((item) => (indice === 0 ? !GRUPOS.slice(1).some((g) => g.secciones.includes(item.segment)) : grupo.secciones.includes(item.segment))),
+    items: items
+      .filter((item) => (indice === 0 ? !GRUPOS.slice(1).some((g) => g.secciones.includes(item.segment)) : grupo.secciones.includes(item.segment)))
+      .sort((a, b) => posicion(grupo.secciones, a.segment) - posicion(grupo.secciones, b.segment)),
   })).filter((grupo) => grupo.items.length > 0)
 
   return grupos.map((grupo, indice) => (
@@ -278,6 +277,10 @@ function MenuLateral({ alNavegar, ...datos }: DatosDelMarco & { alNavegar?: () =
       className="h-full"
     >
       <Secciones projectId={datos.project.projectId} alNavegar={alNavegar} />
+      {/* Al pie de las secciones, justo arriba de la línea que separa a la persona. */}
+      <div className="mt-auto">
+        <BotonDeAyuda antes={alNavegar} />
+      </div>
     </Sidebar>
   )
 }

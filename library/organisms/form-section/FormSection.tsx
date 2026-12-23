@@ -18,7 +18,7 @@ export function FormSection({ title, description, children, className }: FormSec
     <section className={cn("grid gap-group border-b border-line py-block last:border-b-0 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-block", className)}>
       <div className="flex flex-col gap-related">
         <h2 className="text-section">{title}</h2>
-        {description ? <p className="text-body text-ink-muted">{description}</p> : null}
+        {description ? <p className="text-body text-ink-soft">{description}</p> : null}
       </div>
       <div className="flex max-w-reading flex-col gap-group">{children}</div>
     </section>

@@ -70,6 +70,14 @@ export function ListaDeNiveles({
       aria-label="Niveles del edificio"
       className="flex min-w-0 flex-col gap-compact"
     >
+      {/* Arriba, como el piso nuevo: así no hay que bajar hasta el final de la lista. */}
+      <button
+        type="button"
+        onClick={onAdd}
+        className="focus-ring motion-color flex h-control-compact shrink-0 cursor-pointer items-center justify-center gap-compact rounded-control border border-dashed border-line-strong px-snug text-label text-ink-muted hover:border-action hover:text-action-text"
+      >
+        <Icon icon={Plus} size="sm" /> Nuevo nivel
+      </button>
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
@@ -93,13 +101,6 @@ export function ListaDeNiveles({
           </ol>
         </SortableContext>
       </DndContext>
-      <button
-        type="button"
-        onClick={onAdd}
-        className="focus-ring motion-color flex h-control-compact shrink-0 cursor-pointer items-center justify-center gap-compact rounded-control border border-dashed border-line-strong px-snug text-label text-ink-muted hover:border-action hover:text-action-text"
-      >
-        <Icon icon={Plus} size="sm" /> Nuevo nivel
-      </button>
     </nav>
   );
 }

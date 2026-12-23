@@ -71,7 +71,7 @@ export function armarDetalleDeTrabajo(crudos: CrudosDelDetalle): TrabajoDiarioTa
   let unitLabel = "—"
   if (crudos.unidadesDelPiso) {
     const codigo = getUnitLabelInFloor(crudos.unidadesDelPiso, avance.unit_id)
-    unitLabel = codigo === "—" ? "—" : `Unidad ${codigo}`
+    unitLabel = codigo === "—" ? "—" : `Local ${codigo}`
   }
 
   const deAvances: TrabajoDiarioTaskHistoryItem[] = crudos.historial.map((fila) => {

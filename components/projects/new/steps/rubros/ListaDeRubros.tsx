@@ -192,8 +192,9 @@ function Grupo({
       data-new-item-id={group.id}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        "relative flex flex-col gap-related rounded-control",
-        isDragging && "z-20 bg-canvas shadow-overlay",
+        // El grupo es una tarjeta; sus rubros, tarjetas más chicas adentro.
+        "relative flex flex-col gap-snug rounded-surface border border-line bg-canvas-sunken p-compact",
+        isDragging && "z-20 shadow-overlay",
         newItemHighlightClass(isHighlighted(group.id)),
       )}
     >
@@ -218,9 +219,13 @@ function Grupo({
           />
         ) : (
           <>
-            <p className="min-w-0 flex-1 truncate text-meta font-medium text-ink-muted">
-              <span className="tabular-nums">{numero}.</span> {nombre}
+            <p className="min-w-0 flex-1 truncate text-label text-ink">
+              <span className="mr-related tabular-nums text-ink-muted">{numero}.</span>
+              {nombre}
             </p>
+            <span className="shrink-0 text-meta tabular-nums text-ink-muted">
+              {group.rubros.length} {group.rubros.length === 1 ? "rubro" : "rubros"}
+            </span>
             <Menu>
               <MenuTrigger asChild>
                 <IconButton icon={MoreHorizontal} label={`Más acciones del grupo ${nombre}`} size="compact" />
@@ -240,7 +245,7 @@ function Grupo({
 
       <SortableContext items={group.rubros.map((rubro) => rubro.id)} strategy={verticalListSortingStrategy}>
         {group.rubros.length === 0 ? (
-          <p className="rounded-control border border-dashed border-line px-related py-related text-meta text-ink-subtle">
+          <p className="rounded-control border border-dashed border-line-strong bg-canvas-raised px-snug py-snug text-meta text-ink-subtle">
             Sin rubros todavía. Podés soltar uno acá.
           </p>
         ) : (

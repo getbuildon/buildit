@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic"
 import NextLink from "next/link"
 import { useMemo, useState, type MouseEvent } from "react"
-import { AlertTriangle, CheckCircle2, ClipboardCheck, Plus, TrendingUp } from "lucide-react"
+import { AlertTriangle, CheckCircle2, ClipboardCheck, TrendingUp } from "lucide-react"
 
 import { cn } from "@/library/lib/cn"
 import { Button } from "@/library/atoms/button/Button"
@@ -25,12 +25,13 @@ import { getUnitTypeIcon } from "@/lib/projects/unitTypeIcons"
 import { getUnitDashboardLabel } from "@/lib/projects/unitTypes"
 import { isUnitProgressComplete } from "@/lib/projects/dashboardProgress"
 import { projectHref } from "@/lib/project/routes"
+import { irASeccion } from "@/lib/dom/irASeccion"
 import { useProjectNavigation } from "@/components/project-shell/ProjectNavigationContext"
 import { useProjectPermission } from "@/components/project-shell/ProjectAccessProvider"
 
 /**
  * El Resumen de la obra armado con la librería BuildOn: es «Pantallas/Obra/Resumen ·
- * Propuesta» del catálogo con los datos de verdad. Título con «Cargar avance», cuatro
+ * Propuesta» del catálogo con los datos de verdad. Título, cuatro
  * indicadores, las unidades que necesitan atención y el avance por piso en lista o como
  * edificio. La curva de avance sale de las fechas de inicio y fin de la obra (no hay
  * cronograma por rubro); sin fechas no se muestra. Usa solo los datos que ya trae el resumen.
@@ -66,6 +67,13 @@ function useIr() {
   }
 }
 
+/**
+ * Partes del Resumen apagadas por ahora. Para volver a mostrarlas, poner en true.
+ * (La curva necesita además que la obra tenga fechas de inicio y fin.)
+ */
+const MOSTRAR_CURVA_DE_AVANCE = false
+const MOSTRAR_NECESITA_ATENCION = false
+
 /* ------------------------------------------------------------------ Curva de avance */
 
 // La librería de gráficos baja aparte: el resto del Resumen no la espera.
@@ -86,9 +94,7 @@ function CurvaDeAvance({ curva, real }: { curva: DashboardCurve; real: number })
       <CardBody>
         <GraficoDeCurva curva={curva} />
       </CardBody>
-      <CardFooter className="mt-auto text-meta text-ink-muted">
-        El plan reparte la obra entre su fecha de inicio y la de fin.
-      </CardFooter>
+      <CardFooter className="mt-auto text-meta text-ink-muted">El plan reparte la obra entre su fecha de inicio y la de fin.</CardFooter>
     </Card>
   )
 }
@@ -111,11 +117,7 @@ function NecesitaAtencion({
   const trabajo = projectHref(projectId, "trabajo-diario")
   return (
     <Card id="atencion" className="h-full scroll-mt-block">
-      <CardHeader
-        as="h2"
-        title="Necesita atención"
-        description={`${cantidad(unidades.length, "unidad", "unidades")} con tareas bloqueadas`}
-      />
+      <CardHeader as="h2" title="Necesita atención" description={`${cantidad(unidades.length, "local", "locales")} con tareas bloqueadas`} />
       <CardBody className={cn("pt-0", angosta && "max-h-72 overflow-y-auto")}>
         <ul className={cn("grid gap-x-block gap-y-snug sm:grid-cols-2", angosta ? "lg:grid-cols-1" : "lg:grid-cols-3")}>
           {unidades.map((unit) => {
@@ -153,10 +155,19 @@ function NecesitaAtencion({
 
 /* ------------------------------------------------------------------ Avance por piso */
 
-function AvancePorPiso({ projectId, floors }: { projectId: string; floors: DashboardFloor[] }) {
+function AvancePorPiso({
+  projectId,
+  floors,
+  filtro,
+  onFiltroChange: setFiltro,
+}: {
+  projectId: string
+  floors: DashboardFloor[]
+  filtro: string
+  onFiltroChange: (filtro: string) => void
+}) {
   const ir = useIr()
   const [vista, setVista] = useState("lista")
-  const [filtro, setFiltro] = useState("todos")
   const [abiertos, setAbiertos] = useState<string[]>([])
 
   const conProblemas = floors.filter((floor) => floor.units.some((unit) => unit.hasBlockedTasks))
@@ -182,26 +193,28 @@ function AvancePorPiso({ projectId, floors }: { projectId: string; floors: Dashb
             ]}
           />
           {conProblemas.length > 0 ? (
-            <Segmented
-              size="compact"
-              label="Qué pisos mostrar"
-              value={filtro}
-              onValueChange={setFiltro}
-              options={[
-                { value: "todos", label: "Todos", count: floors.length },
-                { value: "problemas", label: "Con problemas", count: conProblemas.length },
-              ]}
-            />
+            <span id="pisos-filtro" className="scroll-mt-block">
+              <Segmented
+                size="compact"
+                label="Qué pisos mostrar"
+                value={filtro}
+                onValueChange={setFiltro}
+                options={[
+                  { value: "todos", label: "Todos", count: floors.length },
+                  { value: "problemas", label: "Con problemas", count: conProblemas.length },
+                ]}
+              />
+            </span>
           ) : null}
-          {vista === "lista" ? (
-            <Button
-              variant="ghost"
-              size="compact"
-              onClick={() => setAbiertos(todosAbiertos ? [] : visibles.map((floor) => floor.id))}
-            >
-              {todosAbiertos ? "Cerrar todos" : "Abrir todos"}
-            </Button>
-          ) : null}
+          {/* Siempre está, así la barra no salta al cambiar de vista; en Edificio no aplica y queda deshabilitado. */}
+          <Button
+            variant="ghost"
+            size="compact"
+            disabled={vista !== "lista"}
+            onClick={() => setAbiertos(todosAbiertos ? [] : visibles.map((floor) => floor.id))}
+          >
+            {todosAbiertos ? "Cerrar todos" : "Abrir todos"}
+          </Button>
         </div>
       </div>
 
@@ -261,7 +274,8 @@ function AvancePorPiso({ projectId, floors }: { projectId: string; floors: Dashb
 
 export function ResumenDeObra({ project, dashboard, aviso }: ResumenDeObraProps) {
   const { floors, stats, curve } = dashboard
-  const { navigate } = useProjectNavigation()
+  // «Ver cuáles» cambia el filtro de «Avance por piso» a «Con problemas».
+  const [filtroDePisos, setFiltroDePisos] = useState("todos")
   const puedeCargar = useProjectPermission("loadProgress")
 
   const bloqueadas = useMemo<UnidadConPiso[]>(
@@ -293,14 +307,7 @@ export function ResumenDeObra({ project, dashboard, aviso }: ResumenDeObraProps)
 
       <PageHeader
         title={project.name}
-        description={`${cantidad(stats.totalFloors, "nivel", "niveles")} · ${cantidad(stats.totalUnits, "unidad", "unidades")}`}
-        actions={
-          puedeCargar ? (
-            <Button onClick={() => navigate(`${projectHref(project.id, "trabajo-diario")}?cargar=1`)}>
-              <Icon icon={Plus} /> Cargar avance
-            </Button>
-          ) : null
-        }
+        description={`${cantidad(stats.totalFloors, "nivel", "niveles")} · ${cantidad(stats.totalUnits, "local", "locales")}`}
       />
 
       <MetricStrip>
@@ -309,10 +316,10 @@ export function ResumenDeObra({ project, dashboard, aviso }: ResumenDeObraProps)
           icon={TrendingUp}
           value={formatPercent(stats.generalProgress)}
           progress={{ value: stats.generalProgress, tone: "stage" }}
-          hint="Promedio de todas las unidades"
+          hint="Promedio de todos los locales"
         />
         <MetricCard
-          label="Unidades terminadas"
+          label="Locales terminados"
           icon={CheckCircle2}
           value={`${stats.completedUnits} de ${stats.totalUnits}`}
           progress={{
@@ -325,9 +332,7 @@ export function ResumenDeObra({ project, dashboard, aviso }: ResumenDeObraProps)
           icon={ClipboardCheck}
           value={String(stats.certifiedTasks)}
           delta={
-            stats.certifiedTasksThisWeek > 0
-              ? { value: String(stats.certifiedTasksThisWeek), direction: "up", good: true, label: "esta semana" }
-              : undefined
+            stats.certifiedTasksThisWeek > 0 ? { value: String(stats.certifiedTasksThisWeek), direction: "up", good: true, label: "esta semana" } : undefined
           }
           hint={stats.certifiedTasksThisWeek > 0 ? undefined : "Ninguna esta semana"}
         />
@@ -337,30 +342,43 @@ export function ResumenDeObra({ project, dashboard, aviso }: ResumenDeObraProps)
           value={stats.blockedTasks == null ? "—" : String(stats.blockedTasks)}
           hint={
             bloqueadas.length > 0 ? (
-              <Link href="#atencion" tone="ink">
+              <Link
+                href="#pisos-filtro"
+                tone="ink"
+                onClick={(event) => {
+                  event.preventDefault()
+                  setFiltroDePisos("problemas")
+                  irASeccion("pisos-filtro", { resaltar: '[data-state="on"]' })
+                }}
+              >
                 Ver cuáles
               </Link>
             ) : (
-              "Ninguna unidad trabada"
+              "Ningún local trabado"
             )
           }
         />
       </MetricStrip>
 
-      {curve && bloqueadas.length > 0 ? (
-        <div className="grid gap-block lg:grid-cols-3">
-          <div className="min-w-0 lg:col-span-2">
-            <CurvaDeAvance curva={curve} real={stats.generalProgress} />
-          </div>
-          <NecesitaAtencion projectId={project.id} unidades={bloqueadas} verTrabajo={puedeCargar} angosta />
-        </div>
-      ) : curve ? (
-        <CurvaDeAvance curva={curve} real={stats.generalProgress} />
-      ) : bloqueadas.length > 0 ? (
-        <NecesitaAtencion projectId={project.id} unidades={bloqueadas} verTrabajo={puedeCargar} />
-      ) : null}
+      {(() => {
+        const conCurva = MOSTRAR_CURVA_DE_AVANCE && curve
+        const conAtencion = MOSTRAR_NECESITA_ATENCION && bloqueadas.length > 0
+        if (conCurva && conAtencion) {
+          return (
+            <div className="grid gap-block lg:grid-cols-3">
+              <div className="min-w-0 lg:col-span-2">
+                <CurvaDeAvance curva={curve} real={stats.generalProgress} />
+              </div>
+              <NecesitaAtencion projectId={project.id} unidades={bloqueadas} verTrabajo={puedeCargar} angosta />
+            </div>
+          )
+        }
+        if (conCurva) return <CurvaDeAvance curva={curve} real={stats.generalProgress} />
+        if (conAtencion) return <NecesitaAtencion projectId={project.id} unidades={bloqueadas} verTrabajo={puedeCargar} />
+        return null
+      })()}
 
-      {floors.length > 0 ? <AvancePorPiso projectId={project.id} floors={floors} /> : null}
+      {floors.length > 0 ? <AvancePorPiso projectId={project.id} floors={floors} filtro={filtroDePisos} onFiltroChange={setFiltroDePisos} /> : null}
     </div>
   )
 }

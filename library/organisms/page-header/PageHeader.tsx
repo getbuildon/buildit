@@ -37,7 +37,7 @@ export function PageHeader({ title, description, icon, back, actions, meta, tabs
             {icon ? <Icon icon={icon} size="lg" className="text-fn-info" /> : null}
             <h1 className="text-title">{title}</h1>
           </div>
-          {description ? <p className="max-w-reading text-body text-ink-muted">{description}</p> : null}
+          {description ? <p className="max-w-reading text-reading text-ink-soft">{description}</p> : null}
           {meta ? <div className="flex flex-wrap items-center gap-compact">{meta}</div> : null}
         </div>
         {actions ? <div className="flex shrink-0 flex-wrap gap-snug">{actions}</div> : null}

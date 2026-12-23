@@ -45,7 +45,7 @@ export function CardHeader({ title, description, action, as: Heading = "h3", cla
     <div className={cn("flex items-start gap-snug px-group pt-group", className)}>
       <div className="flex min-w-0 flex-1 flex-col gap-related">
         <Heading className="text-section">{title}</Heading>
-        {description ? <p className="text-meta text-ink-muted">{description}</p> : null}
+        {description ? <p className="text-meta text-ink-soft">{description}</p> : null}
       </div>
       {action ? <div className="-mt-related -mr-compact shrink-0">{action}</div> : null}
     </div>

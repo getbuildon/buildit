@@ -2,9 +2,9 @@
 
 import { useQueryClient } from "@tanstack/react-query"
 import { endOfDay, endOfMonth, startOfDay, startOfMonth } from "date-fns"
-import { AlertTriangle, ClipboardList, CloudOff, Eye, ListChecks, ListFilter, MapPin, Plus, Search, X } from "lucide-react"
+import { AlertTriangle, CalendarDays, ClipboardList, CloudOff, Eye, ListChecks, ListFilter, MapPin, Plus, Search, X } from "lucide-react"
 import type { DateRange } from "react-day-picker"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
 
 import { Badge, type BadgeProps } from "@/library/atoms/badge/Badge"
@@ -20,14 +20,18 @@ import { DataTable, type DataTableColumn } from "@/library/organisms/data-table/
 import { PageHeader } from "@/library/organisms/page-header/PageHeader"
 
 import { CargarAvance } from "@/components/obra/CargarAvance"
+import { CargarAvancePropuesta, type AccionesDeLaCarga } from "@/components/obra/CargarAvancePropuesta"
+import { InterruptorDeDiseno, useDisenoAnterior } from "@/components/obra/InterruptorDeDiseno"
 import { DetalleDeTrabajo } from "@/components/obra/DetalleDeTrabajo"
 import type {
   TrabajoDiarioData,
   TrabajoDiarioTask,
   TrabajoDiarioTaskStatus,
 } from "@/app/project/[projectId]/trabajo-diario/actions"
+import { useAuth } from "@/context/AuthContextSupabase"
 import { useToast } from "@/components/ui/toast"
 import { descartarDeLaCola } from "@/lib/api/cola"
+import { useHayBorrador } from "@/lib/borradores"
 import type { Pendiente } from "@/lib/projects/colaDeTrabajo"
 import { formatArgentinaTodayLabel } from "@/lib/datetime/argentinaDateTime"
 import { invalidateProjectProgress } from "@/lib/project/invalidateProjectQueries"
@@ -245,8 +249,8 @@ function TrabajosCargados({
             value={ubicacion}
             onValueChange={setUbicacion}
             placeholder="Toda la obra"
-            searchPlaceholder="Buscar nivel o unidad"
-            emptyText="No hay niveles ni unidades con ese nombre."
+            searchPlaceholder="Buscar nivel o local"
+            emptyText="No hay niveles ni locales con ese nombre."
             aria-label="Ubicación"
             icon={MapPin}
             className="w-full"
@@ -314,7 +318,9 @@ export function TrabajoDiario({ projectId, data, aviso, pendientes }: TrabajoDia
   const queryClient = useQueryClient()
   // Desde el Resumen, «Cargar avance» llega con ?cargar=1 y abre la carga directo.
   const searchParams = useSearchParams()
-  const [cargando, setCargando] = useState(() => searchParams.get("cargar") === "1")
+  // null: todavía no se sabe si quedó una carga a medio hacer (hace falta saber quién es).
+  const [abierta, setCargando] = useState<boolean | null>(() => (searchParams.get("cargar") === "1" ? true : null))
+  const cargando = abierta === true
   useEffect(() => {
     if (!searchParams.has("cargar")) return
     const url = new URL(window.location.href)
@@ -325,6 +331,13 @@ export function TrabajoDiario({ projectId, data, aviso, pendientes }: TrabajoDia
   const [detalleAbierto, setDetalleAbierto] = useState(false)
 
   const salirDeCargar = () => setCargando(false)
+  // Diseño anterior o propuesta de la carga, mientras el cliente valida (ver InterruptorDeDiseno).
+  const disenoAnterior = useDisenoAnterior()
+  // Al volver con una carga a medio hacer, se abre sola donde quedó. Se decide una vez, al entrar.
+  const { user } = useAuth()
+  const hayBorrador = useHayBorrador(user?.id ?? "", "avance", projectId)
+  if (abierta === null && user) setCargando(hayBorrador && !disenoAnterior)
+  const carga = useRef<AccionesDeLaCarga>(null)
 
   return (
     <div className={ENVOLTORIO}>
@@ -334,11 +347,16 @@ export function TrabajoDiario({ projectId, data, aviso, pendientes }: TrabajoDia
         </p>
       ) : null}
       <PageHeader
-        title="Trabajo diario"
-        description={`Lo que cargó el equipo en la obra. Hoy es ${formatArgentinaTodayLabel().toLowerCase()}.`}
+        title="Trabajo Diario"
+        description={
+          <span className="flex items-center gap-compact">
+            <Icon icon={CalendarDays} />
+            {formatArgentinaTodayLabel()}
+          </span>
+        }
         actions={
           cargando ? (
-            <Button variant="outline" onClick={salirDeCargar}>
+            <Button variant="outline" onClick={() => (carga.current ? carga.current.pedirCancelar() : salirDeCargar())}>
               <Icon icon={X} /> Cancelar
             </Button>
           ) : (
@@ -350,21 +368,43 @@ export function TrabajoDiario({ projectId, data, aviso, pendientes }: TrabajoDia
       />
 
       {cargando ? (
-        <CargarAvance
-          projectId={projectId}
-          floors={data.floors}
-          rubroGroups={data.rubroGroups}
-          assignmentsByUnit={data.assignmentsByUnit}
-          loadedUnitTaskKeys={data.loadedUnitTaskKeys}
-          unitTaskStatuses={data.unitTaskStatuses}
-          subtareas={data.subtareas}
-          onClose={salirDeCargar}
-          onSaved={(resultado) => {
-            salirDeCargar()
-            if (resultado?.enCola) toast.success("Guardado en este dispositivo. Se envía solo cuando vuelva la señal.")
-            else toast.success("Trabajo diario registrado exitosamente")
-          }}
-        />
+        <div className="flex flex-col gap-group">
+          {disenoAnterior ? (
+            <CargarAvance
+              projectId={projectId}
+              floors={data.floors}
+              rubroGroups={data.rubroGroups}
+              assignmentsByUnit={data.assignmentsByUnit}
+              loadedUnitTaskKeys={data.loadedUnitTaskKeys}
+              unitTaskStatuses={data.unitTaskStatuses}
+              subtareas={data.subtareas}
+              onClose={salirDeCargar}
+              onSaved={(resultado) => {
+                salirDeCargar()
+                if (resultado?.enCola) toast.success("Guardado en este dispositivo. Se envía solo cuando vuelva la señal.")
+                else toast.success("Trabajo diario registrado exitosamente")
+              }}
+            />
+          ) : (
+            <CargarAvancePropuesta
+              ref={carga}
+              projectId={projectId}
+              floors={data.floors}
+              rubroGroups={data.rubroGroups}
+              assignmentsByUnit={data.assignmentsByUnit}
+              loadedUnitTaskKeys={data.loadedUnitTaskKeys}
+              unitTaskStatuses={data.unitTaskStatuses}
+              subtareas={data.subtareas}
+              onClose={salirDeCargar}
+              onSaved={(resultado) => {
+                salirDeCargar()
+                if (resultado?.enCola) toast.success("Guardado en este dispositivo. Se envía solo cuando vuelva la señal.")
+                else toast.success("Trabajo diario registrado exitosamente")
+              }}
+            />
+          )}
+          <InterruptorDeDiseno />
+        </div>
       ) : (
         <TrabajosCargados
           data={data}

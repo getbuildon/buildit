@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { estaEnProceso, ultimoEstadoPorPar } from "@/lib/projects/reglasDeSubtareas"
+import type { SubtareasDeLaObra } from "@/lib/projects/subtareasDeLaCarga"
 import { todasLasFilas } from "@/lib/projects/todasLasFilas"
 
 /**
@@ -99,24 +100,51 @@ export async function guardarTildesDeSubtareas(
   return { ok: true }
 }
 
-/** «3 de 5»: cuántas subtareas tiene cada tarea y cuántas hechas por (local, tarea). */
-export type ConteosDeSubtareas = { totales: Record<string, number>; hechas: Record<string, number> }
-
-export async function cargarConteosDeSubtareas(supabase: SupabaseClient, obra: string): Promise<ConteosDeSubtareas> {
-  const [subtareas, hechas] = await Promise.all([
-    todasLasFilas<{ task_id: string }>(
-      (d, h) => supabase.from("rubro_subtasks").select("task_id").eq("project_id", obra).order("id").range(d, h),
-      "No se pudieron leer las subtareas.",
+/** Conteos, nombres y cuáles están hechas (espejo de subtareasDeLaObra del servidor de datos). */
+export async function cargarSubtareasDeLaObra(supabase: SupabaseClient, obra: string): Promise<SubtareasDeLaObra> {
+  const error = "No se pudieron leer las subtareas."
+  const [subtareas, conteos] = await Promise.all([
+    todasLasFilas<{ id: string; task_id: string; name: string }>(
+      (d, h) =>
+        supabase.from("rubro_subtasks").select("id, task_id, name").eq("project_id", obra).order("sort_order").order("id").range(d, h),
+      error,
     ),
     todasLasFilas<{ unit_id: string; task_id: string; completed: number }>(
-      (d, h) =>
-        supabase.rpc("subtask_counts", { p_project_id: obra }).order("unit_id").order("task_id").range(d, h),
-      "No se pudieron leer las subtareas.",
+      (d, h) => supabase.rpc("subtask_counts", { p_project_id: obra }).order("unit_id").order("task_id").range(d, h),
+      error,
     ),
   ])
   const totales: Record<string, number> = {}
-  for (const s of subtareas) totales[s.task_id] = (totales[s.task_id] ?? 0) + 1
-  const porPar: Record<string, number> = {}
-  for (const fila of hechas) if (fila.completed > 0) porPar[`${fila.unit_id}:${fila.task_id}`] = fila.completed
-  return { totales, hechas: porPar }
+  const lista: Record<string, { id: string; name: string }[]> = {}
+  for (const s of subtareas) {
+    totales[s.task_id] = (totales[s.task_id] ?? 0) + 1
+    ;(lista[s.task_id] ??= []).push({ id: s.id, name: s.name })
+  }
+  const hechas: Record<string, number> = {}
+  const aMedias = new Set<string>()
+  for (const fila of conteos) {
+    if (fila.completed === 0) continue
+    const par = `${fila.unit_id}:${fila.task_id}`
+    hechas[par] = fila.completed
+    if (fila.completed < (totales[fila.task_id] ?? 0)) aMedias.add(par)
+  }
+  const marcadas: Record<string, string[]> = {}
+  if (aMedias.size > 0) {
+    const tildes = await todasLasFilas<{ unit_id: string; task_id: string; subtask_id: string }>(
+      (d, h) =>
+        supabase
+          .rpc("latest_subtask_entries", { p_project_id: obra })
+          .select("unit_id, task_id, subtask_id")
+          .eq("progress_state", "completed")
+          .order("unit_id")
+          .order("subtask_id")
+          .range(d, h),
+      error,
+    )
+    for (const t of tildes) {
+      const par = `${t.unit_id}:${t.task_id}`
+      if (aMedias.has(par)) (marcadas[par] ??= []).push(t.subtask_id)
+    }
+  }
+  return { totales, hechas, lista, marcadas }
 }

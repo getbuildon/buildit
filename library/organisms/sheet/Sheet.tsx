@@ -47,7 +47,7 @@ export function SheetContent({ title, description, side = "right", footer, hideH
           <header className="flex items-start gap-snug border-b border-line p-group">
             <div className="flex min-w-0 flex-1 flex-col gap-related">
               <DialogPrimitive.Title className="text-heading">{title}</DialogPrimitive.Title>
-              {description ? <DialogPrimitive.Description className="text-body text-ink-muted">{description}</DialogPrimitive.Description> : null}
+              {description ? <DialogPrimitive.Description className="text-body text-ink-soft">{description}</DialogPrimitive.Description> : null}
             </div>
             <DialogPrimitive.Close asChild>
               <IconButton icon={X} label="Cerrar" size="compact" tooltip={false} className="-mt-related -mr-compact" />

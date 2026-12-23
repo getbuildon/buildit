@@ -66,7 +66,7 @@ export function MetricCard({ label, value, icon, delta, progress, hint, variant 
   }
   return (
     <div className={cn("flex flex-col gap-snug rounded-surface border border-line bg-canvas-raised p-group", className)}>
-      <div className="flex items-center gap-compact text-meta text-ink-muted">
+      <div className="flex items-center gap-compact text-body text-ink">
         {icon ? <Icon icon={icon} /> : null}
         <p>{label}</p>
       </div>

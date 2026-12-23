@@ -4,11 +4,12 @@ import { DocRules, DocSection, FoundationDoc } from "../../foundations/docs/Foun
 import { Field } from "../field/Field"
 import { FileField, type FileItem } from "./FileField"
 
-function Photos() {
+function Photos({ compact = false }: { compact?: boolean }) {
   const [files, setFiles] = useState<FileItem[]>([])
   return (
     <Field label="Fotos del avance" optional className="max-w-reading">
       <FileField
+        variant={compact ? "compact" : "zone"}
         files={files}
         accept="image/*"
         acceptLabel="JPG, PNG o HEIC"
@@ -64,6 +65,9 @@ function FileFieldDoc() {
     <FoundationDoc kicker="Moléculas" title="FileField" lede="Subir archivos: fotos de avance, planos, logos. Elegí o arrastrá una imagen.">
       <DocSection title="Fotos (varias)">
         <Photos />
+      </DocSection>
+      <DocSection title="Compacto (en una lista, uno por fila)">
+        <Photos compact />
       </DocSection>
       <DocSection title="Un archivo">
         <Plan />

@@ -47,6 +47,7 @@ import {
   revocarInvitacionDeCliente,
 } from "@/lib/api/clientes"
 import { AVISO_SIN_SENAL_PARA_CAMBIOS, useEnLinea } from "@/lib/api/useEnLinea"
+import { irASeccion } from "@/lib/dom/irASeccion"
 import type { ClientSeatSummary } from "@/lib/company/subscriptionTypes"
 import { invalidateProjectQueries } from "@/lib/project/invalidateProjectQueries"
 import { errorDeMail, errorDeTelefono, ordenarMail, ordenarTelefono } from "@/lib/validaciones"
@@ -702,7 +703,14 @@ export function Clientes({ projectId, data, aviso }: ClientesProps) {
             sinCliente.length === 0 ? (
               "Todas las unidades tienen cliente"
             ) : puedeAdministrar ? (
-              <Link href="#sin-cliente" tone="ink">
+              <Link
+                href="#sin-cliente"
+                tone="ink"
+                onClick={(event) => {
+                  event.preventDefault()
+                  irASeccion("sin-cliente")
+                }}
+              >
                 Ver cuáles
               </Link>
             ) : (

@@ -99,7 +99,7 @@ export function armarDetalleDeUnidad(crudos: CrudosDelDetalleDeUnidad): UnitDeta
     unit: {
       id: unidad.id,
       code: codigo,
-      displayCode: codigo === "—" ? "Unidad" : `Unidad ${codigo}`,
+      displayCode: codigo === "—" ? "Local" : `Local ${codigo}`,
       typeLabel: getUnitDashboardLabel({ unit_type: unidad.unit_type, name: unidad.name, room_count: unidad.room_count }),
       planUrl: unidad.plan_url ?? null,
       renderUrl: unidad.render_url ?? null,

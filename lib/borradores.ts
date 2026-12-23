@@ -5,7 +5,7 @@ import { enTienda } from "@/lib/api/disco"
 
 /**
  * Borradores: lo que alguien está editando y todavía no guardó (Configuración, Portal de
- * clientes). Se guarda solo en el dispositivo, sin red, mientras se edita; así no se pierde al
+ * clientes, Cargar avance). Se guarda solo en el dispositivo, sin red, mientras se edita; así no se pierde al
  * ir a otra pantalla, cerrar la pestaña o quedarse sin batería. Al guardar o descartar se borra.
  *
  * - Un borrador por persona, obra y pantalla. Va en la tienda de copias de lib/api/disco.ts con
@@ -18,7 +18,7 @@ import { enTienda } from "@/lib/api/disco"
  *   cambió, otra persona guardó mientras tanto.
  */
 
-export type PantallaConBorrador = "configuracion" | "portal"
+export type PantallaConBorrador = "configuracion" | "portal" | "avance"
 
 export type Borrador<T> = {
   valor: T

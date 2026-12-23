@@ -92,6 +92,32 @@ html:not([data-tema-forzado]) body {
   animation: new-item-pulse 0.85s ease-in-out 3;
 }
 
+/* «Ver cuáles» y otros saltos dentro de la pantalla: un contorno naranja que se apaga (lib/dom/irASeccion).
+   Va con outline y no con sombra: hay piezas (las pestañas) que fijan su sombra y la pisarían. */
+@keyframes destino-resaltado {
+  0% {
+    outline-color: color-mix(in oklab, var(--color-action) 0%, transparent);
+    outline-offset: 6px;
+  }
+  20% {
+    outline-color: color-mix(in oklab, var(--color-action) 80%, transparent);
+    outline-offset: 2px;
+  }
+  70% {
+    outline-color: color-mix(in oklab, var(--color-action) 60%, transparent);
+    outline-offset: 2px;
+  }
+  100% {
+    outline-color: color-mix(in oklab, var(--color-action) 0%, transparent);
+    outline-offset: 2px;
+  }
+}
+
+.destino-resaltado {
+  outline: 3px solid transparent;
+  animation: destino-resaltado 1.6s ease-out 1;
+}
+
 @keyframes skeleton-shimmer {
   0% {
     transform: translateX(-100%);

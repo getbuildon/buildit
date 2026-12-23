@@ -13,6 +13,7 @@ import {
   type CargarAvanceTaskStatus,
 } from "@/lib/projects/cargarAvance"
 import { getUnitLabelInFloor } from "@/lib/projects/floorLabels"
+import type { SubtareasDeLaObra } from "@/lib/projects/subtareasDeLaCarga"
 import { buildTaskCodeMap, buildTaskLabelMap } from "@/lib/projects/unitDetailTasks"
 import { isTaskAssignedToUnit } from "@/lib/projects/unitTaskAssignments"
 
@@ -62,7 +63,7 @@ export type DatosCrudosDeTrabajo = {
   assignmentsByUnit: Record<string, string[]>
   entries: FilaDeAvance[]
   /** «3 de 5» de cada fila. Opcional: una lectura vieja no lo trae. */
-  subtasks?: { totales: Record<string, number>; hechas: Record<string, number> }
+  subtasks?: SubtareasDeLaObra
 }
 
 /** El estado que se ve en la lista según el último avance de la tarea. */

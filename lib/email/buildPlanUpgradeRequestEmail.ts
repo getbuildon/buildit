@@ -49,7 +49,7 @@ export function buildPlanUpgradeRequestEmail(input: PlanUpgradeRequestEmailInput
           value: `${new Intl.NumberFormat("es-AR").format(input.planSurfaceMaxM2)} m²`,
         },
         {
-          label: "Suma de unidades configuradas",
+          label: "Suma de locales configurados",
           value: `${new Intl.NumberFormat("es-AR").format(input.unitsSurfaceM2)} m²`,
         },
         {

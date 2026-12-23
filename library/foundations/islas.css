@@ -21,6 +21,7 @@
   --color-surface-selected: var(--color-action-soft);
   --color-ink: light-dark(var(--buildon-hormigon-950), var(--buildon-noche-950));
   --color-ink-muted: light-dark(var(--buildon-hormigon-600), var(--buildon-noche-900));
+  --color-ink-soft: light-dark(var(--buildon-hormigon-700), var(--buildon-noche-925));
   --color-ink-subtle: light-dark(var(--buildon-hormigon-550), var(--buildon-noche-850));
   --color-ink-disabled: light-dark(var(--buildon-hormigon-400), var(--buildon-noche-700));
   --color-ink-inverse: light-dark(var(--buildon-blanco), var(--buildon-noche-50));

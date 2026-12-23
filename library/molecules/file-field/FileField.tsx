@@ -1,5 +1,5 @@
-import { CircleAlert, FileText, Upload, X } from "lucide-react"
-import { useId, useRef, useState, type ComponentProps } from "react"
+import { Camera, CircleAlert, FileText, Upload, X } from "lucide-react"
+import { useId, useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { cn } from "../../lib/cn"
 import { Button } from "../../atoms/button/Button"
 import { Icon } from "../../atoms/icon/Icon"
@@ -33,6 +33,12 @@ export type FileFieldProps = {
   /** En el celular, abre la cámara directo (fotos de avance). */
   capture?: ComponentProps<"input">["capture"]
   disabled?: boolean
+  /** zone: el área para arrastrar. compact: un botón chico y miniaturas, para repetir en una lista. */
+  variant?: "zone" | "compact"
+  /** Solo en compact: el texto del botón, «Fotos». */
+  label?: string
+  /** Solo en compact: otras acciones a la izquierda del botón, «Nota». */
+  leading?: ReactNode
   id?: string
   "aria-describedby"?: string
   "aria-invalid"?: boolean | "true" | "false"
@@ -65,6 +71,9 @@ export function FileField({
   maxSizeMB = 10,
   capture,
   disabled,
+  variant = "zone",
+  label = "Fotos",
+  leading,
   id,
   className,
   "aria-describedby": describedBy,
@@ -80,22 +89,122 @@ export function FileField({
 
   const take = (list: FileList | null) => {
     if (!list || disabled) return
-    const problems: string[] = []
+    const rejected: string[] = []
     const accepted: File[] = []
     for (const file of Array.from(list)) {
-      if (!matchesAccept(file, accept)) problems.push(`«${file.name}» no es de un tipo permitido${acceptLabel ? ` (${acceptLabel})` : ""}.`)
-      else if (file.size > maxSizeMB * 1024 * 1024) problems.push(`«${file.name}» pesa más de ${maxSizeMB} MB.`)
+      if (!matchesAccept(file, accept)) rejected.push(`«${file.name}» no es de un tipo permitido${acceptLabel ? ` (${acceptLabel})` : ""}.`)
+      else if (file.size > maxSizeMB * 1024 * 1024) rejected.push(`«${file.name}» pesa más de ${maxSizeMB} MB.`)
       else accepted.push(file)
     }
     if (accepted.length > remaining) {
-      problems.push(`Podés agregar ${remaining === 1 ? "1 archivo más" : `${remaining} archivos más`} (máximo ${maxFiles}).`)
+      rejected.push(`Podés agregar ${remaining === 1 ? "1 archivo más" : `${remaining} archivos más`} (máximo ${maxFiles}).`)
       accepted.splice(remaining)
     }
-    setErrors(problems)
+    setErrors(rejected)
     if (accepted.length) onAdd(accepted)
   }
 
   const hint = [acceptLabel, `hasta ${maxSizeMB} MB`, multiple ? `máximo ${maxFiles}` : null].filter(Boolean).join(" · ")
+
+  const input = (
+    <input
+      ref={inputRef}
+      type="file"
+      accept={accept}
+      multiple={multiple}
+      capture={capture}
+      disabled={disabled}
+      tabIndex={-1}
+      className="sr-only"
+      aria-hidden
+      onChange={(event) => {
+        take(event.target.files)
+        event.target.value = ""
+      }}
+    />
+  )
+
+  const problems =
+    errors.length > 0 ? (
+      <ul id={errorId} role="alert" className="flex flex-col gap-related">
+        {errors.map((error) => (
+          <li key={error} className="flex items-start gap-related text-meta text-fn-danger">
+            <Icon icon={CircleAlert} size="xs" className="mt-0.5" />
+            {error}
+          </li>
+        ))}
+      </ul>
+    ) : null
+
+  if (variant === "compact") {
+    return (
+      <div className={cn("flex flex-col gap-snug", className)}>
+        {files.length > 0 ? (
+          <ul className="flex flex-wrap gap-compact">
+            {files.map((file) => (
+              <li key={file.id} className="relative">
+                <div
+                  title={file.status === "error" ? (file.errorText ?? "No se pudo subir") : file.name}
+                  className={cn(
+                    "relative size-18 overflow-hidden rounded-control border border-line bg-canvas-sunken",
+                    file.status === "error" && "border-fn-danger",
+                  )}
+                >
+                  {file.previewUrl ? (
+                    // Vista previa de un archivo local (blob:): next/image no la puede optimizar.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={file.previewUrl} alt={file.name} className="size-full object-cover" />
+                  ) : (
+                    <span className="flex size-full items-center justify-center text-ink-muted">
+                      <Icon icon={FileText} size="lg" label={file.name} />
+                    </span>
+                  )}
+                  {file.status === "uploading" ? (
+                    <span className="absolute inset-0 flex items-center justify-center bg-scrim text-ink-inverse">
+                      <Spinner label={file.name} />
+                    </span>
+                  ) : null}
+                </div>
+                {file.status === "uploading" ? null : (
+                  <button
+                    type="button"
+                    onClick={() => onRemove(file.id)}
+                    aria-label={`Quitar ${file.name}`}
+                    className="focus-ring absolute top-0.5 right-0.5 inline-flex size-6 cursor-pointer items-center justify-center rounded-pill bg-canvas-overlay text-ink shadow-thumb"
+                  >
+                    <Icon icon={X} size="xs" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {problems}
+        <div className="flex flex-wrap items-center gap-compact">
+          {leading}
+          {full ? (
+            <span className="text-meta text-ink-muted">Llegaste al máximo de {maxFiles}.</span>
+          ) : (
+            <Button
+              id={id}
+              variant="outline"
+              size="compact"
+              disabled={disabled}
+              aria-describedby={[hintId, errors.length ? errorId : undefined, describedBy].filter(Boolean).join(" ")}
+              onClick={() => inputRef.current?.click()}
+            >
+              <Icon icon={Camera} /> {label}
+              {files.length > 0 ? <span className="text-meta text-ink-muted tabular-nums">{files.length}</span> : null}
+            </Button>
+          )}
+          <span id={hintId} className="sr-only">
+            {hint}
+          </span>
+          {input}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className={cn("flex flex-col gap-snug", className)}>
@@ -133,36 +242,13 @@ export function FileField({
             <span className="hidden sm:inline">o arrastralos acá · </span>
             <span id={hintId}>{hint}</span>
           </p>
-          <input
-            ref={inputRef}
-            type="file"
-            accept={accept}
-            multiple={multiple}
-            capture={capture}
-            disabled={disabled}
-            tabIndex={-1}
-            className="sr-only"
-            aria-hidden
-            onChange={(event) => {
-              take(event.target.files)
-              event.target.value = ""
-            }}
-          />
+          {input}
         </div>
       ) : (
         <p className="text-meta text-ink-muted">Llegaste al máximo de {maxFiles} {maxFiles === 1 ? "archivo" : "archivos"}.</p>
       )}
 
-      {errors.length > 0 ? (
-        <ul id={errorId} role="alert" className="flex flex-col gap-related">
-          {errors.map((error) => (
-            <li key={error} className="flex items-start gap-related text-meta text-fn-danger">
-              <Icon icon={CircleAlert} size="xs" className="mt-0.5" />
-              {error}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {problems}
 
       {files.length > 0 ? (
         <ul className="grid grid-cols-3 gap-compact sm:grid-cols-4">

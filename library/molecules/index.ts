@@ -3,6 +3,7 @@ export { Accordion, AccordionItem, type AccordionItemProps } from "./accordion/A
 export { Breadcrumbs, type BreadcrumbItem, type BreadcrumbsProps } from "./breadcrumbs/Breadcrumbs"
 export { Card, CardBody, CardFooter, CardHeader, type CardHeaderProps, type CardProps } from "./card/Card"
 export { ConfirmDialog, type ConfirmDialogProps } from "./confirm-dialog/ConfirmDialog"
+export { ContextHeader, type ContextHeaderProps } from "./context-header/ContextHeader"
 export { Dialog, DialogClose, DialogContent, DialogTrigger, type DialogContentProps } from "./dialog/Dialog"
 export { EmptyState, type EmptyStateProps } from "./empty-state/EmptyState"
 export { Field, type FieldProps } from "./field/Field"

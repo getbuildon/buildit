@@ -1,5 +1,7 @@
 "use client";
 
+import { IconoDeNivel } from "@/library/atoms/icon/IconoDeNivel";
+import { InputGroup } from "@/library/molecules/input-group/InputGroup";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 import {
@@ -461,8 +463,8 @@ export function CreateProjectStructureStep({
                     setVista(valor as VistaDeEstructura)
                   }
                   options={[
-                    { value: "niveles", label: "Por nivel" },
-                    { value: "edificio", label: "Todo el edificio" },
+                    { value: "niveles", label: "Detalle" },
+                    { value: "edificio", label: "Síntesis" },
                   ]}
                   className="w-full [&>button]:flex-1"
                 />
@@ -583,11 +585,12 @@ export function CreateProjectStructureStep({
                     </Field>
                     <Field
                       id={`floor-level-${selectedFloor.id}`}
-                      label="Cota"
+                      label="NPT"
                       optional
                     >
-                      <Input
+                      <InputGroup
                         size="compact"
+                        start={<IconoDeNivel label="Nivel de piso terminado" />}
                         value={selectedFloor.level}
                         placeholder="+3.00"
                         onChange={(event) =>

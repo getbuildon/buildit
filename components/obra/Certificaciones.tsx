@@ -514,8 +514,8 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
       {aviso ? <p role="status" className="rounded-control bg-canvas-sunken px-group py-snug text-meta text-ink-muted">{aviso}</p> : null}
 
       <PageHeader
-        title="Certificaciones"
-        description="Revisá y certificá lo que cargó el equipo. Las que más esperan, primero."
+        title="Certificación de Tareas"
+        description={`${todasLasPendientes.length} ${todasLasPendientes.length === 1 ? "tarea pendiente" : "tareas pendientes"} de certificación`}
         actions={
           canCertify && todasLasPendientes.length > 0 ? (
             <Button onClick={() => setRevisando((cola[0] ?? todasLasPendientes[0]).entryId)}>
@@ -552,7 +552,7 @@ export function Certificaciones({ projectId, data, pendientes, aviso }: Certific
           <InputGroup
             type="search"
             aria-label="Buscar tareas"
-            placeholder="Buscar tarea, código o unidad"
+            placeholder="Buscar tarea, código o local"
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             onClear={() => setBusqueda("")}

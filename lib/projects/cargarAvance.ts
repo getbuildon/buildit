@@ -218,6 +218,8 @@ export type CargarAvanceTaskDraft = {
   photos: CargarAvancePhotoDraft[]
   /** Unidades donde se aplicará el avance al guardar. */
   targetUnitIds: string[]
+  /** Subtareas que la persona tildó o destildó, por unidad: `subtareas[unidadId][subtareaId]`. */
+  subtareas?: Record<string, Record<string, boolean>>
 }
 
 export function createEmptyTaskDraft(targetUnitIds: string[] = []): CargarAvanceTaskDraft {

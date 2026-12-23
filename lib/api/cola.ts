@@ -41,7 +41,12 @@ export type AvanceEnCola = {
     tareaId: string
     estado: EstadoDeTarea
     comentario: string | null
-    unidades: { unidadId: string; avanceId: string }[]
+    unidades: {
+      unidadId: string
+      avanceId: string
+      /** Solo en «avance»: subtareas que se marcan o desmarcan en esta unidad con la carga. */
+      subtareas?: { id: string; subtareaId: string; hecha: boolean }[]
+    }[]
     /** Solo en «cambio»: subtareas que se marcan o desmarcan con el cambio de estado. */
     subtareas?: { id: string; subtareaId: string; hecha: boolean }[]
   }[]

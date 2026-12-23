@@ -35,6 +35,7 @@ const groups: { title: string; lede?: string; roles: ColorRole[] }[] = [
     roles: [
       { token: "--color-ink", title: "Tinta", uses: "Texto principal.", on: "--color-canvas" },
       { token: "--color-ink-muted", title: "Tinta secundaria", uses: "Ayudas, meta, labels secundarios.", on: "--color-canvas" },
+      { token: "--color-ink-soft", title: "Tinta de subtítulo", uses: "Subtítulos de pantalla, tarjeta, sección y diálogo: más marcados que la secundaria.", on: "--color-canvas" },
       { token: "--color-ink-subtle", title: "Tinta sutil", uses: "Placeholder e íconos de apoyo. Pasa 4.5:1 igual: un placeholder también se lee.", on: "--color-canvas" },
       { token: "--color-ink-disabled", title: "Tinta deshabilitada", uses: "Texto de control deshabilitado. WCAG no le exige contraste: se ve apagado a propósito." },
       { token: "--color-ink-inverse", title: "Tinta inversa", uses: "Texto sobre la superficie inversa.", on: "--color-canvas-inverse" },

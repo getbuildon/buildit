@@ -64,7 +64,7 @@ export function DialogContent({
           <div className="flex min-w-0 flex-1 flex-col gap-related">
             <DialogPrimitive.Title className="text-heading">{title}</DialogPrimitive.Title>
             {description ? (
-              <DialogPrimitive.Description className="text-body text-ink-muted">{description}</DialogPrimitive.Description>
+              <DialogPrimitive.Description className="text-body text-ink-soft">{description}</DialogPrimitive.Description>
             ) : null}
           </div>
           {hideClose ? null : (

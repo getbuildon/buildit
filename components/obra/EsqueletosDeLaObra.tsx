@@ -353,7 +353,7 @@ export function MiUnidadCargando() {
 export function DetalleDeUnidadCargando() {
   return (
     <div role="status" aria-busy className={ENVOLTORIO}>
-      <span className="sr-only">Cargando la unidad…</span>
+      <span className="sr-only">Cargando el local…</span>
       <Skeleton className="h-control-compact w-36" />
       <div className="flex flex-col gap-group lg:flex-row">
         <div className={cn("flex min-w-0 flex-1 flex-col gap-group", TARJETA)}>
